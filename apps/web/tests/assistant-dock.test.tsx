@@ -14,7 +14,8 @@ function Harness({ schedule, spies }: { schedule: (id: string) => Promise<Result
   const [scheduledIds, setScheduled] = useState<string[]>([]);
   const [layers, setLayers] = useState<Record<SignalLayer, boolean>>({ water: true, rain: true, drainage: true });
   const [pending, setPending] = useState(false);
-  const snapshot: ConsoleSnapshot = { mode: 'fixture', scenarioName: scenario.name, parcels: scenario.parcels as Parcel[], selectedId, scheduledIds, layers, pending };
+  const [inspections, setInspections] = useState<{ parcelId: string; createdAt: string }[]>([]);
+  const snapshot: ConsoleSnapshot = { mode: 'fixture', scenarioName: scenario.name, parcels: scenario.parcels as Parcel[], selectedId, scheduledIds, inspections, layers, pending };
   const actions: ConsoleActions = {
     selectParcel: id => { spies.selectParcel?.(id); setSelectedId(id); },
     setLayer: (l, v) => { spies.setLayer?.(l, v); setLayers(x => ({ ...x, [l]: v })); },
@@ -22,12 +23,13 @@ function Harness({ schedule, spies }: { schedule: (id: string) => Promise<Result
     scheduleInspection: async id => {
       setPending(true);
       const r = await schedule(id);
-      if (r.ok) setScheduled(x => [...x, id]);
+      if (r.ok) { setScheduled(x => [...x, id]); setInspections(x => [...x, { parcelId: id, createdAt: '2026-12-11T15:04:00Z' }]); }
       setPending(false);
       return r;
     },
   };
   return <section className="parcel-console">
+    <header><div data-assistant-slot /></header>
     <button type="button">Programar inspección</button>
     <AssistantDock snapshot={snapshot} actions={actions} />
   </section>;
@@ -43,7 +45,7 @@ function setup(schedule = vi.fn(async (_id: string): Promise<Result> => ({ ok: t
 }
 
 async function openAndAsk(user: ReturnType<typeof userEvent.setup>, text: string) {
-  await user.click(await screen.findByRole('button', { name: /Abrir Surco/ }));
+  await user.click(await screen.findByRole('button', { name: /Abrir Surco, asistente simulado/ }));
   const input = await screen.findByRole('textbox', { name: /Escribe a Surco/ });
   await user.type(input, `${text}{Enter}`);
 }
@@ -69,7 +71,7 @@ describe('AssistantDock · apertura y foco', () => {
 
   it('se abre con «/» y con Ctrl+K si el foco no está en un campo', async () => {
     const { user } = setup();
-    await screen.findByRole('button', { name: /Abrir Surco/ });
+    await screen.findByRole('button', { name: /Abrir Surco, asistente simulado/ });
     await user.keyboard('/');
     expect(await screen.findByRole('dialog', { name: 'Surco' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Cerrar Surco' }));
@@ -80,7 +82,7 @@ describe('AssistantDock · apertura y foco', () => {
 
   it('el primer contacto son acciones sugeridas, no una caja vacía', async () => {
     const { user } = setup();
-    await user.click(await screen.findByRole('button', { name: /Abrir Surco/ }));
+    await user.click(await screen.findByRole('button', { name: /Abrir Surco, asistente simulado/ }));
     expect(await screen.findByRole('button', { name: /Qué parcela reviso primero/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Programa la inspección de la parcela más urgente/ })).toBeInTheDocument();
   });
@@ -90,6 +92,27 @@ describe('AssistantDock · apertura y foco', () => {
     await openAndAsk(user, 'Programa la inspección de la parcela más urgente');
     await screen.findByRole('button', { name: 'Confirmar y programar' }, LONG);
     expect(screen.getAllByRole('button', { name: 'Programar inspección' })).toHaveLength(1);
+  });
+});
+
+describe('AssistantDock · cabecera y espacio reservado', () => {
+  it('la pastilla de la cabecera abre el panel y Escape le devuelve el foco', async () => {
+    const { user } = setup();
+    const pill = await screen.findByRole('button', { name: /Pregúntale a Surco\s*, abrir desde la cabecera/ });
+    expect(pill.closest('[data-assistant-slot]')).not.toBeNull();
+    expect(document.documentElement.dataset.surco).toBe('closed');
+    expect(document.documentElement.style.getPropertyValue('--surco-dock-w')).toBe('');
+    await user.click(pill);
+    await screen.findByRole('dialog', { name: 'Surco' });
+    expect(document.documentElement.dataset.surco).toBe('dock');
+    expect(document.documentElement.style.getPropertyValue('--surco-dock-w')).toBe(`${Math.round(Math.min(27 * 16, window.innerWidth - 40) + 20)}px`);
+    await user.click(screen.getByRole('button', { name: 'Ampliar el asistente' }));
+    expect(document.documentElement.dataset.surco).toBe('immersive');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(pill).toHaveFocus());
+    expect(document.documentElement.dataset.surco).toBe('closed');
+    expect(document.documentElement.style.getPropertyValue('--surco-dock-w')).toBe('');
   });
 });
 
@@ -107,6 +130,8 @@ describe('AssistantDock · propone y la persona aprueba', () => {
     expect(await screen.findByText('Programada · Parcela 01', {}, LONG)).toBeInTheDocument();
     expect(schedule).toHaveBeenCalledTimes(1);
     expect(schedule).toHaveBeenCalledWith('p01');
+    const hhmm = new Intl.DateTimeFormat('es-PE', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date('2026-12-11T15:04:00Z'));
+    expect(await screen.findByText(new RegExp(`Registrada a las ${hhmm}`))).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Confirmar y programar' })).not.toBeInTheDocument();
   });
 

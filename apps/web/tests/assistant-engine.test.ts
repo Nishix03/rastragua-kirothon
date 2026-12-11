@@ -184,6 +184,16 @@ describe('límites honestos', () => {
   });
 });
 
+describe('hora real de registro', () => {
+  it('cita la hora de snapshot.inspections en el recuento, sin inventarla', () => {
+    const createdAt = '2026-12-11T15:04:00Z';
+    const hhmm = new Intl.DateTimeFormat('es-PE', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date(createdAt));
+    const r = respond('¿Cuántas inspecciones llevo?', snap({ scheduledIds: ['p01'], inspections: [{ parcelId: 'p01', createdAt }] }));
+    expect(textOf(r.blocks)).toContain(`Registradas: P01 a las ${hhmm}.`);
+    expect(textOf(respond('¿Cuántas inspecciones llevo?', snap({ scheduledIds: ['p01'] })).blocks)).not.toMatch(/a las/);
+  });
+});
+
 describe('sugerencias contextuales', () => {
   it('cambian con la selección y las programadas', () => {
     expect(suggestionsFor(snap())).toContain('Programa la inspección de la parcela más urgente');

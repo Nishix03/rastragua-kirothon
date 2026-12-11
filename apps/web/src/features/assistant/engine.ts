@@ -2,7 +2,7 @@
 // Lee el ConsoleSnapshot y responde con bloques de un catálogo fijo y, si toca, un procedimiento que ejecuta el dock.
 import type { Parcel, Priority } from '../../lib/types';
 import {
-  activeSignals, contractOrder, CONTRACT_SOURCE, inspectionsLabel, joinList, layerLabel, plotCode, priorityShort, ruleClause, signals,
+  activeSignals, contractOrder, CONTRACT_SOURCE, formatTime, inspectionsLabel, joinList, layerLabel, plotCode, priorityShort, ruleClause, signals,
   type SignalInfo,
 } from './knowledge';
 import type { ConsoleSnapshot, SignalLayer } from './types';
@@ -269,10 +269,13 @@ export function respond(input: string, snapshot: ConsoleSnapshot | null): Reply 
     const lead = asksParcels
       ? `El escenario tiene ${c.parcels.length} ${c.parcels.length === 1 ? 'parcela' : 'parcelas'}; llevas ${inspectionsLabel(done.length)} en esta sesión.`
       : `Llevas ${inspectionsLabel(done.length)} de ${c.parcels.length} ${c.parcels.length === 1 ? 'parcela' : 'parcelas'} en esta sesión.`;
+    const timeOf = (p: Parcel) => formatTime(s.inspections?.find(i => i.parcelId === p.id)?.createdAt);
+    const timed = done.filter(p => timeOf(p));
+    const when = timed.length ? ` Registradas: ${joinList(timed.map(p => `${c.code(p)} a las ${timeOf(p)}`))}.` : '';
     return reply('count', [
-      text(`${lead}${pending.length ? ` Pendientes: ${joinList(pending.map(c.code))}.` : ' No queda ninguna pendiente.'}`),
+      text(`${lead}${when}${pending.length ? ` Pendientes: ${joinList(pending.map(c.code))}.` : ' No queda ninguna pendiente.'}`),
       { type: 'ranking', parcelIds: c.parcels.map(p => p.id), caption: 'Estado de la cola' },
-      { type: 'trace', trace: { from: 'el estado de la consola', items: [`${done.length} programadas`, `${pending.length} pendientes`], to: 'inspecciones de esta sesión (se conservan 24 h)' } },
+      { type: 'trace', trace: { from: s.inspections ? 'las inspecciones registradas en la consola' : 'el estado de la consola', items: [`${done.length} programadas`, `${pending.length} pendientes`, ...(timed.length ? ['hora de registro real'] : [])], to: 'inspecciones de esta sesión (se conservan 24 h)' } },
     ]);
   }
 

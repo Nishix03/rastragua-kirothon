@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { Parcel } from '../../lib/types';
 import type { Block, Trace } from './engine';
-import { contractOrder, contractRules, plotCode, priorityShort, ruleClause, signals } from './knowledge';
+import { contractOrder, contractRules, formatTime, plotCode, priorityShort, ruleClause, signals } from './knowledge';
 import type { Run, Step } from './run';
 import type { ConsoleSnapshot } from './types';
 
@@ -221,6 +221,8 @@ export function RunOutcome({ run, env, onRetry }: { run: Run; env: BlockEnv; onR
   const failed = entries.filter(e => e.result !== 'skipped' && !e.result!.ok);
   const ok = entries.filter(e => e.result !== 'skipped' && e.result!.ok);
   if (!entries.length) return null;
+  const timeOf = (id: string) => formatTime(s?.inspections?.find(i => i.parcelId === id)?.createdAt);
+  const okTimes = ok.map(e => timeOf(e.id)).filter(Boolean);
   async function copy(id: string) {
     try { await navigator.clipboard.writeText(id); setCopied('Identificador copiado.'); }
     catch { setCopied('No se pudo copiar. Selecciona el identificador y cópialo manualmente.'); }
@@ -230,7 +232,11 @@ export function RunOutcome({ run, env, onRetry }: { run: Run; env: BlockEnv; onR
       <span className="sv-success__seal" aria-hidden="true"><PinGlyph /></span>
       <div>
         <p className="sv-success__title">{ok.length === 1 ? `Programada · ${ok[0].parcel?.name ?? ok[0].id}` : `${ok.length} inspecciones programadas`}</p>
-        <p className="sv-success__meta">{ok.length > 1 ? `${ok.map(e => e.parcel ? codeOf(s, e.parcel) : e.id).join(' · ')} · ` : ''}La consola ya lo muestra en la cola y en la ficha.</p>
+        <p className="sv-success__meta">
+          {ok.length === 1 && okTimes[0] ? `Registrada a las ${okTimes[0]}. ` : ''}
+          {ok.length > 1 ? `${ok.map(e => `${e.parcel ? codeOf(s, e.parcel) : e.id}${timeOf(e.id) ? ` (${timeOf(e.id)})` : ''}`).join(' · ')}. ` : ''}
+          La consola ya lo muestra en la cola y en la ficha.
+        </p>
       </div>
     </div> : null}
     {failed.map(e => {
