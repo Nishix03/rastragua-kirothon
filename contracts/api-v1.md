@@ -8,6 +8,16 @@ Base de la URL configurada en `PUBLIC_API_BASE_URL`, sin sufijo `/v1`. JSON UTF-
 | `GET /v1/scenario` | 200 | Objeto del fixture con `scenarioId`, `name`, `simulated` y `parcels`. Cada parcela incluye `id`, `name`, `crop`, `observations`, `priority` y `reasons`. |
 | `GET /v1/sessions/{sessionId}/inspections` | 200 | `{"inspections":[]}` para una sesión sin registros. Si hay registros activos, devuelve objetos con forma de inspección. |
 | `PUT /v1/sessions/{sessionId}/inspections/{parcelId}` | 201 al crear, 200 al repetir | Sin cuerpo. Registra una única inspección por par sesión/parcela y devuelve el objeto de inspección. |
+| `GET /v1/sessions/{sessionId}/scenario` | 200 | Mismo objeto que `GET /v1/scenario`, con el último reporte de campo de cada parcela aplicado a sus `observations`, la prioridad recalculada con las reglas de abajo y el mismo orden. Las parcelas reportadas incluyen además `reportedAt`. Sin reportes coincide con `GET /v1/scenario`. |
+| `PUT /v1/sessions/{sessionId}/reports/{parcelId}` | 200 | Cuerpo JSON con exactamente `standingWater`, `recentHeavyRain` y `drainageLimited` booleanos. Guarda el reporte del agricultor; el último reemplaza al anterior y expira a las 24 h. Devuelve `parcelId`, `observations`, `reportedAt`, `priority` y `reasons`. |
+
+Reporte de ejemplo
+
+```json
+{"parcelId":"p03","observations":{"standingWater":true,"recentHeavyRain":true,"drainageLimited":false},"reportedAt":"2026-12-11T15:00:00Z","priority":"ALTA","reasons":["STANDING_WATER","RECENT_HEAVY_RAIN"]}
+```
+
+Las rutas de reportes son aditivas: las cuatro rutas anteriores no cambian. `drainageLimited` se pregunta al agricultor como «¿el canal o el dren está tapado, roto o desbordado?». Un cuerpo inválido devuelve `400` con `INVALID_REPORT`.
 
 Inspección de ejemplo
 

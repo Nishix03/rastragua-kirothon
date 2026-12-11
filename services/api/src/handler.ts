@@ -1,13 +1,14 @@
 import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
 import { route } from "./router";
-import type { InspectionRepository } from "./domain/types";
+import type { InspectionRepository, ReportRepository } from "./domain/types";
 import { DynamoRepo } from "./infra/DynamoRepo";
 
 // ─── Repositorio singleton (reutilizado entre invocaciones tibias) ────────────
 
-let _repo: InspectionRepository | undefined;
+type Repo = InspectionRepository & ReportRepository;
+let _repo: Repo | undefined;
 
-function getRepo(): InspectionRepository {
+function getRepo(): Repo {
   if (!_repo) {
     const table = process.env["INSPECTIONS_TABLE_NAME"];
     if (!table) {
@@ -19,7 +20,7 @@ function getRepo(): InspectionRepository {
 }
 
 /** Permite inyectar un repositorio alternativo en pruebas */
-export function setRepoForTesting(repo: InspectionRepository): void {
+export function setRepoForTesting(repo: Repo): void {
   _repo = repo;
 }
 
@@ -42,12 +43,18 @@ export async function handler(
         method: event.requestContext?.http?.method ?? "GET",
         routeKey,
         pathParameters: (event.pathParameters ?? {}) as Record<string, string | undefined>,
-        body: event.body ?? null,
+        body: event.body && event.isBase64Encoded
+          ? Buffer.from(event.body, "base64").toString("utf8")
+          : event.body ?? null,
         requestId,
       },
       {
         listBySession: (sessionId) => getRepo().listBySession(sessionId),
         upsert: (sessionId, parcelId) => getRepo().upsert(sessionId, parcelId),
+      },
+      {
+        listReports: (sessionId) => getRepo().listReports(sessionId),
+        saveReport: (sessionId, parcelId, observations) => getRepo().saveReport(sessionId, parcelId, observations),
       }
     );
 

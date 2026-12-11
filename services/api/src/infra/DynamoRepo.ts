@@ -8,7 +8,7 @@ import {
   PutCommand,
   GetCommand,
 } from "@aws-sdk/lib-dynamodb";
-import type { Inspection, InspectionRepository } from "../domain/types";
+import type { FieldReport, Inspection, InspectionRepository, Observations, ReportRepository } from "../domain/types";
 
 const TTL_SECONDS = 24 * 60 * 60; // 24 h
 
@@ -17,7 +17,7 @@ const TTL_SECONDS = 24 * 60 * 60; // 24 h
  * Tabla con pk=SESSION#<uuid>, sk=PARCEL#<id>, expiresAt en segundos Unix.
  * TTL de DynamoDB activa el borrado asíncrono sobre `expiresAt`.
  */
-export class DynamoRepo implements InspectionRepository {
+export class DynamoRepo implements InspectionRepository, ReportRepository {
   private doc: DynamoDBDocumentClient;
   private table: string;
 
@@ -40,8 +40,9 @@ export class DynamoRepo implements InspectionRepository {
       const result = await this.doc.send(
         new QueryCommand({
           TableName: this.table,
-          KeyConditionExpression: "pk = :pk",
-          ExpressionAttributeValues: { ":pk": pk },
+          // Solo inspecciones: los reportes de campo comparten la partición con sk REPORT#.
+          KeyConditionExpression: "pk = :pk AND begins_with(sk, :prefix)",
+          ExpressionAttributeValues: { ":pk": pk, ":prefix": "PARCEL#" },
           ConsistentRead: true,
           ExclusiveStartKey: lastKey,
         })
@@ -106,5 +107,54 @@ export class DynamoRepo implements InspectionRepository {
     }
 
     throw new Error("No se pudo resolver la escritura concurrente de inspección");
+  }
+
+  async listReports(sessionId: string): Promise<FieldReport[]> {
+    const now = Math.floor(Date.now() / 1000);
+    let lastKey: Record<string, unknown> | undefined;
+    const reports: FieldReport[] = [];
+    do {
+      const result = await this.doc.send(
+        new QueryCommand({
+          TableName: this.table,
+          KeyConditionExpression: "pk = :pk AND begins_with(sk, :prefix)",
+          ExpressionAttributeValues: { ":pk": `SESSION#${sessionId}`, ":prefix": "REPORT#" },
+          ConsistentRead: true,
+          ExclusiveStartKey: lastKey,
+        })
+      );
+      for (const item of result.Items ?? []) {
+        if ((item["expiresAt"] as number) > now) {
+          reports.push({
+            parcelId: item["parcelId"] as string,
+            observations: {
+              standingWater: item["standingWater"] === true,
+              recentHeavyRain: item["recentHeavyRain"] === true,
+              drainageLimited: item["drainageLimited"] === true,
+            },
+            reportedAt: item["reportedAt"] as string,
+          });
+        }
+      }
+      lastKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
+    } while (lastKey !== undefined);
+    return reports;
+  }
+
+  async saveReport(sessionId: string, parcelId: string, observations: Observations): Promise<FieldReport> {
+    const now = Date.now();
+    const reportedAt = new Date(now).toISOString();
+    await this.doc.send(new PutCommand({
+      TableName: this.table,
+      Item: {
+        pk: `SESSION#${sessionId}`,
+        sk: `REPORT#${parcelId}`,
+        parcelId,
+        ...observations,
+        reportedAt,
+        expiresAt: Math.floor(now / 1000) + TTL_SECONDS,
+      },
+    }));
+    return { parcelId, observations: { ...observations }, reportedAt };
   }
 }

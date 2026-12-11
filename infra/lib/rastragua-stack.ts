@@ -79,6 +79,13 @@ export class RastraguaStack extends Stack {
       methods: [HttpMethod.PUT],
       integration,
     });
+    // Reportes de campo del agricultor y escenario de la sesión con esos reportes aplicados.
+    api.addRoutes({ path: '/v1/sessions/{sessionId}/scenario', methods: [HttpMethod.GET], integration });
+    api.addRoutes({
+      path: '/v1/sessions/{sessionId}/reports/{parcelId}',
+      methods: [HttpMethod.PUT],
+      integration,
+    });
 
     const gatewayLogs = new LogGroup(this, 'GatewayLogs', {
       retention: RetentionDays.ONE_WEEK,

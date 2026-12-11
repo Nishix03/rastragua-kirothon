@@ -9,7 +9,7 @@ export const priorityShort: Record<Priority, string> = { ALTA: 'Alta', MEDIA: 'M
 export const reasonLabel: Record<Reason, string> = {
   STANDING_WATER: 'Agua acumulada en la parcela',
   RECENT_HEAVY_RAIN: 'Lluvia fuerte reciente',
-  DRAINAGE_LIMITED: 'Drenaje limitado',
+  DRAINAGE_LIMITED: 'Drenaje limitado: el canal o dren no saca el agua',
   NO_SIGNALS: 'Sin señales de riesgo',
 };
 
@@ -20,7 +20,7 @@ export interface SignalDef { key: SignalKey; code: 'A' | 'B' | 'C'; label: strin
 export const signalDefs: SignalDef[] = [
   { key: 'standingWater', code: 'A', label: 'Agua acumulada', short: 'Agua acumulada', tiny: 'Agua' },
   { key: 'recentHeavyRain', code: 'B', label: 'Lluvia fuerte reciente', short: 'Lluvia fuerte', tiny: 'Lluvia' },
-  { key: 'drainageLimited', code: 'C', label: 'Drenaje limitado', short: 'Drenaje limitado', tiny: 'Drenaje' },
+  { key: 'drainageLimited', code: 'C', label: 'Drenaje limitado · canal o dren', short: 'Drenaje limitado', tiny: 'Drenaje' },
 ];
 
 /** «1 inspección programada» / «N inspecciones programadas». */

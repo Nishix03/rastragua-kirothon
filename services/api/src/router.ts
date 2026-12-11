@@ -1,6 +1,7 @@
-import type { InspectionRepository } from "./domain/types";
-import { PARCEL_MAP, SCENARIO } from "./domain/catalog";
-import { isValidUuidV4 } from "./domain/validation";
+import type { InspectionRepository, ReportRepository } from "./domain/types";
+import { buildSessionScenario, PARCEL_MAP, SCENARIO } from "./domain/catalog";
+import { calculatePriority } from "./domain/priority";
+import { isValidUuidV4, parseReportBody } from "./domain/validation";
 
 // ─── Tipos de entrada / salida ────────────────────────────────────────────────
 
@@ -41,7 +42,8 @@ function failure(statusCode: number, code: string, message: string, requestId: s
 
 export async function route(
   req: RouterRequest,
-  repo: InspectionRepository
+  repo: InspectionRepository,
+  reports?: ReportRepository
 ): Promise<RouterResponse> {
   const { routeKey, pathParameters = {}, body, requestId } = req;
 
@@ -87,6 +89,46 @@ export async function route(
 
     const { inspection, created } = await repo.upsert(sessionId.toLowerCase(), parcelId);
     return json(created ? 201 : 200, inspection, requestId);
+  }
+
+  // ── GET /v1/sessions/{sessionId}/scenario ────────────────────────────────
+  // Escenario con los reportes de campo de la sesión aplicados.
+  if (routeKey === "GET /v1/sessions/{sessionId}/scenario") {
+    const sessionId = pathParameters["sessionId"] ?? "";
+    if (!isValidUuidV4(sessionId)) {
+      return failure(400, "INVALID_SESSION", "Sesión de demo inválida", requestId);
+    }
+    if (!reports) throw new Error("Repositorio de reportes no configurado");
+    const list = await reports.listReports(sessionId.toLowerCase());
+    return json(200, buildSessionScenario(list), requestId);
+  }
+
+  // ── PUT /v1/sessions/{sessionId}/reports/{parcelId} ──────────────────────
+  // El agricultor reporta las tres observaciones de su parcela. El último reporte manda.
+  if (routeKey === "PUT /v1/sessions/{sessionId}/reports/{parcelId}") {
+    const sessionId = pathParameters["sessionId"] ?? "";
+    const parcelId = pathParameters["parcelId"] ?? "";
+
+    if (!isValidUuidV4(sessionId)) {
+      return failure(400, "INVALID_SESSION", "Sesión de demo inválida", requestId);
+    }
+    if (!PARCEL_MAP.has(parcelId)) {
+      return failure(404, "PARCEL_NOT_FOUND", `Parcela desconocida: ${parcelId}`, requestId);
+    }
+    const observations = parseReportBody(body);
+    if (!observations) {
+      return failure(
+        400,
+        "INVALID_REPORT",
+        "El reporte debe indicar standingWater, recentHeavyRain y drainageLimited como verdadero o falso",
+        requestId
+      );
+    }
+    if (!reports) throw new Error("Repositorio de reportes no configurado");
+
+    const report = await reports.saveReport(sessionId.toLowerCase(), parcelId, observations);
+    const { priority, reasons } = calculatePriority(report.observations);
+    return json(200, { ...report, priority, reasons }, requestId);
   }
 
   // ── Ruta no encontrada ───────────────────────────────────────────────────

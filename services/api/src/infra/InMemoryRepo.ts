@@ -1,4 +1,4 @@
-import type { Inspection, InspectionRepository } from "../domain/types";
+import type { FieldReport, Inspection, InspectionRepository, Observations, ReportRepository } from "../domain/types";
 
 const TTL_MS = 24 * 60 * 60 * 1000; // 24 h
 
@@ -11,8 +11,9 @@ interface StoredInspection extends Inspection {
  * Usado en pruebas de dominio y de contrato HTTP.
  * El comportamiento de idempotencia y vencimiento replica al de DynamoRepo.
  */
-export class InMemoryRepo implements InspectionRepository {
+export class InMemoryRepo implements InspectionRepository, ReportRepository {
   private store = new Map<string, StoredInspection>();
+  private reports = new Map<string, FieldReport & { expiresAt: number }>();
 
   private key(sessionId: string, parcelId: string): string {
     return `${sessionId}::${parcelId}`;
@@ -57,6 +58,24 @@ export class InMemoryRepo implements InspectionRepository {
       inspection: { parcelId: inspection.parcelId, status: inspection.status, createdAt: inspection.createdAt },
       created: true,
     };
+  }
+
+  async listReports(sessionId: string): Promise<FieldReport[]> {
+    const now = Date.now();
+    const result: FieldReport[] = [];
+    for (const [key, item] of this.reports.entries()) {
+      if (key.startsWith(`${sessionId}::`) && item.expiresAt > now) {
+        result.push({ parcelId: item.parcelId, observations: { ...item.observations }, reportedAt: item.reportedAt });
+      }
+    }
+    return result;
+  }
+
+  async saveReport(sessionId: string, parcelId: string, observations: Observations): Promise<FieldReport> {
+    const now = Date.now();
+    const report = { parcelId, observations: { ...observations }, reportedAt: new Date(now).toISOString() };
+    this.reports.set(this.key(sessionId, parcelId), { ...report, expiresAt: now + TTL_MS });
+    return { ...report, observations: { ...observations } };
   }
 
   /** Solo para tests: fuerza el vencimiento de un registro */

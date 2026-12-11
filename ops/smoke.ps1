@@ -66,13 +66,15 @@ if ((Get-Command Invoke-WebRequest).Parameters.ContainsKey('OperationTimeoutSeco
     $httpOptions.OperationTimeoutSeconds = $HttpTimeoutSeconds
 }
 
-function Invoke-SmokeRequest($Check, $Uri, $Method, $Statuses, $Headers = @{}) {
+function Invoke-SmokeRequest($Check, $Uri, $Method, $Statuses, $Headers = @{}, $Body = $null) {
     $evidence.checks[$Check] = 'started'
     # Only reads and preflights are retried after a network failure; PUT stays single-shot here.
     $attempts = if ($Method -in @('Get', 'Options')) { 3 } else { 1 }
+    $bodyOptions = @{}
+    if ($null -ne $Body) { $bodyOptions = @{ Body = $Body; ContentType = 'application/json' } }
     for ($attempt = 1; ; $attempt++) {
         try {
-            $response = Invoke-WebRequest -Uri $Uri -Method $Method -Headers $Headers @httpOptions
+            $response = Invoke-WebRequest -Uri $Uri -Method $Method -Headers $Headers @bodyOptions @httpOptions
             break
         } catch {
             if ($attempt -ge $attempts) {
@@ -94,8 +96,8 @@ function Assert-AllowedOrigin($Check, $Response) {
     }
 }
 
-function Invoke-DemoApi($Check, $Path, $Method, $Status) {
-    $response = Invoke-SmokeRequest $Check "$apiBase$Path" $Method $Status @{ Origin = $origin }
+function Invoke-DemoApi($Check, $Path, $Method, $Status, $Body = $null) {
+    $response = Invoke-SmokeRequest $Check "$apiBase$Path" $Method $Status @{ Origin = $origin } $Body
     Assert-AllowedOrigin $Check $response
     $exposedHeaders = $response.Headers['Access-Control-Expose-Headers'] -join ','
     if ($exposedHeaders -split '\s*,\s*' -notcontains 'X-Request-Id') {
@@ -281,6 +283,37 @@ try {
     $empty = Invoke-DemoApi 'Read new session' "/v1/sessions/$otherSession/inspections" Get 200
     if ($empty.data['inspections'] -isnot [array] -or $empty.data['inspections'].Count -ne 0) {
         throw 'The new session queue was not empty.'
+    }
+
+    # Field report: the farmer reports the last parcel of the queue with all three signals.
+    $reportedId = $parcels[-1]['id']
+    $reportPath = "/v1/sessions/$session/reports/$([uri]::EscapeDataString($reportedId))"
+    $reportPreflight = Invoke-SmokeRequest 'Report preflight' "$apiBase$reportPath" Options @(200, 204) @{
+        Origin = $origin
+        'Access-Control-Request-Method' = 'PUT'
+        'Access-Control-Request-Headers' = 'content-type'
+    }
+    Assert-AllowedOrigin 'Report preflight' $reportPreflight
+    if (($reportPreflight.Headers['Access-Control-Allow-Headers'] -join ',') -split '\s*,\s*' -notcontains 'content-type') {
+        throw 'Report preflight did not allow the Content-Type header.'
+    }
+    $reportBody = '{"standingWater":true,"recentHeavyRain":true,"drainageLimited":true}'
+    $report = Invoke-DemoApi 'Submit field report' $reportPath Put 200 $reportBody
+    if ($report.data['parcelId'] -cne $reportedId -or $report.data['priority'] -cne 'ALTA' -or !$report.data['reportedAt']) {
+        throw 'The field report did not return the reported parcel with priority ALTA.'
+    }
+    $sessionScenario = Invoke-DemoApi 'Read session scenario' "/v1/sessions/$session/scenario" Get 200
+    $reportedParcel = @($sessionScenario.data['parcels'] | Where-Object { $_['id'] -ceq $reportedId })
+    if ($reportedParcel.Count -ne 1 -or $reportedParcel[0]['priority'] -cne 'ALTA' -or !$reportedParcel[0]['reportedAt']) {
+        throw 'The session scenario did not apply the field report.'
+    }
+    $queueAfterReport = Invoke-DemoApi 'Queue after report' $queuePath Get 200
+    if ($queueAfterReport.data['inspections'].Count -ne 1) {
+        throw 'The field report leaked into the inspection queue.'
+    }
+    $otherScenario = Invoke-DemoApi 'Read other session scenario' "/v1/sessions/$otherSession/scenario" Get 200
+    if (@($otherScenario.data['parcels'] | Where-Object { $_.ContainsKey('reportedAt') }).Count -ne 0) {
+        throw 'A field report leaked into another session.'
     }
 
     $invalid = Invoke-DemoApi 'Read invalid session' '/v1/sessions/not-a-uuid/inspections' Get 400

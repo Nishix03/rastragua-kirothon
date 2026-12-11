@@ -1,0 +1,63 @@
+/* Reporte de campo: tarjeta con QR en la consola y formulario móvil del agricultor. */
+
+.fr-kicker { display: inline-flex; align-items: center; gap: .45rem; margin: 0 0 .35rem; font: 700 .72rem/1.2 var(--font-sans); letter-spacing: .12em; text-transform: uppercase; color: var(--color-water-deep); }
+.fr-kicker__dot { width: .55rem; height: .55rem; border-radius: 50%; background: var(--color-water); box-shadow: 0 0 0 0 rgb(94 116 128 / .5); animation: fr-beacon 2.4s ease-out infinite; }
+@keyframes fr-beacon { 0% { box-shadow: 0 0 0 0 rgb(94 116 128 / .55); } 70%, 100% { box-shadow: 0 0 0 .55rem rgb(94 116 128 / 0); } }
+
+/* ── Tarjeta en la consola ─────────────────────────────────────────────── */
+.fr-invite { display: grid; grid-template-columns: auto 1fr; gap: 1.1rem 1.4rem; align-items: center; margin: 0 0 1.5rem; padding: 1rem 1.2rem; border: 1px solid var(--color-line); border-left: 4px solid var(--color-water); border-radius: var(--radius-3); background: linear-gradient(120deg, rgb(214 235 240 / .55), var(--color-paper-light) 65%); }
+.fr-invite__qr { width: 148px; height: 148px; padding: 6px; border-radius: var(--radius-2); background: var(--color-paper-light); box-shadow: 0 8px 20px -14px rgb(20 28 23 / .7); }
+.fr-invite__qr img { display: block; width: 100%; height: 100%; }
+.fr-invite__qr-wait { display: block; width: 100%; height: 100%; border-radius: var(--radius-1); background: repeating-linear-gradient(45deg, var(--color-paper-deep) 0 6px, var(--color-paper-light) 6px 12px); }
+.fr-invite__title { margin: 0 0 .35rem; font: 600 var(--text-lg)/1.25 var(--font-display); color: var(--color-ink); }
+.fr-invite__text { margin: 0 0 .75rem; max-width: 60ch; color: var(--color-ink-soft); font-size: var(--text-sm); line-height: 1.5; }
+.fr-invite__actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.fr-invite__status { min-height: 1.3em; margin: .55rem 0 0; font-size: var(--text-sm); font-weight: 600; color: var(--color-water-deep); }
+.fr-link { display: inline-flex; align-items: center; min-height: 44px; padding: .55rem .95rem; border: 1px solid var(--color-water-deep); border-radius: 999px; background: var(--color-water-deep); color: #fff; font: 600 var(--text-sm)/1 var(--font-sans); text-decoration: none; cursor: pointer; }
+.fr-link--ghost { background: transparent; color: var(--color-water-deep); }
+.fr-link:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+@media (max-width: 560px) {
+  .fr-invite { grid-template-columns: 1fr; justify-items: start; }
+}
+
+/* Chip «Reportada» en la cola de la consola. */
+.pc-report-chip { display: inline-flex; align-items: center; gap: .3rem; padding: .15rem .5rem; border-radius: 999px; background: var(--color-water-light); color: var(--color-water-deep); font: 600 .72rem/1.4 var(--font-sans); animation: fr-chip-in .45s var(--ease-spring) both; }
+.pc-report-chip::before { content: ''; width: .45rem; height: .45rem; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: var(--color-water); }
+@keyframes fr-chip-in { from { opacity: 0; transform: translateY(4px) scale(.9); } }
+
+/* ── Formulario del agricultor (/reportar) ─────────────────────────────── */
+.fr-page { min-height: 100dvh; padding: 1.25rem 1rem 2.5rem; background: var(--color-paper); color: var(--color-ink); }
+.fr-form { width: min(100%, 34rem); margin: 0 auto; }
+.fr-brand { display: flex; align-items: center; gap: .55rem; margin: 0 0 1.25rem; font: 700 1.1rem/1 var(--font-display); color: var(--color-ink); text-decoration: none; }
+.fr-title { margin: 0 0 .4rem; font: 600 clamp(1.6rem, 1.2rem + 2vw, 2.1rem)/1.15 var(--font-display); }
+.fr-lead { margin: 0 0 1.25rem; color: var(--color-ink-soft); line-height: 1.5; }
+.fr-step { margin: 0 0 1.25rem; padding: 0; border: 0; }
+.fr-step legend { margin: 0 0 .6rem; padding: 0; font: 700 var(--text-base)/1.3 var(--font-sans); }
+.fr-parcels { display: grid; gap: .55rem; }
+.fr-choice { display: flex; align-items: center; justify-content: space-between; gap: .75rem; width: 100%; min-height: 56px; padding: .8rem 1rem; border: 2px solid var(--color-line); border-radius: var(--radius-3); background: var(--color-paper-light); color: var(--color-ink); font: 600 var(--text-base)/1.2 var(--font-sans); text-align: left; cursor: pointer; transition: border-color var(--dur-2) var(--ease-out-expo), transform var(--dur-2) var(--ease-spring); }
+.fr-choice small { font-weight: 500; color: var(--color-ink-soft); }
+.fr-choice[aria-pressed='true'] { border-color: var(--color-water-deep); background: var(--color-water-light); transform: scale(1.01); }
+.fr-choice:focus-visible, .fr-yn button:focus-visible, .fr-send:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.fr-question { margin: 0 0 .9rem; padding: .9rem 1rem; border: 1px solid var(--color-line); border-radius: var(--radius-3); background: var(--color-paper-light); animation: fr-rise .4s var(--ease-out-expo) both; animation-delay: calc(var(--i, 0) * 70ms); }
+.fr-question p { margin: 0 0 .25rem; font-weight: 700; }
+.fr-question small { display: block; margin: 0 0 .65rem; color: var(--color-ink-soft); }
+.fr-yn { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.fr-yn button { min-height: 52px; border: 2px solid var(--color-line); border-radius: var(--radius-2); background: #fff; color: var(--color-ink); font: 700 var(--text-lg)/1 var(--font-sans); cursor: pointer; }
+.fr-yn button[aria-pressed='true'][data-value='si'] { border-color: var(--color-alta); background: #f7e3de; color: var(--color-alta); }
+.fr-yn button[aria-pressed='true'][data-value='no'] { border-color: var(--color-baja); background: #e2ecdf; color: var(--color-baja); }
+.fr-send { width: 100%; min-height: 56px; border: 0; border-radius: 999px; background: var(--color-ink); color: var(--color-paper); font: 700 var(--text-lg)/1 var(--font-sans); cursor: pointer; }
+.fr-send:disabled { opacity: .45; cursor: not-allowed; }
+.fr-note { margin: .75rem 0 0; font-size: var(--text-sm); color: var(--color-ink-soft); }
+.fr-error { margin: 0 0 1rem; padding: .8rem 1rem; border: 1px solid var(--color-alta); border-radius: var(--radius-2); background: #f7e3de; color: var(--color-alta); }
+.fr-done { padding: 1.25rem; border-radius: var(--radius-3); background: var(--color-paper-light); border: 1px solid var(--color-line); text-align: center; animation: fr-rise .5s var(--ease-spring) both; }
+.fr-done__badge { display: inline-block; margin: .5rem 0 1rem; padding: .45rem .9rem; border-radius: 999px; font-weight: 700; color: #fff; }
+.fr-done__badge--alta { background: var(--color-alta); }
+.fr-done__badge--media { background: var(--color-media); }
+.fr-done__badge--baja { background: var(--color-baja); }
+.fr-done .fr-send { margin-top: .5rem; }
+@keyframes fr-rise { from { opacity: 0; transform: translateY(10px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fr-kicker__dot, .pc-report-chip, .fr-question, .fr-done { animation: none; }
+  .fr-choice { transition: none; }
+}

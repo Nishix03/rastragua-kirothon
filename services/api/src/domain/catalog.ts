@@ -1,5 +1,5 @@
 import { calculatePriority, priorityRank } from "./priority";
-import type { Parcel, Scenario } from "./types";
+import type { FieldReport, Parcel, Scenario, SessionParcel, SessionScenario } from "./types";
 
 /**
  * Catálogo sintético — semánticamente idéntico a contracts/scenario.example.json.
@@ -31,23 +31,49 @@ const RAW_PARCELS: Array<{
   },
 ];
 
+// Ordenar: prioridad descendente, luego id ascendente (para empates deterministas)
+function byPriority(a: Parcel, b: Parcel): number {
+  const diff = priorityRank(b.priority) - priorityRank(a.priority);
+  return diff !== 0 ? diff : a.id.localeCompare(b.id);
+}
+
 function buildParcels(): Parcel[] {
   const parcels = RAW_PARCELS.map((raw) => {
     const { priority, reasons } = calculatePriority(raw.observations);
     return { ...raw, priority, reasons };
   });
-
-  // Ordenar: prioridad descendente, luego id ascendente (para empates deterministas)
-  return parcels.sort((a, b) => {
-    const diff = priorityRank(b.priority) - priorityRank(a.priority);
-    return diff !== 0 ? diff : a.id.localeCompare(b.id);
-  });
+  return parcels.sort(byPriority);
 }
 
-export const SCENARIO: Scenario = {
+/**
+ * Escenario de una sesión: el reporte de campo más reciente de cada parcela reemplaza
+ * sus observaciones del catálogo y la prioridad se recalcula con las mismas reglas.
+ */
+export function buildSessionScenario(reports: FieldReport[]): SessionScenario {
+  const latest = new Map<string, FieldReport>();
+  for (const report of reports) {
+    const current = latest.get(report.parcelId);
+    if (!current || report.reportedAt > current.reportedAt) latest.set(report.parcelId, report);
+  }
+  const parcels: SessionParcel[] = RAW_PARCELS.map((raw) => {
+    const report = latest.get(raw.id);
+    const observations = report ? { ...report.observations } : { ...raw.observations };
+    const { priority, reasons } = calculatePriority(observations);
+    return report
+      ? { ...raw, observations, priority, reasons, reportedAt: report.reportedAt }
+      : { ...raw, observations, priority, reasons };
+  });
+  return { ...SCENARIO_HEAD, parcels: parcels.sort(byPriority) };
+}
+
+const SCENARIO_HEAD = {
   scenarioId: "lluvias-lambayeque",
   name: "Lluvias intensas en Lambayeque",
   simulated: true,
+} as const;
+
+export const SCENARIO: Scenario = {
+  ...SCENARIO_HEAD,
   parcels: buildParcels(),
 };
 
