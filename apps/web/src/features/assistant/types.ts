@@ -1,0 +1,32 @@
+// Contrato entre la consola y el asistente. Lo cambian Iván y los dos agentes de común acuerdo.
+import type { Parcel } from '../../lib/types';
+
+export type SignalLayer = 'water' | 'rain' | 'drainage';
+
+/** Estado de la consola que el asistente puede leer. Lo construye ParcelConsole en cada render. */
+export interface ConsoleSnapshot {
+  mode: 'fixture' | 'live';
+  scenarioName: string;
+  /** En el orden recibido de la API; el asistente no recalcula prioridades. */
+  parcels: Parcel[];
+  selectedId: string | null;
+  scheduledIds: string[];
+  layers: Record<SignalLayer, boolean>;
+  /** true mientras hay un envío de inspección en curso. */
+  pending: boolean;
+}
+
+/** Acciones que el asistente puede pedir a la consola. Todas pasan por la lógica real de la consola. */
+export interface ConsoleActions {
+  selectParcel(parcelId: string): void;
+  /** Usa el mismo flujo que el botón «Programar inspección». Resuelve cuando la API responde. */
+  scheduleInspection(parcelId: string): Promise<{ ok: true } | { ok: false; message: string; requestId?: string }>;
+  setLayer(layer: SignalLayer, visible: boolean): void;
+  /** Lleva la vista y el foco al plano o a la ficha. */
+  reveal(target: 'map' | 'detail' | 'queue'): void;
+}
+
+export interface AssistantDockProps {
+  snapshot: ConsoleSnapshot | null;
+  actions: ConsoleActions;
+}
