@@ -439,13 +439,6 @@
 .sv-send { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border-radius: 50%; border: 0; background: var(--sv-water-deep); color: #fff !important; transition: transform .2s var(--sv-ease), background .2s; }
 .sv-send:hover:not(:disabled) { background: var(--sv-ink); transform: translateX(2px); }
 .sv-send:disabled { background: rgb(29 42 36 / .22); }
-.sv-mic { display: grid; place-items: center; width: 2.5rem; height: 2.5rem; flex: none; border: 0; border-radius: 50%; background: var(--sv-water-light); color: var(--sv-water-deep); }
-.sv-mic:hover:not(:disabled) { background: var(--sv-water-deep); color: white; }
-.sv-mic.is-recording { background: var(--sv-alert, #923426); color: white; }
-.sv-mic:disabled { opacity: .55; }
-.sv-mic-note, .sv-voice__note { margin: .38rem 0 0; color: var(--sv-ink); font: 500 .8125rem/1.32 var(--sv-sans); }
-.sv-voice__button { color: var(--sv-water-deep); }
-.sv-voice__button:disabled { opacity: .6; }
 .sv-hint { margin-top: .45rem !important; font: 500 .6875rem/1 var(--sv-mono); letter-spacing: .04em; color: var(--sv-ink-soft); }
 
 /* Haz: indica hacia dónde actuó Surco en la consola, sin tocar su DOM */

@@ -1,6 +1,5 @@
 // Estado de un procedimiento de Surco: plan de pasos visible y, si tiene efecto, una confirmación humana.
 import type { Block, Procedure } from './engine';
-import type { SurcoAnswer } from './surco-api';
 
 export type StepState = 'pending' | 'active' | 'done' | 'error' | 'skipped';
 export interface Step { id: string; label: string; detail?: string; state: StepState; parcelId?: string }
@@ -20,7 +19,7 @@ export interface Run {
 
 export type Message =
   | { id: string; role: 'user'; text: string }
-  | { id: string; role: 'assistant'; blocks: Block[]; runId?: string; suggestions?: string[]; voice?: Required<SurcoAnswer> };
+  | { id: string; role: 'assistant'; blocks: Block[]; runId?: string; suggestions?: string[] };
 
 export const sleep = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
 
