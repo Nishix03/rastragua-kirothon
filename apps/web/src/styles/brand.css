@@ -38,7 +38,7 @@
 /* En la consola: «Volver arriba», con la flecha girada y tono de papel. */
 .brandbar__cta.is-up { color: var(--color-ink); background: transparent; box-shadow: inset 0 0 0 1px rgba(29, 42, 36, .35); }
 .brandbar__cta.is-up:hover { color: #fff; background: var(--color-ink); }
-.brandbar__cta.is-up svg { transform: rotate(180deg); }
+.brandbar__cta.is-up svg, .brandbar__cta.is-above svg { transform: rotate(180deg); }
 .brandbar__cta.is-up:hover svg, .brandbar__cta.is-up:focus-visible svg { transform: rotate(180deg) translateY(2px); }
 
 @media (prefers-reduced-motion: reduce) {

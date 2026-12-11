@@ -1,5 +1,12 @@
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; }
+html {
+  -webkit-text-size-adjust: 100%;
+  accent-color: var(--color-water-deep);
+  scrollbar-color: rgba(77, 90, 47, .55) var(--color-paper-deep);
+}
+::selection { background: rgba(94, 116, 128, .32); color: var(--color-ink); }
+h1, h2, h3 { text-wrap: balance; }
+p, li { text-wrap: pretty; }
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
 }
