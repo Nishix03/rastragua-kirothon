@@ -16,6 +16,7 @@ export interface RouterResponse {
   statusCode: number;
   headers: Record<string, string>;
   body: string;
+  errorCode?: string;
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -32,8 +33,8 @@ function json(statusCode: number, payload: unknown, requestId: string): RouterRe
   };
 }
 
-function errorBody(code: string, message: string, requestId: string) {
-  return { code, message, requestId };
+function failure(statusCode: number, code: string, message: string, requestId: string): RouterResponse {
+  return { ...json(statusCode, { code, message, requestId }, requestId), errorCode: code };
 }
 
 // ─── Router ───────────────────────────────────────────────────────────────────
@@ -59,11 +60,7 @@ export async function route(
     const sessionId = pathParameters["sessionId"] ?? "";
 
     if (!isValidUuidV4(sessionId)) {
-      return json(
-        400,
-        errorBody("INVALID_SESSION", "Sesión de demo inválida", requestId),
-        requestId
-      );
+      return failure(400, "INVALID_SESSION", "Sesión de demo inválida", requestId);
     }
 
     const inspections = await repo.listBySession(sessionId.toLowerCase());
@@ -77,27 +74,15 @@ export async function route(
 
     // Rechaza cuerpo inesperado
     if (body) {
-      return json(
-        400,
-        errorBody("UNEXPECTED_BODY", "El cuerpo de la petición debe estar vacío", requestId),
-        requestId
-      );
+      return failure(400, "UNEXPECTED_BODY", "El cuerpo de la petición debe estar vacío", requestId);
     }
 
     if (!isValidUuidV4(sessionId)) {
-      return json(
-        400,
-        errorBody("INVALID_SESSION", "Sesión de demo inválida", requestId),
-        requestId
-      );
+      return failure(400, "INVALID_SESSION", "Sesión de demo inválida", requestId);
     }
 
     if (!PARCEL_MAP.has(parcelId)) {
-      return json(
-        404,
-        errorBody("PARCEL_NOT_FOUND", `Parcela desconocida: ${parcelId}`, requestId),
-        requestId
-      );
+      return failure(404, "PARCEL_NOT_FOUND", `Parcela desconocida: ${parcelId}`, requestId);
     }
 
     const { inspection, created } = await repo.upsert(sessionId.toLowerCase(), parcelId);
@@ -105,9 +90,5 @@ export async function route(
   }
 
   // ── Ruta no encontrada ───────────────────────────────────────────────────
-  return json(
-    404,
-    errorBody("NOT_FOUND", "Ruta no encontrada", requestId),
-    requestId
-  );
+  return failure(404, "NOT_FOUND", "Ruta no encontrada", requestId);
 }

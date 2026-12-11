@@ -52,6 +52,7 @@ export async function handler(
     );
 
     statusCode = response.statusCode;
+    errorCode = response.errorCode;
     responseBody = response.body;
 
     return {

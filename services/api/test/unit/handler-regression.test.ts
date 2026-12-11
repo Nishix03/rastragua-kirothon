@@ -64,3 +64,23 @@ it("conserva el ID y no registra la URL de una ruta sin plantilla", async () => 
     log.mockRestore();
   }
 });
+
+it.each([
+  [listRoute, { sessionId: "sesion-invalida" }, 400, "INVALID_SESSION"],
+  [putRoute, { sessionId, parcelId: "p99" }, 404, "PARCEL_NOT_FOUND"],
+])("registra el código de rechazo de %s sin datos de entrada", async (routeKey, pathParameters, statusCode, errorCode) => {
+  const log = jest.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    const result = await handler({ ...event(routeKey), pathParameters });
+    expect(result).toMatchObject({ statusCode, headers: { "X-Request-Id": "req-regression" } });
+    expect(typeof result === "object" && JSON.parse(result.body ?? "")).toMatchObject({
+      code: errorCode, requestId: "req-regression",
+    });
+    expect(JSON.parse(log.mock.calls[0][0])).toMatchObject({
+      route: routeKey, requestId: "req-regression", statusCode, errorCode,
+    });
+    expect(log.mock.calls[0][0]).not.toContain(pathParameters.sessionId);
+  } finally {
+    log.mockRestore();
+  }
+});
