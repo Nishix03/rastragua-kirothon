@@ -496,6 +496,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       </div>
       </div>
     </div> : null}
-    <AssistantDock snapshot={snapshot} actions={actions} />
+    <AssistantDock snapshot={snapshot} actions={actions}
+      apiBaseUrl={mode === 'live' ? (import.meta.env.PUBLIC_SURCO_API_BASE_URL?.trim() || apiBaseUrl) : undefined} />
   </section>;
 }

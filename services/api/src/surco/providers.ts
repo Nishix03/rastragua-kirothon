@@ -1,0 +1,125 @@
+import { BedrockAgentCoreClient, InvokeAgentRuntimeCommand } from "@aws-sdk/client-bedrock-agentcore";
+import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
+import type { Inspection, SessionScenario } from "../domain/types";
+
+export interface SurcoContext {
+  scenario: SessionScenario;
+  inspections: Inspection[];
+}
+
+export const MAX_SPEECH_TEXT = 1800;
+
+export class SurcoUnavailable extends Error {}
+
+const agentCore = new BedrockAgentCoreClient({ maxAttempts: 1 });
+const secrets = new SecretsManagerClient({ maxAttempts: 2 });
+const secretTtlMs = 5 * 60 * 1000;
+const elevenLabsUrl = "https://api.elevenlabs.io/v1";
+let cachedSecret: { arn: string; key: string; expiresAt: number } | undefined;
+
+async function readBytes(stream: ReadableStream<Uint8Array> | null, maxSize: number): Promise<Buffer> {
+  if (!stream) throw new Error("El proveedor devolvió una respuesta vacía");
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let totalBytes = 0;
+  try {
+    for (;;) {
+      const chunk = await reader.read();
+      if (chunk.done) return Buffer.concat(chunks, totalBytes);
+      totalBytes += chunk.value.byteLength;
+      if (totalBytes > maxSize) {
+        await reader.cancel().catch(() => undefined);
+        throw new Error("La respuesta del proveedor excede el límite");
+      }
+      chunks.push(chunk.value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export async function invokeRuntime(runtimeSessionId: string, message: string, context: SurcoContext): Promise<string> {
+  const agentRuntimeArn = process.env.SURCO_RUNTIME_ARN;
+  if (!agentRuntimeArn) throw new SurcoUnavailable();
+  const payload = Buffer.from(JSON.stringify({ message, context }));
+  if (payload.length > 32 * 1024) throw new Error("El contexto de Surco excede el límite");
+
+  const signal = AbortSignal.timeout(20_000);
+  const result = await agentCore.send(new InvokeAgentRuntimeCommand({
+    agentRuntimeArn,
+    runtimeSessionId,
+    contentType: "application/json",
+    accept: "application/json",
+    payload,
+  }), { abortSignal: signal });
+  if (result.statusCode !== undefined && result.statusCode !== 200) {
+    throw new Error("AgentCore rechazó la solicitud");
+  }
+  const stream = result.response?.transformToWebStream()
+    .pipeThrough(new TransformStream<Uint8Array, Uint8Array>(), { signal });
+  const body = await readBytes(stream ?? null, 32 * 1024);
+  const answer: unknown = JSON.parse(body.toString("utf8"));
+  return extractText(answer);
+}
+
+export async function getElevenLabsKey(): Promise<string> {
+  const arn = process.env.ELEVENLABS_SECRET_ARN;
+  if (!arn) throw new SurcoUnavailable();
+  if (cachedSecret?.arn === arn && cachedSecret.expiresAt > Date.now()) return cachedSecret.key;
+
+  const result = await secrets.send(new GetSecretValueCommand({ SecretId: arn }), {
+    abortSignal: AbortSignal.timeout(2200),
+  });
+  const secret = result.SecretString?.trim();
+  if (!secret) throw new SurcoUnavailable();
+  const key: unknown = secret.startsWith("{") ? JSON.parse(secret)?.apiKey : secret;
+  if (typeof key !== "string" || !key.trim() || /[\r\n]/.test(key)) throw new SurcoUnavailable();
+
+  cachedSecret = { arn, key: key.trim(), expiresAt: Date.now() + secretTtlMs };
+  return cachedSecret.key;
+}
+
+function extractText(response: unknown): string {
+  if (typeof response !== "object" || response === null || !("text" in response) || typeof response.text !== "string") {
+    throw new Error("El proveedor no devolvió texto");
+  }
+  return response.text.trim();
+}
+
+export async function transcribe(key: string, audio: Buffer, mimeType: string, extension: string): Promise<string> {
+  const form = new FormData();
+  form.set("model_id", "scribe_v2");
+  form.set("language_code", "spa");
+  form.set("tag_audio_events", "false");
+  form.set("timestamps_granularity", "none");
+  form.set("file", new Blob([Uint8Array.from(audio)], { type: mimeType }), `surco.${extension}`);
+
+  const response = await fetch(`${elevenLabsUrl}/speech-to-text`, {
+    method: "POST",
+    headers: { "xi-api-key": key },
+    body: form,
+    redirect: "error",
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok) throw new Error("ElevenLabs no pudo transcribir el audio");
+  const body = await readBytes(response.body, 2 * 1024 * 1024);
+  return extractText(JSON.parse(body.toString("utf8")));
+}
+
+export async function synthesize(key: string, speechText: string): Promise<Buffer> {
+  const voiceId = process.env.ELEVENLABS_VOICE_ID;
+  if (!voiceId) throw new SurcoUnavailable();
+  const response = await fetch(`${elevenLabsUrl}/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_22050_32`, {
+    method: "POST",
+    headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
+    body: JSON.stringify({ text: speechText, model_id: "eleven_flash_v2_5", language_code: "es" }),
+    redirect: "error",
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (!response.ok || !response.headers.get("content-type")?.startsWith("audio/mpeg")) {
+    throw new Error("ElevenLabs no devolvió audio MP3");
+  }
+  const audio = await readBytes(response.body, 1024 * 1024);
+  if (!audio.length) throw new Error("ElevenLabs devolvió audio vacío");
+  return audio;
+}

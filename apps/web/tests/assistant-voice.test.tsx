@@ -1,0 +1,124 @@
+import { Blob as NodeBlob } from 'node:buffer';
+import scenario from '@contracts/scenario.example.json';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import AssistantDock from '../src/features/assistant/AssistantDock';
+import type { ConsoleSnapshot } from '../src/features/assistant/types';
+import type { Parcel } from '../src/lib/types';
+
+const api = 'https://api.rastragua.example';
+const question = '¿Qué parcela reviso primero?';
+const answer = 'La parcela 01 tiene prioridad alta.';
+const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
+
+function setup(reported = false) {
+  const actions = { selectParcel: vi.fn(), reveal: vi.fn(), setLayer: vi.fn(), scheduleInspection: vi.fn(async () => ({ ok: true as const })) };
+  const snapshot: ConsoleSnapshot = {
+    mode: 'live', scenarioName: scenario.name, selectedId: 'p01', scheduledIds: [], pending: false,
+    parcels: reported ? (scenario.parcels as Parcel[]).map(parcel => ({ ...parcel, reportedAt: '2026-12-11T21:00:00Z' })) : scenario.parcels as Parcel[],
+    layers: { water: true, rain: true, drainage: true },
+  };
+  render(<AssistantDock snapshot={snapshot} actions={actions} apiBaseUrl={api} />);
+  return { user: userEvent.setup(), actions };
+}
+
+afterEach(() => {
+  if (originalMediaDevices) Object.defineProperty(navigator, 'mediaDevices', originalMediaDevices);
+  else Reflect.deleteProperty(navigator, 'mediaDevices');
+  vi.unstubAllGlobals();
+});
+
+describe('voz de Surco en el escenario de práctica', () => {
+  it('transcribe el WAV, deja revisar la pregunta y reproduce la respuesta bajo demanda', async () => {
+    const stopTrack = vi.fn();
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
+      getUserMedia: async () => ({ getTracks: () => [{ stop: stopTrack }] }),
+    } });
+    class Recorder {
+      static isTypeSupported() { return true; }
+      state = 'inactive';
+      mimeType = 'audio/webm';
+      ondataavailable?: (event: { data: NodeBlob }) => void;
+      onstop?: () => void;
+      start() { this.state = 'recording'; }
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable?.({ data: new NodeBlob(['recording']) });
+        this.onstop?.();
+      }
+    }
+    class Decoder {
+      async decodeAudioData() {
+        return { length: 4800, numberOfChannels: 1, getChannelData: () => new Float32Array(4800) };
+      }
+    }
+    const play = vi.fn(async () => {});
+    const pause = vi.fn();
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal('Blob', NodeBlob);
+    vi.stubGlobal('MediaRecorder', Recorder);
+    vi.stubGlobal('OfflineAudioContext', Decoder);
+    vi.stubGlobal('Audio', class { paused = true; play = play; pause = pause; });
+    vi.stubGlobal('URL', class extends URL {
+      static createObjectURL = () => 'blob:answer';
+      static revokeObjectURL = revokeObjectURL;
+    });
+    const network = vi.fn(async (url: string, options: RequestInit) => {
+      const headers = new Headers(options.headers);
+      expect(headers.get('X-Surco-Client')).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(headers.get('content-type')).toBe('application/json');
+      const body = JSON.parse(String(options.body));
+      if (url.endsWith('/transcribe')) {
+        const wav = Buffer.from(body.audioBase64, 'base64');
+        expect(body.mimeType).toBe('audio/wav');
+        expect(wav.toString('ascii', 0, 4)).toBe('RIFF');
+        expect(wav.readUInt16LE(22)).toBe(1);
+        expect(wav.readUInt32LE(24)).toBe(16000);
+        expect(wav.readUInt16LE(34)).toBe(16);
+        return Response.json({ text: question });
+      }
+      if (url.endsWith('/chat')) {
+        expect(body).toEqual({ message: question });
+        return Response.json({ text: answer, speechToken: 'signed-demo-token' });
+      }
+      expect(body).toEqual({ text: answer, speechToken: 'signed-demo-token' });
+      return new Response('ID3', { headers: { 'Content-Type': 'audio/mpeg' } });
+    });
+    vi.stubGlobal('fetch', network);
+    const { user } = setup();
+    await user.click(await screen.findByRole('button', { name: /Abrir Surco, asistente de la consola/ }));
+    await user.click(screen.getByRole('button', { name: 'Grabar pregunta por voz' }));
+    await user.click(await screen.findByRole('button', { name: 'Detener grabación' }));
+    const input = screen.getByRole('textbox', { name: /Escribe a Surco/ });
+    await waitFor(() => expect(input).toHaveValue(question));
+    expect(stopTrack).toHaveBeenCalledOnce();
+    expect(network.mock.calls.map(([url]) => url)).toEqual([`${api}/v1/surco/demo/transcribe`]);
+    await user.click(screen.getByRole('button', { name: 'Enviar a Surco' }));
+    expect(await screen.findByText(answer)).toBeInTheDocument();
+    expect(play).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Escuchar' }));
+    await waitFor(() => expect(play).toHaveBeenCalledOnce());
+    expect(network.mock.calls.map(([url]) => url)).toEqual(['transcribe', 'chat', 'speech'].map(route => `${api}/v1/surco/demo/${route}`));
+    expect(new Set(network.mock.calls.map(([, options]) => new Headers(options.headers).get('X-Surco-Client'))).size).toBe(1);
+    await user.click(screen.getByRole('button', { name: 'Cerrar Surco' }));
+    expect(pause).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:answer');
+  });
+
+  it('mantiene locales las prioridades de un escenario con reportes y exige confirmar la programación', async () => {
+    const network = vi.fn();
+    vi.stubGlobal('fetch', network);
+    const { user, actions } = setup(true);
+    await user.click(await screen.findByRole('button', { name: /Abrir Surco, asistente de la consola/ }));
+    const input = screen.getByRole('textbox', { name: /Escribe a Surco/ });
+    await user.type(input, `${question}{Enter}`);
+    expect(await screen.findByText(/Revisa primero Parcela 01/)).toBeInTheDocument();
+    await user.type(input, 'Programa P01{Enter}');
+    const confirm = await screen.findByRole('button', { name: 'Confirmar y programar' }, { timeout: 5000 });
+    expect(actions.scheduleInspection).not.toHaveBeenCalled();
+    expect(network).not.toHaveBeenCalled();
+    await user.click(confirm);
+    await waitFor(() => expect(actions.scheduleInspection).toHaveBeenCalledWith('p01'));
+  });
+});
