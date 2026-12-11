@@ -8,7 +8,8 @@ test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { loc
 test.describe.configure({ timeout: 60_000 });
 const expect = baseExpect.configure({ timeout: 15_000 });
 
-test('la portada lleva a la consola del escenario simulado', async ({ page }) => {
+test('la portada lleva a la consola del escenario simulado', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Sin portada por debajo de 48rem: la página abre en la consola (mobile-landing.spec.ts).');
   await page.goto('/');
   await page.getByRole('link', { name: 'Abrir escenario' }).click();
   await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();

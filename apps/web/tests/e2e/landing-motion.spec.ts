@@ -1,7 +1,11 @@
 import { expect as baseExpect, test, type Page } from '@playwright/test';
 
 // La guía de bienvenida se prueba en surco-welcome.spec.ts; aquí se da por vista para no tapar la consola.
-test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('rastragua.surco.tour', 'done'); } catch { /* sin almacenamiento */ } }); });
+test.beforeEach(async ({ page, isMobile }) => {
+  // En pantalla pequeña no hay portada ni intro (Requirement 16.6): lo cubre mobile-landing.spec.ts.
+  test.skip(isMobile, 'La portada, la intro y el cierre no existen por debajo de 48rem.');
+  await page.addInitScript(() => { try { localStorage.setItem('rastragua.surco.tour', 'done'); } catch { /* sin almacenamiento */ } });
+});
 
 // Movimiento de la portada: intro de apertura (R1), apariciones con el scroll (R2) y cierre animado (R3).
 test.describe.configure({ timeout: 60_000 });

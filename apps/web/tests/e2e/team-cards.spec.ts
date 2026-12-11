@@ -9,7 +9,8 @@ const team = [
 
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('rastragua.surco.tour', 'done'); } catch { /* sin almacenamiento */ } }); });
 
-test('cada ficha del equipo muestra a quién corresponde cada responsabilidad', async ({ page }) => {
+test('cada ficha del equipo muestra a quién corresponde cada responsabilidad', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'La sección Equipo de la portada no se muestra por debajo de 48rem (Requirement 16.6).');
   await page.goto('/');
   const section = page.getByRole('region', { name: 'KiroLab USAT' });
   await section.scrollIntoViewIfNeeded();

@@ -71,9 +71,14 @@ const signals = [
   así que la costura, el plano y las etiquetas se dibujan una vez y escalan con la escena.
 */
 const W = 1600;
-// Móvil en vertical con altura suficiente: la escena solo enseña la mitad derecha de la foto (x 50 %–100 %),
-// servida como recorte ligero. Debe coincidir con la consulta del bloque «Móvil vertical» de landing.css.
-const PANEL_MEDIA = '(max-aspect-ratio: 3/5) and (min-height: 740px)';
+// Vertical estrecho con altura suficiente (tabletas en vertical desde 48rem): la escena solo enseña la mitad derecha
+// de la foto (x 50 %–100 %), servida como recorte ligero. Por debajo de 48rem no hay portada (Requirement 16.6).
+// Debe coincidir con la consulta del bloque «Vertical estrecho» de landing.css.
+const PANEL_MEDIA = '(min-width: 48rem) and (max-aspect-ratio: 3/5) and (min-height: 740px)';
+// Pantalla pequeña (< 48rem, el corte de Surco y de la hoja de la ficha): la portada no se pinta ni descarga nada.
+// El GIF transparente de 1×1 en data: va como primera <source> de las <picture> del hero para que no se pida la foto.
+const SMALL_MEDIA = '(max-width: 47.99rem)';
+const BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const H = 900;
 const px = (x: number) => `${((x / W) * 100).toFixed(3)}%`;
 const py = (y: number) => `${((y / H) * 100).toFixed(3)}%`;
@@ -188,8 +193,10 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
   description="Prototipo que ayuda a un coordinador de campo de Lambayeque a decidir qué parcela inspeccionar primero tras lluvias asociadas a El Niño. Escenario simulado."
 >
   <link slot="head" rel="preload" as="image" type="image/avif" media={PANEL_MEDIA} imagesrcset="/media/hero-surcos-desktop-panel-800.avif 800w" imagesizes="62vw" fetchpriority="high" />
-  <!-- Fuente del titular: precarga solo en escritorio; en móvil vertical la imagen LCP va primero y la fuente llega con swap sin mover nada. -->
+  <!-- Fuente del titular: precarga solo en escritorio; en vertical estrecho la imagen LCP va primero y la fuente llega con swap sin mover nada. -->
   <link slot="head" rel="preload" as="font" type="font/woff2" href="/fonts/fraunces-latin-wght-normal.woff2" crossorigin media="(min-width: 900px)" />
+  <!-- Pantalla pequeña: la consola es lo primero, así que se precarga su fuente de texto (Figtree). -->
+  <link slot="head" rel="preload" as="font" type="font/woff2" href="/fonts/figtree-latin-wght-normal.woff2" crossorigin media={SMALL_MEDIA} />
   <main>
     <section id="inicio" class="hero surface--field" data-hero aria-labelledby="titulo">
       <div class="hero__bar">
@@ -197,12 +204,19 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
           <BrandMark size={46} class="hero__mark" />
           <span class="brand-word hero__word">Rastragua</span>
         </p>
-        <p class="hero__meta">Prototipo · datos ficticios</p>
+        <div class="hero__tools">
+          <p class="hero__meta">Prototipo · datos ficticios</p>
+          <!-- Engranaje discreto sobre la foto: la barra de marca está oculta mientras se ve el hero (Requirement 11.1). -->
+          <button type="button" class="settings-gear settings-gear--hero" data-open-settings aria-label="Configuración" aria-haspopup="dialog" aria-controls="ajustes" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+          </button>
+        </div>
       </div>
 
       <div class="hero__scene" data-scene>
         <div class="hero__stage">
           <picture class="hero__layer hero__wet">
+            <source media={SMALL_MEDIA} srcset={BLANK_GIF} />
             <source media={PANEL_MEDIA} type="image/avif" srcset="/media/hero-surcos-desktop-panel-800.avif 800w" sizes="62vw" />
             <source media={PANEL_MEDIA} type="image/webp" srcset="/media/hero-surcos-desktop-panel-800.webp 800w" sizes="62vw" />
             <source type="image/avif" srcset="/media/hero-surcos-desktop-960.avif 960w, /media/hero-surcos-desktop-1600.avif 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
@@ -220,6 +234,7 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
           <div class="hero__layer hero__wet-tint" aria-hidden="true"></div>
           <div class="hero__layer hero__dry" style={`clip-path: ${dryClip}`} aria-hidden="true">
             <picture class="hero__layer hero__dry-photo">
+              <source media={SMALL_MEDIA} srcset={BLANK_GIF} />
               <source media={PANEL_MEDIA} type="image/avif" srcset="/media/hero-surcos-seco-panel-800.avif 800w" sizes="62vw" />
               <source media={PANEL_MEDIA} type="image/webp" srcset="/media/hero-surcos-seco-panel-800.webp 800w" sizes="62vw" />
               <source type="image/avif" srcset="/media/hero-surcos-seco-960.avif 960w, /media/hero-surcos-seco-1600.avif 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
@@ -519,23 +534,36 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 
-  // Barra de marca: visible solo cuando la portada ya quedó atrás.
-  if (hero && bar) {
+  // Desde 48rem hay portada; por debajo la página es la consola (debe coincidir con SMALL_MEDIA y landing.css).
+  const wide = window.matchMedia('(min-width: 48rem)');
+
+  // Barra de marca: en escritorio, visible solo cuando la portada ya quedó atrás; en pantalla pequeña, siempre.
+  if (bar) {
     // Oculta = fuera del árbol accesible y del orden de foco (inert), para no exponer dos enlaces a la consola.
-    new IntersectionObserver(
-      ([entry]) => {
-        const shown = !entry.isIntersecting;
-        bar.classList.toggle('is-shown', shown);
-        bar.inert = !shown;
-        if (shown) bar.removeAttribute('aria-hidden');
-        else bar.setAttribute('aria-hidden', 'true');
-      },
-      { rootMargin: '-72px 0px 0px 0px' },
-    ).observe(hero);
-  } else if (bar) {
-    bar.classList.add('is-shown');
-    bar.inert = false;
-    bar.removeAttribute('aria-hidden');
+    const setBar = (shown: boolean) => {
+      bar.classList.toggle('is-shown', shown);
+      bar.inert = !shown;
+      if (shown) bar.removeAttribute('aria-hidden');
+      else bar.setAttribute('aria-hidden', 'true');
+    };
+    // Sin portada, «volver al inicio» lleva a la consola, que es el inicio en pantalla pequeña.
+    const home = bar.querySelector<HTMLAnchorElement>('.brandbar__home');
+    let heroOut = !hero;
+    const syncBar = () => {
+      setBar(!wide.matches || heroOut);
+      home?.setAttribute('href', wide.matches ? '#inicio' : '#consola');
+    };
+    if (hero) {
+      new IntersectionObserver(
+        ([entry]) => {
+          heroOut = !entry.isIntersecting;
+          syncBar();
+        },
+        { rootMargin: '-72px 0px 0px 0px' },
+      ).observe(hero);
+    }
+    syncBar();
+    wide.addEventListener('change', syncBar);
   }
   // Píldora de la barra: «Ir a la consola» en el cuaderno y «Volver arriba» ya en la consola. Nunca repite el «Abrir escenario» del hero.
   const barCta = bar?.querySelector<HTMLAnchorElement>('[data-bar-cta]');
@@ -604,7 +632,8 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
       schedule();
     };
     const sync = () => {
-      const next = !reduce.matches;
+      // Sin portada en pantalla pequeña: no hay escena que mover, así que no se escucha el scroll.
+      const next = !reduce.matches && wide.matches;
       if (next === active) return;
       active = next;
       const method = active ? 'addEventListener' : 'removeEventListener';
@@ -621,6 +650,7 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
     };
     sync();
     reduce.addEventListener('change', sync);
+    wide.addEventListener('change', sync);
 
     // Transición hacia la consola: el campo se desatura y se cuadricula mientras la página se desplaza.
     hero.querySelectorAll('[data-dive]').forEach((link) =>

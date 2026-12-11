@@ -344,7 +344,13 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
           <span className="pc-progress__pins" aria-hidden="true">{parcels.map(p => <PinIcon key={p.id} filled={scheduledIds.has(p.id)} className={`pc-progress__pin${scheduledIds.has(p.id) ? ' is-on' : ''}`} />)}</span>
         </> : null}
         <p className={`pc-mode pc-mode--${mode}`}><span className="pc-mode__dot" aria-hidden="true" />{mode === 'fixture' ? 'Datos locales · se guardan en este navegador' : 'API conectada'}</p>
-        <div className="pc-header-aside__slot" data-assistant-slot />
+        <div className="pc-header-aside__tools">
+          <div className="pc-header-aside__slot" data-assistant-slot />
+          {/* Engranaje: abre el <dialog id="ajustes"> de BaseLayout por delegación (src/scripts/settings.ts). Icono: Lucide «settings», ISC. */}
+          <button type="button" className="settings-gear settings-gear--console" data-open-settings aria-label="Configuración" aria-haspopup="dialog" aria-controls="ajustes" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+          </button>
+        </div>
       </aside>
       {loaded && parcels.length ? <p className="pc-tally">
         <span className="pc-tally__total">{parcels.length} {parcels.length === 1 ? 'parcela' : 'parcelas'}</span>

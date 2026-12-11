@@ -34,7 +34,7 @@ Plan de implementación del frontend en `apps/web/**`, con la evidencia en `docs
   - _Requirements: 10.1, 10.2_
 
 - [ ] 14. Guía de Surco con velo y región resaltada
-  - [ ] 14.1 Crear `TourOverlay.tsx`: portal en `body`, velo SVG con máscara y hueco redondeado que sigue la región con `ResizeObserver`, scroll y resize
+  - [x] 14.1 Crear `TourOverlay.tsx`: portal en `body`, velo SVG con máscara y hueco redondeado que sigue la región con `ResizeObserver`, scroll y resize
     - _Requirements: 8.2, 8.10_
   - [ ] 14.2 Colocar el avatar de Surco y el bocadillo en el lado con más sitio, con estado por paso y el recorrido de seis pasos (cabecera, Cola, Plano y capas, Ficha, «Programar inspección» y lanzador con el ejemplo de confirmación)
     - _Requirements: 8.3, 8.4, 8.5_
@@ -46,9 +46,9 @@ Plan de implementación del frontend en `apps/web/**`, con la evidencia en `docs
     - _Requirements: 8.2, 8.7, 8.9_
 
 - [ ] 15. Configuración y tema claro y oscuro
-  - [ ] 15.1 Crear `SettingsButton` y el `<dialog>` de Configuración en `BaseLayout` y en la cabecera de la consola, con **Tema**, **Ver la guía otra vez** y **Créditos**, y devolución del foco
+  - [x] 15.1 Crear `SettingsButton` y el `<dialog>` de Configuración en `BaseLayout` y en la cabecera de la consola, con **Tema**, **Ver la guía otra vez** y **Créditos**, y devolución del foco
     - _Requirements: 11.1, 11.2, 11.3_
-  - [ ] 15.2 Script inline de tema en el `<head>`, `html[data-theme]`, `localStorage['rastragua.theme']`, `color-scheme` y `theme-color`
+  - [x] 15.2 Script inline de tema en el `<head>`, `html[data-theme]`, `localStorage['rastragua.theme']`, `color-scheme` y `theme-color`
     - _Requirements: 12.1, 12.2, 12.3, 12.5_
   - [ ] 15.3 Definir los tokens oscuros en `tokens.css` y llevar a variables los colores fijos de `ParcelConsole.css`, `FieldMap.tsx`, `SurcoLauncher.css`, `AssistantDock.css`, `landing.css`, `motion.css` y `finale.css`
     - _Requirements: 12.2, 12.4_
@@ -56,7 +56,7 @@ Plan de implementación del frontend en `apps/web/**`, con la evidencia en `docs
     - _Requirements: 12.3, 12.4_
 
 - [ ] 16. Panel de créditos con equipo y tecnologías
-  - [ ] 16.1 Añadir los logos SVG monocromos en `src/assets/logos/` con la fuente y la licencia anotadas: Amplify Hosting, API Gateway, Lambda, DynamoDB, CloudWatch, CDK, Bedrock, Astro, React, TypeScript, Vite, Vitest, Playwright y Kiro
+  - [x] 16.1 Añadir los logos SVG monocromos en `src/assets/logos/` con la fuente y la licencia anotadas: Amplify Hosting, API Gateway, Lambda, DynamoDB, CloudWatch, CDK, Bedrock, Astro, React, TypeScript, Vite, Vitest, Playwright y Kiro
     - _Requirements: 13.4_
   - [ ] 16.2 Crear el `<dialog>` `CreditsPanel` con el equipo, las fichas, el saludo de Surco y los bloques **Servicios de AWS** y **Tecnologías**, con el nombre en texto y una línea de uso por logo
     - _Requirements: 13.1, 13.2, 13.3, 13.5, 10.1, 10.2_
@@ -96,7 +96,7 @@ Plan de implementación del frontend en `apps/web/**`, con la evidencia en `docs
     - _Requirements: 15.1, 15.2, 15.5_
 
 - [ ] 21. Modo voz con ElevenLabs
-  - [ ] 21.1 Instalar `@elevenlabs/react` y crear `voice-agent.ts` con el contrato provisional `POST /v1/assistant/voice-session`, `PUBLIC_VOICE_AGENT` y los errores 401, 429, 5xx y sin red
+  - [x] 21.1 Instalar `@elevenlabs/react` y crear `voice-agent.ts` con el contrato provisional `POST /v1/assistant/voice-session`, `PUBLIC_VOICE_AGENT` y los errores 401, 429, 5xx y sin red
     - _Requirements: 17.2, 17.8, 17.11_
   - [ ] 21.2 Crear `VoiceModeView.tsx`, cargado en un chunk aparte: avatar a 160 px, onda ligada al volumen, estados anunciados, transcripción en vivo y botones Silenciar, Interrumpir y Terminar
     - _Requirements: 17.1, 17.3, 17.4, 17.5, 17.12_

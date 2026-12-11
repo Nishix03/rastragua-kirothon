@@ -1,0 +1,7 @@
+<!--
+  AWS Lambda
+  Fuente: AWS Architecture Icons 01/30/2026, https://aws.amazon.com/architecture/icons/ (Arch_AWSLambda_48), obtenido del paquete npm aws-icons 3.3.0
+  Licencia o pauta: Pauta de AWS para los Architecture Icons: uso en diagramas y materiales que describen soluciones en AWS. Marca de Amazon.com, Inc. o sus filiales.
+  Modificado: sí: se quita el fondo de color del servicio y el pictograma blanco pasa a fill="currentColor".
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="currentColor" fill-rule="evenodd"><path d="M22.68 52h-9.106l10.264-21.59 4.562 9.451zm2.047-24.333a.99.99 0 0 0-.896-.564h-.003a.99.99 0 0 0-.896.569L11.097 52.569c-.147.31-.126.674.057.965.181.29.5.466.842.466H23.31a1 1 0 0 0 .9-.572l6.194-13.144a1 1 0 0 0-.005-.864zM51.008 52h-9.022L26.955 19.578a1 1 0 0 0-.903-.578h-5.924l.007-7h11.68l14.96 32.42c.163.354.516.58.904.58h3.33zm.996-9h-3.69l-14.96-32.42a1 1 0 0 0-.903-.58H19.14a1 1 0 0 0-.996.999l-.008 9A.993.993 0 0 0 19.131 21h6.286l15.03 32.422a1 1 0 0 0 .903.578h10.654c.55 0 .996-.448.996-1v-9c0-.552-.445-1-.996-1"/></svg>

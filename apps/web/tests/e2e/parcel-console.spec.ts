@@ -7,11 +7,14 @@ test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { loc
 test.describe.configure({ timeout: 60_000 });
 const expect = baseExpect.configure({ timeout: 15_000 });
 
-test('fixture: abrir, seleccionar, programar, recargar y aislar una sesión nueva', async ({ page, browser, baseURL }) => {
+test('fixture: abrir, seleccionar, programar, recargar y aislar una sesión nueva', async ({ page, browser, baseURL, isMobile }) => {
   test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL) && !process.env.PLAYWRIGHT_FIXTURE, 'Recorrido de persistencia local exclusivo del build fixture (PLAYWRIGHT_FIXTURE=1 lo activa contra un preview fixture externo).');
   await page.goto('/');
-  await page.getByRole('link', { name: 'Abrir escenario' }).click();
-  await expect(page).toHaveURL(/#consola$/);
+  // En pantalla pequeña no hay portada: la página ya abre en la consola, sin pasar por «Abrir escenario».
+  if (!isMobile) {
+    await page.getByRole('link', { name: 'Abrir escenario' }).click();
+    await expect(page).toHaveURL(/#consola$/);
+  }
   await expect(page.getByText('Escenario simulado · datos locales')).toBeVisible();
   const queue = page.getByRole('region', { name: 'Cola de parcelas' });
   const parcel = queue.getByRole('button', { name: /^Parcela 01/ });
@@ -188,7 +191,9 @@ test('las texturas del plano se cargan solo cuando el plano entra en vista', asy
   const requested: string[] = [];
   page.on('request', request => { if (request.url().includes('/field/')) requested.push(request.url()); });
   await page.goto('/');
-  await expect(page.getByRole('link', { name: /Abrir escenario/ }).first()).toBeVisible();
+  // En pantalla pequeña no hay portada: se espera a la cabecera de la consola en lugar de «Abrir escenario».
+  if (isMobile) await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
+  else await expect(page.getByRole('link', { name: /Abrir escenario/ }).first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => true));
   expect(requested).toEqual([]);
   await page.locator('.pc-map').scrollIntoViewIfNeeded();

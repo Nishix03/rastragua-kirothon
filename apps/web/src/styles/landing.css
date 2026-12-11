@@ -95,7 +95,6 @@
   object-fit: cover;
 }
 
-/* Móvil vertical: el recorte ligero cubre solo x 37,5 %–100 % de la escena, alineado con la foto completa. */
 /* Rótulos separados a lo largo de la costura, uno a cada lado. --along desplaza el par en móvil. */
 .hero__tags {
   --spread: 3.75rem;
@@ -797,10 +796,11 @@
   }
 }
 
-/* Móvil vertical: la escena vive detrás del texto. La costura cae hacia el 62 % del primer pantallazo, el titular
-   arriba sobre un velo, y el CTA abajo, al alcance del pulgar. El hueco sobre la foto nítida se rellena con el mismo
-   recorte ya precargado, desenfocado y oscurecido (sin petición nueva). */
-@media (max-aspect-ratio: 3/5) and (min-height: 740px) {
+/* Vertical estrecho (tabletas en vertical desde 48rem; por debajo no hay portada): la escena vive detrás del texto.
+   La costura cae hacia el 62 % del primer pantallazo, el titular arriba sobre un velo, y el CTA abajo, al alcance del
+   pulgar. El hueco sobre la foto nítida se rellena con el mismo recorte ya precargado, desenfocado y oscurecido (sin
+   petición nueva). Debe coincidir con PANEL_MEDIA de index.astro. */
+@media (min-width: 48rem) and (max-aspect-ratio: 3/5) and (min-height: 740px) {
   .hero {
     --fx: .9;
     min-height: 100svh;
@@ -2408,5 +2408,49 @@
   .surco__bubble {
     right: .5rem;
     bottom: 9.25rem;
+  }
+}
+
+/* ───────────── Pantalla pequeña: solo la consola (Requirement 16.6 y 16.7) ─────────────
+   Por debajo de 48rem (el mismo corte que Surco y la hoja de la ficha) la página es la consola. La portada no se pinta:
+   con display: none, las imágenes lazy no se piden, y las del hero reciben un GIF vacío desde su primera <source>.
+   La barra de marca se ve desde el primer pintado, sin esperar al script de la portada. */
+@media (max-width: 47.99rem) {
+
+  .hero,
+  .notebook,
+  .team,
+  .farewell,
+  .footer,
+  .skip-link,
+  .console__kicker,
+  .brandbar__cta {
+    display: none;
+  }
+
+  /* Especificidad extra frente a brand.css, que la oculta hasta dejar atrás el hero. */
+  .brandbar[data-brandbar] {
+    visibility: visible;
+    transform: none;
+    transition: none;
+  }
+
+  /* Lo que se lleva a la vista con el teclado o por script no queda bajo la barra fija. */
+  html {
+    scroll-padding-top: 3.5rem;
+  }
+
+  /* Sin cuaderno encima, el pliegue de papel rasgado no tiene de dónde caer. */
+  .console {
+    box-shadow: none;
+  }
+
+  .console::before {
+    display: none;
+  }
+
+  /* La consola arranca justo bajo la barra de marca (3,5 rem de alto mínimo). */
+  .console__inner {
+    padding-top: calc(3.5rem + var(--space-3));
   }
 }
