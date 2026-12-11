@@ -1,0 +1,50 @@
+import { expect, test } from '@playwright/test';
+
+test('fixture: abrir, seleccionar, programar, recargar y aislar una sesión nueva', async ({ page, browser, baseURL }) => {
+  test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL), 'Recorrido de persistencia local exclusivo del build fixture.');
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Abrir escenario' }).click();
+  await expect(page).toHaveURL(/#consola$/);
+  await expect(page.getByText('Escenario simulado · datos locales')).toBeVisible();
+  const queue = page.getByRole('region', { name: 'Cola de parcelas' });
+  const parcel = queue.getByRole('button', { name: /^Parcela 01/ });
+  await parcel.click();
+  await expect(parcel).toHaveAttribute('aria-pressed', 'true');
+  const detail = page.getByRole('region', { name: 'Parcela 01', exact: true });
+  await expect(detail.getByText('Agua acumulada en la parcela')).toBeVisible();
+  await page.getByRole('button', { name: 'Programar inspección' }).click();
+  await expect(page.getByRole('status')).toContainText('Programada · Parcela 01');
+  await expect(parcel).toContainText('Programada');
+  const session = await page.evaluate(() => localStorage.getItem('rastragua.sessionId'));
+  expect(session).toMatch(/^[0-9a-f-]{36}$/);
+  await page.reload();
+  await expect(page.getByRole('status')).toContainText('Programada · Parcela 01');
+  await expect(parcel).toContainText('Programada');
+  await expect(page.getByRole('button', { name: 'Programada', exact: true })).toBeDisabled();
+  expect(await page.evaluate(() => localStorage.getItem('rastragua.sessionId'))).toBe(session);
+
+  // Otra sesión en el mismo almacenamiento tampoco hereda la cola anterior.
+  await page.evaluate(() => localStorage.removeItem('rastragua.sessionId'));
+  await page.reload();
+  await expect(queue).toContainText('0 inspecciones programadas');
+  await expect(parcel).not.toContainText('Programada');
+  expect(await page.evaluate(() => localStorage.getItem('rastragua.sessionId'))).not.toBe(session);
+
+  const isolated = await browser.newContext({ baseURL });
+  try {
+    const fresh = await isolated.newPage();
+    await fresh.goto('/#consola');
+    await expect(fresh.getByRole('region', { name: 'Cola de parcelas' })).toContainText('0 inspecciones programadas');
+    await expect(fresh.getByRole('button', { name: 'Programar inspección' })).toBeEnabled();
+  } finally { await isolated.close(); }
+});
+
+test('el plano permite selección por teclado y no desborda la pantalla', async ({ page }) => {
+  await page.goto('/#consola');
+  const plot = page.getByRole('group', { name: 'Plano de parcelas' }).getByRole('button', { name: /^Parcela 03/ });
+  await plot.focus();
+  await plot.press('Enter');
+  await expect(page.getByRole('region', { name: 'Parcela 03', exact: true }).getByText('Sin señales de riesgo')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Cola de parcelas' }).getByRole('button', { name: /^Parcela 03/ })).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
