@@ -20,7 +20,7 @@ $infra = Join-Path $root 'infra'
 $outputs = Join-Path $root '.local/aws/outputs.json'
 $stackName = 'Rastragua'
 $npmName = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
-$npm = (Get-Command $npmName -CommandType Application).Source
+$npm = (Get-Command $npmName -CommandType Application -TotalCount 1).Source
 
 function Invoke-Npm([string[]]$Arguments) {
     & $npm @Arguments | Out-Host

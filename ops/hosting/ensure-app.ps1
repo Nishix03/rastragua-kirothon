@@ -18,7 +18,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-$aws = (Get-Command aws -CommandType Application -ErrorAction Stop).Source
+$aws = (Get-Command aws -CommandType Application -TotalCount 1 -ErrorAction Stop).Source
 $root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $recordPath = Join-Path $root '.local/aws/amplify-app.json'
 
