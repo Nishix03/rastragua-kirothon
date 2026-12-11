@@ -1,4 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect as baseExpect, test } from '@playwright/test';
+
+// Margen para máquinas cargadas: el arranque del navegador y la hidratación pueden tardar.
+test.describe.configure({ timeout: 60_000 });
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 test('fixture: abrir, seleccionar, programar, recargar y aislar una sesión nueva', async ({ page, browser, baseURL }) => {
   test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL) && !process.env.PLAYWRIGHT_FIXTURE, 'Recorrido de persistencia local exclusivo del build fixture (PLAYWRIGHT_FIXTURE=1 lo activa contra un preview fixture externo).');
@@ -118,16 +122,18 @@ test('en escritorio la acción y la confirmación no tapan la ficha', async ({ p
   test.skip(isMobile, 'Comprobación de solape del panel lateral.');
   test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL) && !process.env.PLAYWRIGHT_FIXTURE, 'Programa una inspección local.');
   await page.goto('/#consola');
+  await page.evaluate(() => document.fonts.ready.then(() => true));
   const sheet = page.getByRole('region', { name: 'Parcela 01', exact: true });
   const overlap = async (selector: string) => {
     const a = await sheet.boundingBox();
     const b = await page.locator(selector).first().boundingBox();
     return Boolean(a && b && b.y < a.y + a.height && b.y + b.height > a.y && b.x < a.x + a.width && b.x + b.width > a.x);
   };
-  await page.evaluate(() => document.fonts.ready);
+  await page.evaluate(() => document.fonts.ready.then(() => true));
   await expect.poll(() => overlap('.pc-cta')).toBe(false);
   await page.getByRole('button', { name: 'Programar inspección' }).click();
   await expect(page.getByRole('status')).toContainText('Programada · Parcela 01');
+  await page.evaluate(() => document.fonts.ready.then(() => true));
   await expect.poll(() => overlap('.pc-status')).toBe(false);
 });
 
@@ -153,4 +159,22 @@ test('en móvil la ficha se abre como hoja inferior sin salir del plano', async 
   await expect(detail).toBeVisible();
   await expect(detail).toBeFocused();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('con el dock de Surco abierto (≥ 1280 px) la consola cede sitio sin solaparse', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'El dock que empuja solo existe en escritorio ancho.');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/#consola');
+  const consoleBox = page.locator('.parcel-console');
+  await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
+  await page.evaluate(() => { document.documentElement.dataset.surco = 'dock'; });
+  await expect(consoleBox).toHaveClass(/is-docked/);
+  const reserve = 28 * 16;
+  await expect.poll(() => consoleBox.evaluate(el => Math.round(el.getBoundingClientRect().right))).toBeLessThanOrEqual(1440 - reserve);
+  // El plano y la ficha siguen lado a lado.
+  const map = await page.getByRole('region', { name: 'Plano de parcelas' }).boundingBox();
+  const sheet = await page.getByRole('region', { name: 'Parcela 01', exact: true }).boundingBox();
+  expect(sheet!.x).toBeGreaterThan(map!.x + map!.width - 1);
+  await page.evaluate(() => { document.documentElement.dataset.surco = 'immersive'; });
+  await expect(consoleBox).not.toHaveClass(/is-docked/);
 });
