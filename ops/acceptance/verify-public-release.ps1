@@ -1,502 +1,262 @@
-#!/usr/bin/env pwsh
+#Requires -Version 7.0
 <#
 .SYNOPSIS
-    Verificación de solo lectura del despliegue público de Rastragua MVP.
+Comprobación pública de solo lectura del despliegue de Rastragua.
 
 .DESCRIPTION
-    Comprueba que la URL de Amplify responde por HTTPS, que el endpoint de health
-    de la API devuelve 200 con status=ok, y que el endpoint de scenario devuelve
-    los datos esperados con simulated=true, parcelas y X-Request-Id.
-    
-    Envía el origen de Amplify al consultar el escenario y verifica que la respuesta
-    admite CORS correctamente y expone X-Request-Id.
-    
-    Este script es de solo lectura (solo GET) y no requiere credenciales.
+Hace solo peticiones GET y no usa credenciales.
+
+1. La página de Amplify responde 200 por HTTPS.
+2. GET /health devuelve 200 y {"status":"ok"}.
+3. GET /v1/scenario, enviado con el origen de Amplify, devuelve 200, un
+   X-Request-Id, simulated=true (booleano) y al menos una parcela con los
+   campos del contrato. La respuesta debe autorizar exactamente ese origen
+   (no se acepta *) y exponer X-Request-Id como nombre completo en
+   Access-Control-Expose-Headers.
+
+El nombre del encabezado se compara sin distinguir mayúsculas, porque los
+nombres de encabezados HTTP no distinguen mayúsculas y API Gateway puede
+devolverlos en minúsculas. El origen sí se compara exacto.
+
+Códigos de salida: 0 si todo pasa, 1 si falla alguna comprobación y 2 si los
+parámetros no son válidos. El X-Request-Id del escenario se imprime con una
+consulta de CloudWatch Logs Insights para buscarlo.
 
 .PARAMETER AmplifyUrl
-    URL completa de la aplicación desplegada en Amplify Hosting (ej: https://main.xxxxx.amplifyapp.com)
+URL HTTPS de la app en Amplify Hosting. El origen CORS se deriva de ella
+(esquema, host y puerto), así que una barra final no cambia el resultado.
 
 .PARAMETER ApiBaseUrl
-    URL base de la API sin sufijo /v1 (ej: https://xxxxx.execute-api.us-east-2.amazonaws.com)
+URL base de la API sin el sufijo /v1. Es el output ApiBaseUrl del stack.
 
 .PARAMETER TimeoutSeconds
-    Tiempo de espera en segundos para cada petición HTTP (por defecto: 10)
+Tiempo máximo de cada petición, en segundos.
 
 .EXAMPLE
-    .\verify-public-release.ps1 -AmplifyUrl "https://main.d1234.amplifyapp.com" -ApiBaseUrl "https://abc123.execute-api.us-east-2.amazonaws.com"
-
-.EXAMPLE
-    .\verify-public-release.ps1 -AmplifyUrl "https://main.d1234.amplifyapp.com" -ApiBaseUrl "https://abc123.execute-api.us-east-2.amazonaws.com" -TimeoutSeconds 15
+pwsh -NoProfile -File ops/acceptance/verify-public-release.ps1 -AmplifyUrl $amplifyUrl -ApiBaseUrl $apiBaseUrl
 
 .NOTES
-    Autor: Álvaro (Rastragua - Reto 3)
-    Versión: 1.0
-    Fecha: 2026-12-11
-    
-    Este script forma parte del proceso de aceptación del MVP.
-    Álvaro se encarga del despliegue y de probar las escrituras.
+Para probar el propio script sin red se admite http solo en localhost.
+El entorno publicado siempre debe usar HTTPS.
 #>
-
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true, HelpMessage = "URL de Amplify Hosting")]
-    [ValidateNotNullOrEmpty()]
-    [string]$AmplifyUrl,
-
-    [Parameter(Mandatory = $true, HelpMessage = "URL base de la API (sin /v1)")]
-    [ValidateNotNullOrEmpty()]
-    [string]$ApiBaseUrl,
-
-    [Parameter(Mandatory = $false)]
-    [ValidateRange(5, 60)]
-    [int]$TimeoutSeconds = 10
+    [Parameter(Mandatory)][uri]$AmplifyUrl,
+    [Parameter(Mandatory)][uri]$ApiBaseUrl,
+    [ValidateRange(1, 60)][int]$TimeoutSeconds = 15
 )
 
-# Configuración de colores para output
-$script:SuccessColor = 'Green'
-$script:ErrorColor = 'Red'
-$script:InfoColor = 'Cyan'
-$script:WarningColor = 'Yellow'
+$ErrorActionPreference = 'Stop'
 
-# Variables para recolectar evidencia
-$script:TestResults = @()
-$script:RequestId = $null
-
-function Write-TestHeader {
-    param([string]$Message)
-    Write-Host "`n===================================================" -ForegroundColor $InfoColor
-    Write-Host "  $Message" -ForegroundColor $InfoColor
-    Write-Host "===================================================`n" -ForegroundColor $InfoColor
-}
-
-function Write-Success {
-    param([string]$Message)
-    Write-Host "✓ $Message" -ForegroundColor $SuccessColor
-}
-
-function Write-Failure {
-    param([string]$Message)
-    Write-Host "✗ $Message" -ForegroundColor $ErrorColor
-}
-
-function Write-InfoMessage {
-    param([string]$Message)
-    Write-Host "ℹ $Message" -ForegroundColor $InfoColor
-}
-
-function Add-TestResult {
-    param(
-        [string]$TestName,
-        [bool]$Passed,
-        [string]$Details = ""
-    )
-    
-    $script:TestResults += [PSCustomObject]@{
-        TestName = $TestName
-        Passed   = $Passed
-        Details  = $Details
-        Time     = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    }
-}
-
-function Invoke-SafeWebRequest {
-    param(
-        [string]$Uri,
-        [string]$Method = 'GET',
-        [hashtable]$Headers = @{},
-        [string]$TestName
-    )
-    
-    try {
-        $response = Invoke-WebRequest -Uri $Uri `
-            -Method $Method `
-            -Headers $Headers `
-            -TimeoutSec $TimeoutSeconds `
-            -UseBasicParsing `
-            -ErrorAction Stop
-        
-        return @{
-            Success      = $true
-            Response     = $response
-            StatusCode   = $response.StatusCode
-            Headers      = $response.Headers
-            Content      = $response.Content
-            ErrorMessage = $null
-        }
-    }
-    catch {
-        $statusCode = $null
-        if ($_.Exception.Response) {
-            $statusCode = [int]$_.Exception.Response.StatusCode
-        }
-        
-        return @{
-            Success      = $false
-            Response     = $null
-            StatusCode   = $statusCode
-            Headers      = $null
-            Content      = $null
-            ErrorMessage = $_.Exception.Message
-        }
-    }
-}
-
-function Test-AmplifyHttpsResponse {
-    Write-TestHeader "TEST 1: Verificar que Amplify responde por HTTPS"
-    
-    # Validar que la URL es HTTPS
-    if (-not $AmplifyUrl.StartsWith("https://")) {
-        Write-Failure "La URL de Amplify debe usar HTTPS"
-        Add-TestResult -TestName "Amplify HTTPS" -Passed $false -Details "URL no usa HTTPS: $AmplifyUrl"
+function Test-PublicUrl([uri]$Url) {
+    if (-not $Url.IsAbsoluteUri -or $Url.UserInfo -or $Url.Query -or $Url.Fragment) {
         return $false
     }
-    
-    Write-InfoMessage "Consultando: $AmplifyUrl"
-    
-    $result = Invoke-SafeWebRequest -Uri $AmplifyUrl -TestName "Amplify HTTPS"
-    
-    if ($result.Success -and $result.StatusCode -eq 200) {
-        Write-Success "Amplify responde correctamente (200 OK)"
-        Write-InfoMessage "Content-Length: $($result.Response.Headers.'Content-Length')"
-        Add-TestResult -TestName "Amplify HTTPS" -Passed $true -Details "Status: 200 OK"
+    if ($Url.Scheme -eq 'https') {
         return $true
     }
+    return ($Url.Scheme -eq 'http' -and $Url.IsLoopback)
+}
+
+foreach ($entry in @(@('AmplifyUrl', $AmplifyUrl), @('ApiBaseUrl', $ApiBaseUrl))) {
+    if (-not (Test-PublicUrl $entry[1])) {
+        [Console]::Error.WriteLine("$($entry[0]) debe ser una URL HTTPS absoluta sin credenciales, query ni fragmento.")
+        exit 2
+    }
+}
+if ($ApiBaseUrl.AbsolutePath.TrimEnd('/') -match '/v1$') {
+    [Console]::Error.WriteLine('ApiBaseUrl no debe incluir el sufijo /v1.')
+    exit 2
+}
+
+$origin = $AmplifyUrl.GetLeftPart([UriPartial]::Authority)
+$pageUrl = $AmplifyUrl.AbsoluteUri
+$apiBase = $ApiBaseUrl.AbsoluteUri.TrimEnd('/')
+$startedAt = [DateTimeOffset]::UtcNow
+
+$httpOptions = @{ TimeoutSec = $TimeoutSeconds; MaximumRedirection = 0; SkipHttpErrorCheck = $true }
+if ((Get-Command Invoke-WebRequest).Parameters.ContainsKey('OperationTimeoutSeconds')) {
+    $httpOptions.OperationTimeoutSeconds = $TimeoutSeconds
+}
+
+$results = [System.Collections.Generic.List[object]]::new()
+$scenarioRequestId = $null
+
+function Add-Result([string]$Check, [bool]$Passed, [string]$Detail) {
+    $results.Add([pscustomobject]@{ Check = $Check; Passed = $Passed; Detail = $Detail })
+    if ($Passed) {
+        Write-Host "[OK]    $Check - $Detail" -ForegroundColor Green
+    }
     else {
-        Write-Failure "Amplify no responde correctamente"
-        Write-Failure "Error: $($result.ErrorMessage)"
-        if ($result.StatusCode) {
-            Write-Failure "Status Code: $($result.StatusCode)"
-        }
-        Add-TestResult -TestName "Amplify HTTPS" -Passed $false -Details "Error: $($result.ErrorMessage)"
-        return $false
+        Write-Host "[FALLO] $Check - $Detail" -ForegroundColor Red
     }
 }
 
-function Test-ApiHealthEndpoint {
-    Write-TestHeader "TEST 2: Verificar endpoint /health de la API"
-    
-    $healthUrl = "$ApiBaseUrl/health"
-    Write-InfoMessage "Consultando: $healthUrl"
-    
-    $result = Invoke-SafeWebRequest -Uri $healthUrl -TestName "API Health"
-    
-    if (-not $result.Success) {
-        Write-Failure "No se pudo conectar al endpoint de health"
-        Write-Failure "Error: $($result.ErrorMessage)"
-        Add-TestResult -TestName "API Health" -Passed $false -Details "Error: $($result.ErrorMessage)"
-        return $false
-    }
-    
-    if ($result.StatusCode -ne 200) {
-        Write-Failure "Health endpoint no devolvió 200 (recibido: $($result.StatusCode))"
-        Add-TestResult -TestName "API Health" -Passed $false -Details "Status: $($result.StatusCode)"
-        return $false
-    }
-    
-    Write-Success "Health endpoint responde con 200"
-    
-    # Verificar el contenido JSON
+function Invoke-PublicGet([string]$Uri, [hashtable]$Headers = @{}) {
     try {
-        $healthData = $result.Content | ConvertFrom-Json
-        
-        if ($healthData.status -eq "ok") {
-            Write-Success "Health status es 'ok'"
-            Add-TestResult -TestName "API Health" -Passed $true -Details "Status: 200, Body: {status:'ok'}"
-            return $true
-        }
-        else {
-            Write-Failure "Health status no es 'ok' (recibido: '$($healthData.status)')"
-            Add-TestResult -TestName "API Health" -Passed $false -Details "Status incorrecto: $($healthData.status)"
-            return $false
-        }
+        $response = Invoke-WebRequest -Uri $Uri -Method Get -Headers $Headers @httpOptions
+        return @{ Response = $response; Error = $null }
     }
     catch {
-        Write-Failure "No se pudo parsear la respuesta como JSON"
-        Write-Failure "Error: $($_.Exception.Message)"
-        Add-TestResult -TestName "API Health" -Passed $false -Details "Error parseando JSON"
-        return $false
+        return @{ Response = $null; Error = $_.Exception.Message }
     }
 }
 
-function Test-ApiScenarioEndpoint {
-    Write-TestHeader "TEST 3: Verificar endpoint /v1/scenario con CORS"
-    
-    $scenarioUrl = "$ApiBaseUrl/v1/scenario"
-    Write-InfoMessage "Consultando: $scenarioUrl"
-    
-    # Preparar headers con Origin de Amplify
-    $headers = @{
-        'Origin' = $AmplifyUrl
+function Get-HeaderValue($Response, [string]$Name) {
+    $value = $Response.Headers[$Name]
+    if ($null -eq $value) {
+        return $null
     }
-    
-    Write-InfoMessage "Enviando Origin: $AmplifyUrl"
-    
-    $result = Invoke-SafeWebRequest -Uri $scenarioUrl -Headers $headers -TestName "API Scenario"
-    
-    if (-not $result.Success) {
-        Write-Failure "No se pudo conectar al endpoint de scenario"
-        Write-Failure "Error: $($result.ErrorMessage)"
-        Add-TestResult -TestName "API Scenario" -Passed $false -Details "Error: $($result.ErrorMessage)"
-        return $false
+    return (@($value) -join ',').Trim()
+}
+
+function ConvertFrom-JsonBody($Response) {
+    $content = $Response.Content
+    if ($content -is [byte[]]) {
+        $content = [Text.Encoding]::UTF8.GetString($content)
     }
-    
-    if ($result.StatusCode -ne 200) {
-        Write-Failure "Scenario endpoint no devolvió 200 (recibido: $($result.StatusCode))"
-        Add-TestResult -TestName "API Scenario" -Passed $false -Details "Status: $($result.StatusCode)"
-        return $false
-    }
-    
-    Write-Success "Scenario endpoint responde con 200"
-    
-    # Verificar X-Request-Id
-    $requestIdHeader = $result.Headers['X-Request-Id']
-    if ($requestIdHeader) {
-        $script:RequestId = $requestIdHeader
-        Write-Success "X-Request-Id presente: $requestIdHeader"
-    }
-    else {
-        Write-Failure "X-Request-Id no está presente en la respuesta"
-        Add-TestResult -TestName "API Scenario - X-Request-Id" -Passed $false -Details "Header X-Request-Id ausente"
-        return $false
-    }
-    
-    # Verificar CORS headers
-    $accessControlAllowOrigin = $result.Headers['Access-Control-Allow-Origin']
-    $accessControlExposeHeaders = $result.Headers['Access-Control-Expose-Headers']
-    
-    if ($accessControlAllowOrigin) {
-        # Exigir el origen exacto de Amplify, NO aceptar '*'
-        if ($accessControlAllowOrigin -eq $AmplifyUrl) {
-            Write-Success "CORS Access-Control-Allow-Origin correcto: $accessControlAllowOrigin"
-        }
-        else {
-            Write-Failure "CORS Access-Control-Allow-Origin no coincide con el origen de Amplify"
-            Write-Failure "Esperado: $AmplifyUrl (exacto)"
-            Write-Failure "Recibido: $accessControlAllowOrigin"
-            if ($accessControlAllowOrigin -eq '*') {
-                Write-Failure "No se acepta '*' - debe ser el origen exacto de Amplify"
-            }
-            Add-TestResult -TestName "API Scenario - CORS Origin" -Passed $false -Details "Origin no coincide: esperado=$AmplifyUrl, recibido=$accessControlAllowOrigin"
-            return $false
-        }
-    }
-    else {
-        Write-Failure "Header Access-Control-Allow-Origin no está presente"
-        Add-TestResult -TestName "API Scenario - CORS Origin" -Passed $false -Details "Header CORS ausente"
-        return $false
-    }
-    
-    if ($accessControlExposeHeaders) {
-        # Validar nombre completo exacto 'X-Request-Id', no subcadenas
-        # Dividir por comas y trimear espacios, luego buscar coincidencia exacta
-        $exposedHeaders = $accessControlExposeHeaders -split ',' | ForEach-Object { $_.Trim() }
-        if ($exposedHeaders -contains 'X-Request-Id') {
-            Write-Success "X-Request-Id está expuesto en CORS (nombre completo exacto)"
-        }
-        else {
-            Write-Failure "X-Request-Id no está en Access-Control-Expose-Headers (se requiere nombre completo exacto)"
-            Write-Failure "Recibido: $accessControlExposeHeaders"
-            Write-Failure "Headers expuestos: $($exposedHeaders -join ', ')"
-            Add-TestResult -TestName "API Scenario - CORS Expose Headers" -Passed $false -Details "X-Request-Id no expuesto (exacto)"
-            return $false
-        }
-    }
-    else {
-        Write-Failure "Header Access-Control-Expose-Headers no está presente"
-        Add-TestResult -TestName "API Scenario - CORS Expose Headers" -Passed $false -Details "Header ausente"
-        return $false
-    }
-    
-    # Verificar el contenido JSON
     try {
-        $scenarioData = $result.Content | ConvertFrom-Json
-        
-        # Verificar campos requeridos
-        $requiredFields = @('scenarioId', 'name', 'simulated', 'parcels')
-        $missingFields = @()
-        
-        foreach ($field in $requiredFields) {
-            if (-not $scenarioData.PSObject.Properties[$field]) {
-                $missingFields += $field
-            }
-        }
-        
-        if ($missingFields.Count -gt 0) {
-            Write-Failure "Faltan campos requeridos: $($missingFields -join ', ')"
-            Add-TestResult -TestName "API Scenario - Schema" -Passed $false -Details "Campos faltantes: $($missingFields -join ', ')"
-            return $false
-        }
-        
-        Write-Success "Todos los campos requeridos están presentes"
-        
-        # Verificar simulated=true
-        if ($scenarioData.simulated -eq $true) {
-            Write-Success "Campo 'simulated' es true"
-        }
-        else {
-            Write-Failure "Campo 'simulated' no es true (recibido: $($scenarioData.simulated))"
-            Add-TestResult -TestName "API Scenario - Simulated" -Passed $false -Details "simulated=$($scenarioData.simulated)"
-            return $false
-        }
-        
-        # Verificar que hay parcelas
-        if ($scenarioData.parcels -and $scenarioData.parcels.Count -gt 0) {
-            Write-Success "Escenario contiene $($scenarioData.parcels.Count) parcela(s)"
-            
-            # Verificar campos de la primera parcela
-            $firstParcel = $scenarioData.parcels[0]
-            $parcelRequiredFields = @('id', 'name', 'crop', 'observations', 'priority', 'reasons')
-            $missingParcelFields = @()
-            
-            foreach ($field in $parcelRequiredFields) {
-                if (-not $firstParcel.PSObject.Properties[$field]) {
-                    $missingParcelFields += $field
-                }
-            }
-            
-            if ($missingParcelFields.Count -gt 0) {
-                Write-Failure "Parcela sin campos requeridos: $($missingParcelFields -join ', ')"
-                Add-TestResult -TestName "API Scenario - Parcel Schema" -Passed $false -Details "Campos faltantes en parcela"
-                return $false
-            }
-            
-            Write-Success "Estructura de parcela correcta (id: $($firstParcel.id), priority: $($firstParcel.priority))"
-        }
-        else {
-            Write-Failure "No hay parcelas en el escenario"
-            Add-TestResult -TestName "API Scenario - Parcels" -Passed $false -Details "Array de parcelas vacío"
-            return $false
-        }
-        
-        Add-TestResult -TestName "API Scenario" -Passed $true -Details "simulated=true, $($scenarioData.parcels.Count) parcelas, X-Request-Id=$script:RequestId"
-        return $true
+        return ($content | ConvertFrom-Json -AsHashtable)
     }
     catch {
-        Write-Failure "No se pudo parsear la respuesta como JSON"
-        Write-Failure "Error: $($_.Exception.Message)"
-        Add-TestResult -TestName "API Scenario - JSON Parse" -Passed $false -Details "Error parseando respuesta"
-        return $false
+        return $null
     }
 }
 
-# ============================================================================
-# EJECUCIÓN PRINCIPAL
-# ============================================================================
+Write-Host "Comprobación pública de Rastragua ($($startedAt.ToString('u')))"
+Write-Host "Página:   $pageUrl"
+Write-Host "API base: $apiBase"
+Write-Host "Origen:   $origin"
+if ($AmplifyUrl.Scheme -eq 'http' -or $ApiBaseUrl.Scheme -eq 'http') {
+    Write-Warning 'Modo de prueba local con http en localhost. El entorno publicado debe usar HTTPS.'
+}
+Write-Host ''
 
-Write-Host "`n"
-Write-Host "╔════════════════════════════════════════════════════════════════╗" -ForegroundColor $InfoColor
-Write-Host "║                                                                ║" -ForegroundColor $InfoColor
-Write-Host "║           VERIFICACIÓN DE DESPLIEGUE PÚBLICO                   ║" -ForegroundColor $InfoColor
-Write-Host "║              Rastragua MVP - Reto 3                            ║" -ForegroundColor $InfoColor
-Write-Host "║                                                                ║" -ForegroundColor $InfoColor
-Write-Host "╚════════════════════════════════════════════════════════════════╝" -ForegroundColor $InfoColor
-Write-Host ""
-
-Write-InfoMessage "Inicio de verificación: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"
-Write-InfoMessage "Amplify URL: $AmplifyUrl"
-Write-InfoMessage "API Base URL: $ApiBaseUrl"
-Write-InfoMessage "Timeout: $TimeoutSeconds segundos"
-
-# Ejecutar tests
-$test1 = Test-AmplifyHttpsResponse
-$test2 = Test-ApiHealthEndpoint
-$test3 = Test-ApiScenarioEndpoint
-
-# ============================================================================
-# RESUMEN DE RESULTADOS
-# ============================================================================
-
-Write-TestHeader "RESUMEN DE VERIFICACIÓN"
-
-$passedTests = ($script:TestResults | Where-Object { $_.Passed }).Count
-$totalTests = $script:TestResults.Count
-
-Write-Host "`nTests ejecutados: $totalTests" -ForegroundColor $InfoColor
-Write-Host "Tests exitosos: " -NoNewline
-if ($passedTests -eq $totalTests) {
-    Write-Host "$passedTests" -ForegroundColor $SuccessColor
+# 1. Página de Amplify
+$page = Invoke-PublicGet $pageUrl
+if ($page.Error) {
+    Add-Result 'Página HTTPS' $false "sin respuesta HTTP: $($page.Error)"
+}
+elseif ([int]$page.Response.StatusCode -ne 200) {
+    Add-Result 'Página HTTPS' $false "HTTP $([int]$page.Response.StatusCode), se esperaba 200"
 }
 else {
-    Write-Host "$passedTests" -ForegroundColor $WarningColor
+    Add-Result 'Página HTTPS' $true 'HTTP 200'
 }
-Write-Host "Tests fallidos: " -NoNewline
-$failedTests = $totalTests - $passedTests
-if ($failedTests -eq 0) {
-    Write-Host "$failedTests`n" -ForegroundColor $SuccessColor
+
+# 2. GET /health
+$health = Invoke-PublicGet "$apiBase/health"
+if ($health.Error) {
+    Add-Result 'GET /health' $false "sin respuesta HTTP: $($health.Error)"
 }
 else {
-    Write-Host "$failedTests`n" -ForegroundColor $ErrorColor
-}
-
-# Mostrar detalles de tests
-Write-Host "Detalle de tests:" -ForegroundColor $InfoColor
-Write-Host "─────────────────────────────────────────────────────────────────"
-foreach ($test in $script:TestResults) {
-    $status = if ($test.Passed) { "✓ PASS" } else { "✗ FAIL" }
-    $color = if ($test.Passed) { $SuccessColor } else { $ErrorColor }
-    
-    Write-Host "  [$status] " -ForegroundColor $color -NoNewline
-    Write-Host "$($test.TestName)" -ForegroundColor White
-    if ($test.Details) {
-        Write-Host "         $($test.Details)" -ForegroundColor Gray
+    $healthStatus = [int]$health.Response.StatusCode
+    $healthBody = ConvertFrom-JsonBody $health.Response
+    if ($healthStatus -ne 200) {
+        Add-Result 'GET /health' $false "HTTP $healthStatus, se esperaba 200"
+    }
+    elseif ($healthBody -isnot [hashtable] -or $healthBody['status'] -cne 'ok') {
+        Add-Result 'GET /health' $false 'HTTP 200 pero el cuerpo no es {"status":"ok"}'
+    }
+    else {
+        Add-Result 'GET /health' $true 'HTTP 200, status=ok'
     }
 }
-Write-Host "─────────────────────────────────────────────────────────────────`n"
 
-# Información de CloudWatch
-if ($script:RequestId) {
-    Write-TestHeader "INFORMACIÓN PARA CLOUDWATCH"
-    Write-InfoMessage "X-Request-Id capturado: $script:RequestId"
-    Write-Host ""
-    Write-Host "Para buscar este request en CloudWatch Logs Insights:" -ForegroundColor $InfoColor
-    Write-Host ""
-    Write-Host "  fields @timestamp, @message, requestId, routeKey, status" -ForegroundColor Gray
-    Write-Host "  | filter requestId = ""$script:RequestId""" -ForegroundColor Gray
-    Write-Host "  | sort @timestamp desc" -ForegroundColor Gray
-    Write-Host ""
-}
-
-# Comando de ejecución para evidencia
-Write-TestHeader "COMANDO EJECUTADO"
-Write-Host ".\verify-public-release.ps1 ``" -ForegroundColor Gray
-Write-Host "  -AmplifyUrl ""$AmplifyUrl"" ``" -ForegroundColor Gray
-Write-Host "  -ApiBaseUrl ""$ApiBaseUrl""" -ForegroundColor Gray
-Write-Host ""
-
-# Resultado final
-Write-TestHeader "RESULTADO FINAL"
-if ($test1 -and $test2 -and $test3) {
-    Write-Host "✓ VERIFICACIÓN EXITOSA" -ForegroundColor $SuccessColor
-    Write-Host ""
-    Write-Host "Todos los endpoints responden correctamente:" -ForegroundColor $SuccessColor
-    Write-Host "  • Amplify HTTPS: OK (200)" -ForegroundColor $SuccessColor
-    Write-Host "  • API Health: OK (200, status=ok)" -ForegroundColor $SuccessColor
-    Write-Host "  • API Scenario: OK (200, simulated=true, parcelas presentes)" -ForegroundColor $SuccessColor
-    Write-Host "  • CORS: Configurado correctamente" -ForegroundColor $SuccessColor
-    Write-Host "  • X-Request-Id: Presente y expuesto" -ForegroundColor $SuccessColor
-    Write-Host ""
-    Write-InfoMessage "El despliegue público está listo para demo."
-    Write-Host ""
-    exit 0
+# 3. GET /v1/scenario con el origen de Amplify
+$scenario = Invoke-PublicGet "$apiBase/v1/scenario" @{ Origin = $origin }
+if ($scenario.Error) {
+    Add-Result 'GET /v1/scenario' $false "sin respuesta HTTP: $($scenario.Error)"
 }
 else {
-    Write-Host "✗ VERIFICACIÓN FALLIDA" -ForegroundColor $ErrorColor
-    Write-Host ""
-    Write-Host "Uno o más tests fallaron. Revisar detalles arriba." -ForegroundColor $ErrorColor
-    Write-Host ""
-    
-    if (-not $test1) {
-        Write-Host "  ✗ Amplify no responde correctamente" -ForegroundColor $ErrorColor
+    $response = $scenario.Response
+    $scenarioStatus = [int]$response.StatusCode
+    Add-Result 'GET /v1/scenario' ($scenarioStatus -eq 200) "HTTP $scenarioStatus"
+
+    $requestId = Get-HeaderValue $response 'X-Request-Id'
+    if ($requestId -and $requestId -cmatch '^[A-Za-z0-9_+=./-]{1,256}$') {
+        $scenarioRequestId = $requestId
+        Add-Result 'X-Request-Id' $true $requestId
     }
-    if (-not $test2) {
-        Write-Host "  ✗ API Health tiene problemas" -ForegroundColor $ErrorColor
+    else {
+        Add-Result 'X-Request-Id' $false 'ausente o con formato inválido'
     }
-    if (-not $test3) {
-        Write-Host "  ✗ API Scenario o CORS tienen problemas" -ForegroundColor $ErrorColor
+
+    $allowOrigin = Get-HeaderValue $response 'Access-Control-Allow-Origin'
+    if ($allowOrigin -ceq $origin) {
+        Add-Result 'CORS Allow-Origin' $true "origen exacto $origin"
     }
-    
-    Write-Host ""
-    Write-InfoMessage "Álvaro debe revisar el despliegue antes de la demo."
-    Write-Host ""
+    elseif ($null -eq $allowOrigin) {
+        Add-Result 'CORS Allow-Origin' $false "sin Access-Control-Allow-Origin para $origin"
+    }
+    elseif ($allowOrigin -eq '*') {
+        Add-Result 'CORS Allow-Origin' $false "devuelve *, se exige el origen exacto $origin"
+    }
+    else {
+        Add-Result 'CORS Allow-Origin' $false "devuelve '$allowOrigin', se esperaba '$origin'"
+    }
+
+    $exposeValue = Get-HeaderValue $response 'Access-Control-Expose-Headers'
+    $exposed = @()
+    if ($exposeValue) {
+        $exposed = @($exposeValue -split '\s*,\s*' | Where-Object { $_ })
+    }
+    if ($exposed -contains 'X-Request-Id') {
+        Add-Result 'CORS Expose-Headers' $true "incluye X-Request-Id ($exposeValue)"
+    }
+    elseif ($exposeValue) {
+        Add-Result 'CORS Expose-Headers' $false "no incluye X-Request-Id como nombre completo ($exposeValue)"
+    }
+    else {
+        Add-Result 'CORS Expose-Headers' $false 'sin Access-Control-Expose-Headers'
+    }
+
+    $body = ConvertFrom-JsonBody $response
+    if ($body -isnot [hashtable]) {
+        Add-Result 'Escenario simulado' $false 'el cuerpo no es un objeto JSON'
+        Add-Result 'Parcelas' $false 'el cuerpo no es un objeto JSON'
+    }
+    else {
+        if ($body['simulated'] -is [bool] -and $body['simulated']) {
+            Add-Result 'Escenario simulado' $true 'simulated=true'
+        }
+        else {
+            Add-Result 'Escenario simulado' $false "simulated debe ser el booleano true (recibido: $($body['simulated'] | ConvertTo-Json -Compress))"
+        }
+
+        $parcels = $body['parcels']
+        $parcelFields = @('id', 'name', 'crop', 'observations', 'priority', 'reasons')
+        if ($parcels -isnot [array] -or $parcels.Count -eq 0) {
+            Add-Result 'Parcelas' $false 'parcels debe ser una lista con al menos una parcela'
+        }
+        else {
+            $incomplete = @($parcels | Where-Object {
+                    $parcel = $_
+                    $parcel -isnot [hashtable] -or @($parcelFields | Where-Object { -not $parcel.ContainsKey($_) }).Count -gt 0
+                })
+            if ($incomplete.Count -gt 0) {
+                Add-Result 'Parcelas' $false "$($incomplete.Count) de $($parcels.Count) parcelas sin los campos $($parcelFields -join ', ')"
+            }
+            else {
+                Add-Result 'Parcelas' $true "$($parcels.Count) parcelas con los campos del contrato"
+            }
+        }
+    }
+}
+
+$failed = @($results | Where-Object { -not $_.Passed })
+Write-Host ''
+Write-Host "Resultado: $($results.Count - $failed.Count) de $($results.Count) comprobaciones correctas."
+
+if ($scenarioRequestId) {
+    Write-Host ''
+    Write-Host 'Consulta de CloudWatch Logs Insights (grupos de API Gateway y de Lambda):'
+    Write-Host "fields @timestamp, @log, @message | filter @message like `"$scenarioRequestId`" | sort @timestamp asc"
+}
+
+if ($failed.Count -gt 0) {
+    Write-Host 'Verificación fallida.' -ForegroundColor Red
     exit 1
 }
+Write-Host 'Verificación correcta.' -ForegroundColor Green
+exit 0
