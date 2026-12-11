@@ -138,6 +138,7 @@ const parcels = [0, 1].flatMap((r) =>
 ---
 <BaseLayout
   title="Rastragua · Qué parcela revisar primero tras la lluvia"
+  shareTitle="Rastragua · Después de la lluvia, decide qué parcela revisar primero"
   description="Prototipo que ayuda a un coordinador de campo de Lambayeque a decidir qué parcela inspeccionar primero tras lluvias asociadas a El Niño. Escenario simulado."
 >
   <link slot="head" rel="preload" as="image" type="image/avif" media={PANEL_MEDIA} imagesrcset="/media/hero-surcos-desktop-panel-800.avif 800w" imagesizes="62vw" fetchpriority="high" />
@@ -335,6 +336,15 @@ const parcels = [0, 1].flatMap((r) =>
     </section>
   </main>
 
+  <section class="farewell surface--ink surface--textured" aria-labelledby="despedida">
+    <div class="farewell__inner">
+      <BrandMark size={72} class="farewell__mark" />
+      <h2 id="despedida" class="farewell__title">Después de la lluvia, el&nbsp;orden de la visita importa.</h2>
+      <p class="farewell__text">Rastragua es un prototipo. El escenario y las reglas son ilustrativos y están pensados para conversarlos con quienes recorren el campo.</p>
+      <a class="farewell__link" href="#consola">Volver a la consola<span aria-hidden="true"> ↑</span></a>
+    </div>
+  </section>
+
   <footer class="footer surface--ink surface--textured">
     <div class="footer__inner">
       <div class="footer__brand">
@@ -385,7 +395,9 @@ const parcels = [0, 1].flatMap((r) =>
     new IntersectionObserver(
       ([entry]) => {
         const inConsole = entry.isIntersecting;
+        // Por debajo de la consola (despedida, pie), la flecha apunta hacia arriba.
         barCta.classList.toggle('is-up', inConsole);
+        barCta.classList.toggle('is-above', !inConsole && entry.boundingClientRect.top < 0);
         barCta.setAttribute('href', inConsole ? '#inicio' : '#consola');
         barLabel.textContent = inConsole ? 'Volver arriba' : 'Ir a la consola';
       },
