@@ -1,37 +1,82 @@
-import { join } from 'node:path';
-import { CfnOutput, Duration, Stack, type StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
 import { AccessLogFormat } from 'aws-cdk-lib/aws-apigateway';
 import {
+  CorsHttpMethod,
   HttpApi,
   HttpMethod,
   HttpStage,
   LogGroupLogDestination,
 } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
+import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
+import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { Code, Function, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import type { Construct } from 'constructs';
 
+interface RastraguaStackProps extends StackProps {
+  apiAssetPath: string;
+  allowedOrigins: string[];
+}
+
 export class RastraguaStack extends Stack {
-  constructor(scope: Construct, id: string, props?: StackProps) {
+  constructor(scope: Construct, id: string, props: RastraguaStackProps) {
     super(scope, id, props);
 
+    const inspections = new Table(this, 'Inspections', {
+      partitionKey: { name: 'pk', type: AttributeType.STRING },
+      sortKey: { name: 'sk', type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      timeToLiveAttribute: 'expiresAt',
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
     const lambdaLogs = new LogGroup(this, 'LambdaLogs', {
       retention: RetentionDays.ONE_WEEK,
     });
+    const handlerRole = new Role(this, 'ApiHandlerRole', {
+      assumedBy: new ServicePrincipal('lambda.amazonaws.com'),
+    });
+    handlerRole.addToPolicy(new PolicyStatement({
+      actions: ['dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:Query'],
+      resources: [inspections.tableArn],
+    }));
+    lambdaLogs.grantWrite(handlerRole);
+
     const handler = new Function(this, 'ApiHandler', {
       runtime: Runtime.NODEJS_24_X,
       handler: 'index.handler',
-      code: Code.fromAsset(join(__dirname, '../../services/api/dist')),
+      code: Code.fromAsset(props.apiAssetPath),
       logGroup: lambdaLogs,
       timeout: Duration.seconds(5),
+      role: handlerRole,
+      environment: { INSPECTIONS_TABLE_NAME: inspections.tableName },
     });
 
-    const api = new HttpApi(this, 'HttpApi', { createDefaultStage: false });
+    const api = new HttpApi(this, 'HttpApi', {
+      createDefaultStage: false,
+      corsPreflight: props.allowedOrigins.length > 0 ? {
+        allowOrigins: props.allowedOrigins,
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.PUT],
+        allowHeaders: ['Content-Type'],
+        exposeHeaders: ['X-Request-Id'],
+      } : undefined,
+    });
+    const integration = new HttpLambdaIntegration('HealthIntegration', handler);
     api.addRoutes({
       path: '/health',
       methods: [HttpMethod.GET],
-      integration: new HttpLambdaIntegration('HealthIntegration', handler),
+      integration,
+    });
+    api.addRoutes({ path: '/v1/scenario', methods: [HttpMethod.GET], integration });
+    api.addRoutes({
+      path: '/v1/sessions/{sessionId}/inspections',
+      methods: [HttpMethod.GET],
+      integration,
+    });
+    api.addRoutes({
+      path: '/v1/sessions/{sessionId}/inspections/{parcelId}',
+      methods: [HttpMethod.PUT],
+      integration,
     });
 
     const gatewayLogs = new LogGroup(this, 'GatewayLogs', {
@@ -41,6 +86,7 @@ export class RastraguaStack extends Stack {
       httpApi: api,
       stageName: '$default',
       autoDeploy: true,
+      throttle: { rateLimit: 10, burstLimit: 20 },
       accessLogSettings: {
         destination: new LogGroupLogDestination(gatewayLogs),
         format: AccessLogFormat.custom(JSON.stringify({
