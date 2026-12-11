@@ -11,6 +11,8 @@ export interface ConsoleSnapshot {
   parcels: Parcel[];
   selectedId: string | null;
   scheduledIds: string[];
+  /** Inspecciones activas con su hora real de registro (aditivo; puede faltar). */
+  inspections?: { parcelId: string; createdAt: string }[];
   layers: Record<SignalLayer, boolean>;
   /** true mientras hay un envío de inspección en curso. */
   pending: boolean;
@@ -19,7 +21,10 @@ export interface ConsoleSnapshot {
 /** Acciones que el asistente puede pedir a la consola. Todas pasan por la lógica real de la consola. */
 export interface ConsoleActions {
   selectParcel(parcelId: string): void;
-  /** Usa el mismo flujo que el botón «Programar inspección». Resuelve cuando la API responde. */
+  /**
+   * Usa el mismo flujo que el botón «Programar inspección». Resuelve cuando la API responde.
+   * Siempre resuelve: si ya hay un envío en curso, devuelve { ok: false } de inmediato.
+   */
   scheduleInspection(parcelId: string): Promise<{ ok: true } | { ok: false; message: string; requestId?: string }>;
   setLayer(layer: SignalLayer, visible: boolean): void;
   /** Lleva la vista y el foco al plano o a la ficha. */
