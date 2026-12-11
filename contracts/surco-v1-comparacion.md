@@ -1,6 +1,6 @@
 # Surco v1 · Comparación de la propuesta con la rama de Álvaro
 
-> Después de esta comparación, el contrato se alineó con las rutas de Álvaro en [surco-v1.md](surco-v1.md), y los ejemplos de `examples/surco/` siguen ahora esa forma. Esta tabla queda como registro de las diferencias con la primera propuesta.
+> Las decisiones para cerrar Surco v1 están en [surco-v1-decisiones.md](surco-v1-decisiones.md). Después de esta comparación, el contrato se alineó con las rutas de Álvaro en [surco-v1.md](surco-v1.md), y los ejemplos de `examples/surco/` siguen ahora esa forma. Esta tabla queda como registro de las diferencias con la primera propuesta.
 
 **Referencia de solo lectura:** `origin/codex/surco-voice-whatsapp` en `baea3fa`, que parte de `main` en `b50e5aa`. No está integrada en `main`.
 **Propuesta comparada:** [surco-v1.propuesta.md](surco-v1.propuesta.md) en esta rama, que parte de `main` en `3842273`.
@@ -16,7 +16,7 @@ Cada diferencia lleva quién la decide. Nada de este documento modifica la rama 
 | Transcripción | `POST /v1/sessions/{sessionId}/assistant/transcriptions` | `POST /v1/surco/transcribe` y `/v1/surco/demo/transcribe` | Álvaro e Iván |
 | Audio | `POST /v1/sessions/{sessionId}/assistant/speech` | `POST /v1/surco/speech` y `/v1/surco/demo/speech`, con `speechToken` HMAC válido 5 min | Álvaro |
 | Sesión | En la ruta | En el cuerpo (`sessionId`), solo en rutas privadas. La demo devuelve `403 SESSION_FORBIDDEN` si se envía | Álvaro e Iván |
-| Autenticación | Sin definir **[PENDIENTE]** | Privada: IAM o JWT con `surco_session_id`. Demo: `Origin` permitido, `X-Surco-Client` UUID v4 e IP de origen | Álvaro |
+| Autenticación | Sin definir **[PENDIENTE]** | Privada: un autorizador por despliegue, JWT con `surco_session_id` si se configura y si no IAM. Demo: `Origin` permitido, `X-Surco-Client` UUID v4 e IP de origen | Álvaro |
 
 ## Formato de chat
 
@@ -26,7 +26,7 @@ Cada diferencia lleva quién la decide. Nada de este documento modifica la rama 
 | Respuesta 200 | `{conversationId, messageId, reply{text, grounded, citations, reason?}, suggestedAction?, grounding?, scenarioId, requestId}` | `{text, speechToken?}`. `text` tiene hasta 4000 caracteres y no hay `requestId` en el cuerpo | Iván (lo que consume la UI) y Álvaro |
 | Conversación | `conversationId` del navegador | `runtimeSessionId` = SHA-256 de (principal, sesión). No hay ID visible para la UI | Álvaro |
 | Falta de contexto | 200 con `grounded: false` y `reason: MISSING_CONTEXT` | Solo texto. La UI no puede distinguir la falta de contexto | Iván y Álvaro |
-| Inspección sugerida | `suggestedAction` con `requiresConfirmation: true` y el PUT de v1 | No hay acción estructurada. Surco no puede escribir: el handler no tiene dependencias de escritura | Iván y Álvaro |
+| Inspección sugerida | `suggestedAction` con `requiresConfirmation: true` y el PUT de v1 | No hay acción estructurada. Surco no escribe inspecciones ni reportes; su única escritura es la cuota de la demo | Iván y Álvaro |
 
 ## Grabación y transcripción
 
@@ -65,7 +65,7 @@ Las dos versiones devuelven `X-Request-Id` en todas las respuestas, también en 
 | Sin autenticación o sesión ajena | No definido | `UNAUTHORIZED` 401, `SESSION_FORBIDDEN` 403, `DEMO_ORIGIN_FORBIDDEN` 403 e `INVALID_DEMO_CLIENT` 400 |
 | Fallo del agente | `PROVIDER_ERROR` 502 | `SURCO_PROVIDER_ERROR` 502 |
 | Fallo de transcripción | `TRANSCRIPTION_FAILED` 502 | `SURCO_PROVIDER_ERROR` 502, igual que el fallo del agente |
-| Timeout del proveedor | `PROVIDER_TIMEOUT` 504 | `SURCO_PROVIDER_ERROR` 502. Si se pasa de 28 s, API Gateway responde 503 sin cuerpo |
+| Timeout del proveedor | `PROVIDER_TIMEOUT` 504 | `SURCO_PROVIDER_ERROR` 502. Si se pasa de 28 s, API Gateway responde 503 sin `code` |
 | Servicio sin configurar | No definido | `SURCO_UNAVAILABLE` 503 |
 | Cuota | `QUOTA_EXCEEDED` 429 con `Retry-After` | `DEMO_QUOTA_EXCEEDED` 429 con `Retry-After` hasta la medianoche UTC. Si la cuota no responde, `DEMO_QUOTA_UNAVAILABLE` 503 con `Retry-After: 5` |
 | Voz sin permiso | No definido | `INVALID_SPEECH` 400 e `INVALID_SPEECH_TOKEN` 403 |
@@ -95,7 +95,7 @@ Las dos versiones devuelven `X-Request-Id` en todas las respuestas, también en 
 | Consentimiento | **[PENDIENTE]** | Secreto con `enabled: true` explícito, de 1 a 5 teléfonos E.164 y de 1 a 20 sesiones UUID v4. Con `enabled: false` no envía nada. Solo se notifican las sesiones listadas | Álvaro |
 | Estados | `PENDIENTE` → `ENVIADO` → `ENTREGADO` o `FALLIDO` | Tabla de entregas: `CLAIMED` → `ACCEPTED`, `REJECTED` o `UNKNOWN`. `THROTTLED` libera la reserva y se reintenta. Que el proveedor acepte el mensaje no confirma que se entregó | Álvaro |
 | Idempotencia | `sesión#parcela#createdAt` | `TIPO#sha256(sesión, parcela, createdAt o reportedAt, teléfono)`. Es una clave por destinatario, con TTL de 7 días | Álvaro |
-| Reintentos | Ninguno en servidor | Stream con lotes de 1, `retryAttempts: 2`, `maxRecordAge: 15 min` y `reportBatchItemFailures`. Solo se reintenta `THROTTLED` o un fallo de configuración. Un resultado `UNKNOWN` conserva la reserva y no se reenvía | Álvaro |
+| Reintentos | Ninguno en servidor | Stream con lotes de 1, `retryAttempts: 2`, `maxRecordAge: 15 min` y `reportBatchItemFailures`. Se reintenta `THROTTLED`, un fallo de configuración o un fallo de almacenamiento; la reserva impide reenviar. Un resultado `UNKNOWN` conserva la reserva y no se reenvía | Álvaro |
 | Fallo de entrega | La inspección queda registrada | Igual. El aviso se dispara después de la escritura y no toca la tabla de inspecciones | Coinciden |
 
 ## Correcciones aplicadas a la propuesta
