@@ -66,7 +66,7 @@ export async function route(
       );
     }
 
-    const inspections = await repo.listBySession(sessionId);
+    const inspections = await repo.listBySession(sessionId.toLowerCase());
     return json(200, { inspections }, requestId);
   }
 
@@ -76,7 +76,7 @@ export async function route(
     const parcelId = pathParameters["parcelId"] ?? "";
 
     // Rechaza cuerpo inesperado
-    if (body && body.trim() !== "" && body.trim() !== "{}") {
+    if (body) {
       return json(
         400,
         errorBody("UNEXPECTED_BODY", "El cuerpo de la petición debe estar vacío", requestId),
@@ -100,7 +100,7 @@ export async function route(
       );
     }
 
-    const { inspection, created } = await repo.upsert(sessionId, parcelId);
+    const { inspection, created } = await repo.upsert(sessionId.toLowerCase(), parcelId);
     return json(created ? 201 : 200, inspection, requestId);
   }
 

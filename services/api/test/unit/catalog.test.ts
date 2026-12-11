@@ -18,6 +18,10 @@ const scenarioFixture = require(
 };
 
 describe("SCENARIO catalog", () => {
+  it("publica exactamente el fixture del contrato", () => {
+    expect(SCENARIO).toEqual(scenarioFixture);
+  });
+
   it("tiene el mismo scenarioId que el fixture del contrato", () => {
     expect(SCENARIO.scenarioId).toBe(scenarioFixture.scenarioId);
   });

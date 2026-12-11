@@ -70,54 +70,41 @@ export class DynamoRepo implements InspectionRepository {
   ): Promise<{ inspection: Inspection; created: boolean }> {
     const pk = `SESSION#${sessionId}`;
     const sk = `PARCEL#${parcelId}`;
-    const nowSeconds = Math.floor(Date.now() / 1000);
-    const expiresAt = nowSeconds + TTL_SECONDS;
-    const createdAt = new Date().toISOString();
-
-    try {
-      // Escritura condicional: crea solo si no existe o está vencida
-      await this.doc.send(
-        new PutCommand({
+    // TTL puede borrar el ganador entre una colisión y su lectura.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const now = Date.now();
+      const nowSeconds = Math.floor(now / 1000);
+      const createdAt = new Date(now).toISOString();
+      try {
+        await this.doc.send(new PutCommand({
           TableName: this.table,
-          Item: { pk, sk, parcelId, status: "PROGRAMADA", createdAt, expiresAt },
-          ConditionExpression:
-            "attribute_not_exists(pk) OR expiresAt <= :now",
-          ExpressionAttributeValues: { ":now": nowSeconds },
-        })
-      );
-
-      return {
-        inspection: { parcelId, status: "PROGRAMADA", createdAt },
-        created: true,
-      };
-    } catch (err) {
-      if (err instanceof ConditionalCheckFailedException) {
-        // Colisión: el registro ya existe y está activo — lee el ganador
-        const existing = await this.doc.send(
-          new GetCommand({
-            TableName: this.table,
-            Key: { pk, sk },
-            ConsistentRead: true,
-          })
-        );
-
-        const item = existing.Item;
-        if (!item) {
-          // Carrera extremadamente rara: el item desapareció entre el Put y el Get
-          // Reintenta recursivamente una vez
-          return this.upsert(sessionId, parcelId);
-        }
-
-        return {
-          inspection: {
-            parcelId: item["parcelId"] as string,
-            status: "PROGRAMADA",
-            createdAt: item["createdAt"] as string,
+          Item: {
+            pk, sk, parcelId, status: "PROGRAMADA", createdAt,
+            expiresAt: nowSeconds + TTL_SECONDS,
           },
+          ConditionExpression: "attribute_not_exists(pk) OR expiresAt <= :now",
+          ExpressionAttributeValues: { ":now": nowSeconds },
+        }));
+
+        return { inspection: { parcelId, status: "PROGRAMADA", createdAt }, created: true };
+      } catch (err) {
+        if (!(err instanceof ConditionalCheckFailedException)) throw err;
+      }
+
+      const { Item: item } = await this.doc.send(new GetCommand({
+        TableName: this.table,
+        Key: { pk, sk },
+        ConsistentRead: true,
+      }));
+      const checkedAt = Math.floor(Date.now() / 1000);
+      if (item && typeof item.expiresAt === "number" && item.expiresAt > checkedAt) {
+        return {
+          inspection: { parcelId, status: "PROGRAMADA", createdAt: item.createdAt as string },
           created: false,
         };
       }
-      throw err;
     }
+
+    throw new Error("No se pudo resolver la escritura concurrente de inspección");
   }
 }

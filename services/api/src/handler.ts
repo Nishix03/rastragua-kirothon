@@ -30,7 +30,7 @@ export async function handler(
 ): Promise<APIGatewayProxyResultV2> {
   const start = Date.now();
   const requestId = event.requestContext?.requestId ?? "local";
-  const routeKey = event.routeKey ?? `${event.requestContext?.http?.method} ${event.requestContext?.http?.path}`;
+  const routeKey = event.routeKey ?? "unmatched";
 
   let statusCode = 500;
   let responseBody = "";
@@ -45,7 +45,10 @@ export async function handler(
         body: event.body ?? null,
         requestId,
       },
-      getRepo()
+      {
+        listBySession: (sessionId) => getRepo().listBySession(sessionId),
+        upsert: (sessionId, parcelId) => getRepo().upsert(sessionId, parcelId),
+      }
     );
 
     statusCode = response.statusCode;
@@ -56,7 +59,7 @@ export async function handler(
       headers: response.headers,
       body: responseBody,
     };
-  } catch (err) {
+  } catch {
     statusCode = 500;
     errorCode = "INTERNAL_ERROR";
     responseBody = JSON.stringify({
@@ -70,6 +73,7 @@ export async function handler(
       headers: {
         "Content-Type": "application/json; charset=utf-8",
         "X-Request-Id": requestId,
+        "Cache-Control": "no-store",
       },
       body: responseBody,
     };
