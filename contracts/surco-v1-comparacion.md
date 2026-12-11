@@ -65,7 +65,8 @@ Las dos versiones devuelven `X-Request-Id` en todas las respuestas, también en 
 | Sin autenticación o sesión ajena | No definido | `UNAUTHORIZED` 401, `SESSION_FORBIDDEN` 403, `DEMO_ORIGIN_FORBIDDEN` 403 e `INVALID_DEMO_CLIENT` 400 |
 | Fallo del agente | `PROVIDER_ERROR` 502 | `SURCO_PROVIDER_ERROR` 502 |
 | Fallo de transcripción | `TRANSCRIPTION_FAILED` 502 | `SURCO_PROVIDER_ERROR` 502, igual que el fallo del agente |
-| Timeout del proveedor | `PROVIDER_TIMEOUT` 504 | `SURCO_PROVIDER_ERROR` 502. Si se pasa de 28 s, API Gateway responde 503 sin `code` |
+| Timeout del proveedor | `PROVIDER_TIMEOUT` 504 | `SURCO_PROVIDER_ERROR` 502 si el handler alcanza a responder |
+| Timeout de la integración de API Gateway | — | `504 Gateway Timeout` si vence su plazo de 28 s. Es una respuesta generada por el gateway ([AWS](https://repost.aws/knowledge-center/api-gateway-504-errors)) |
 | Servicio sin configurar | No definido | `SURCO_UNAVAILABLE` 503 |
 | Cuota | `QUOTA_EXCEEDED` 429 con `Retry-After` | `DEMO_QUOTA_EXCEEDED` 429 con `Retry-After` hasta la medianoche UTC. Si la cuota no responde, `DEMO_QUOTA_UNAVAILABLE` 503 con `Retry-After: 5` |
 | Voz sin permiso | No definido | `INVALID_SPEECH` 400 e `INVALID_SPEECH_TOKEN` 403 |
@@ -82,7 +83,7 @@ Las dos versiones devuelven `X-Request-Id` en todas las respuestas, también en 
 | Lambda | 25 s | 27 s, 256 MB |
 | Agente | 20 s | AgentCore 20 s, sin reintentos (`maxAttempts: 1`) |
 | Transcripción y voz | 15 s | ElevenLabs 20 s cada una. Secrets Manager 2,2 s y cuota 2 s |
-| Navegador | 28 s | 31 s. Supera la integración de 28 s, así que la respuesta 503 de API Gateway llega antes que el corte del navegador |
+| Navegador | 28 s | 31 s. El plazo de integración es de 28 s y el de Lambda es de 27 s. El navegador puede recibir un error del servicio antes de que se agote su propio plazo |
 
 **[PENDIENTE]** Álvaro e Iván deben acordar la cuota de las rutas privadas y alinear el corte del navegador por debajo de 28 s.
 

@@ -20,7 +20,7 @@ Así funciona hoy `baea3fa`. No incluye conversación de voz en tiempo real (Ele
 
 **Aprobación pendiente (D1).** Estas son las rutas de `baea3fa`, pero todavía no están aprobadas como finales.
 
-Base: `PUBLIC_API_BASE_URL`, sin `/v1`. JSON UTF-8. Todas las respuestas que genera el handler llevan `X-Request-Id` (ID de API Gateway) y `Cache-Control: no-store`. Las que genera API Gateway (429 y 503) no siguen este formato.
+Base: `PUBLIC_API_BASE_URL`, sin `/v1`. JSON UTF-8. Todas las respuestas que genera el handler llevan `X-Request-Id` (ID de API Gateway) y `Cache-Control: no-store`. Los errores generados por API Gateway se rigen por el formato del gateway.
 
 | Ruta | Acceso | Propósito |
 | --- | --- | --- |
@@ -125,9 +125,9 @@ Cuerpo `{"code","message","requestId"}`, con `requestId` igual a `X-Request-Id`.
 | 503 | `SURCO_UNAVAILABLE` | Servicio sin configurar, o ruta demo sin tabla de cuota |
 | 503 | `DEMO_QUOTA_UNAVAILABLE` | La cuota no respondió. `Retry-After: 5` |
 
-**Respuestas de API Gateway, sin `code` ni `requestId` del handler:**
+**Respuestas de API Gateway fuera del contrato de errores de Surco**
 - `429 Too Many Requests` por throttling ([AWS](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html)).
-- `503 Service Unavailable` cuando la integración supera los 28 s.
+- `504 Gateway Timeout` si se agota el plazo de la integración en API Gateway, configurado en 28 s ([AWS](https://repost.aws/knowledge-center/api-gateway-504-errors)). La Lambda tiene su propio límite de 27 s y puede fallar antes.
 
 La UI trata las dos como un fallo transitorio, con «Reintentar».
 

@@ -126,7 +126,7 @@
 
 **Hoy en el código**
 - El frontend de Álvaro corta a los 31 s (`surco-api.ts:30`). La integración de API Gateway corta a los 28 s (`infra/lib/surco-api.ts:109-111`).
-- Por eso, ante un timeout, el navegador recibe antes el 503 de API Gateway y su propio corte nunca llega a actuar.
+- Si vence el plazo de integración, API Gateway responde `504 Gateway Timeout` ([AWS](https://repost.aws/knowledge-center/api-gateway-504-errors)). La Lambda tiene un límite de 27 s y puede fallar antes. Una respuesta del servicio puede llegar al navegador antes de su corte de 31 s.
 
 **Alternativa:** bajar el corte del navegador a 25 s o 27 s.
 
@@ -181,7 +181,7 @@
 | La respuesta 200 del chat se mostraba con `grounded`, `citations` y `suggestedAction` | El handler devuelve solo `{text, speechToken?}` | Se separan la respuesta actual y la propuesta (D3) |
 | «Surco no escribe: el handler no tiene ninguna dependencia de escritura» | La demo escribe en la tabla de cuota (`TransactWriteItems`) | No escribe inspecciones ni reportes. Solo la cuota de la demo |
 | Rutas privadas con «IAM o JWT», como si fueran a la vez | Cada despliegue usa una de las dos: JWT si hay `surcoJwtIssuer` y `surcoJwtAudience`, IAM si no | Se aclara |
-| «Un 503 sin cuerpo JSON viene de un timeout o de throttling» | El throttling de HTTP API responde `429 Too Many Requests` ([AWS](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html)) | 429 por throttling y 503 por timeout, los dos sin `code` |
+| «Un 503 sin cuerpo JSON viene de un timeout o de throttling» | HTTP API devuelve `429` por throttling ([AWS](https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-throttling.html)) y `504` si vence la integración ([AWS](https://repost.aws/knowledge-center/api-gateway-504-errors)) | Se distinguen los errores de API Gateway de los `503` que devuelve el handler de Surco |
 | 413 solo por el audio | El cuerpo de chat y de voz también tiene un límite de 16 KB | Se añade |
 | Sin mención de respuestas largas | Una respuesta del agente de más de 4000 caracteres da 502 | Se añade |
 | Reintentos de WhatsApp «solo `THROTTLED` y configuración» | También ante fallos de almacenamiento, al reservar o al guardar el resultado. La reserva impide reenviar | Se corrige |
