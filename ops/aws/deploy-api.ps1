@@ -1,0 +1,98 @@
+#Requires -Version 7.0
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Profile,
+    [Parameter(Mandatory)][ValidatePattern('^[a-z]{2}(?:-[a-z0-9]+)+-\d+$')][string]$Region,
+    [Parameter(Mandatory)][ValidatePattern('^\d{12}$')][string]$ExpectedAccount,
+    [Parameter(Mandatory)][ValidatePattern('^[a-fA-F0-9]{40}$')][string]$CommitSha,
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string[]]$AllowedOrigins,
+    [switch]$Apply,
+    [switch]$Bootstrap
+)
+
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+if ($Bootstrap -and !$Apply) { throw 'Usa -Bootstrap junto con -Apply solo si las bases permiten preparar la cuenta.' }
+
+$root = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
+$api = Join-Path $root 'services/api'
+$infra = Join-Path $root 'infra'
+$outputs = Join-Path $root '.local/aws/outputs.json'
+$stackName = 'Rastragua'
+$npmName = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
+$npm = (Get-Command $npmName -CommandType Application).Source
+
+function Invoke-Npm([string[]]$Arguments) {
+    & $npm @Arguments | Out-Host
+}
+
+$head = (git -C $root rev-parse HEAD).Trim()
+if ($head -ine $CommitSha) { throw 'El checkout debe estar en el SHA acordado antes de sintetizar o aplicar.' }
+if (git -C $root status --porcelain) { throw 'El checkout tiene cambios. Compila desde un checkout limpio del SHA acordado.' }
+foreach ($directory in @($api, $infra)) {
+    if (!(Test-Path -LiteralPath (Join-Path $directory 'package-lock.json') -PathType Leaf)) {
+        throw 'El SHA acordado debe incluir la API y CDK con sus package-lock.json.'
+    }
+}
+
+$origins = foreach ($origin in $AllowedOrigins) {
+    $url = [uri]$origin
+    if (!$url.IsAbsoluteUri -or $url.Scheme -cne 'https' -or $url.UserInfo -or
+        $url.GetLeftPart([UriPartial]::Authority) -cne $origin -or $origin -match '[,*]') {
+        throw 'Cada origen debe ser HTTPS, sin ruta ni barra final.'
+    }
+    $origin
+}
+
+$target = & (Join-Path $PSScriptRoot 'preflight.ps1') -Profile $Profile -Region $Region `
+    -ExpectedAccount $ExpectedAccount -SkipServiceProbes
+if ($Apply -and $target.Bootstrap -eq 'Ausente' -and !$Bootstrap) {
+    throw 'Falta CDKToolkit en la cuenta y región verificadas. Si las bases permiten crearlo, ejecuta con -Apply -Bootstrap.'
+}
+if ($Bootstrap -and $target.Bootstrap -notin @('Preparado', 'Ausente')) {
+    throw 'No se pudo confirmar si el entorno necesita bootstrap. Comprueba CDKToolkit antes de aplicar.'
+}
+
+Invoke-Npm @('--prefix', $api, 'ci')
+Invoke-Npm @('--prefix', $api, 'run', 'build')
+Invoke-Npm @('--prefix', $infra, 'ci')
+
+$oldRegion = $env:AWS_REGION
+$oldDefaultRegion = $env:AWS_DEFAULT_REGION
+try {
+    $env:AWS_REGION = $Region
+    $env:AWS_DEFAULT_REGION = $Region
+    Push-Location -LiteralPath $infra
+    try {
+        $common = @($stackName, '--profile', $Profile, '-c', "allowedOrigins=$($origins -join ',')")
+        Invoke-Npm (@('exec', '--', 'cdk', 'synth') + $common + '--no-lookups')
+        if ($Bootstrap -and $target.Bootstrap -eq 'Ausente') {
+            Invoke-Npm @('exec', '--', 'cdk', 'bootstrap', "aws://$ExpectedAccount/$Region", '--profile', $Profile)
+        }
+        if (!$Apply) {
+            Invoke-Npm (@('exec', '--', 'cdk', 'diff') + $common + @('--method', 'template'))
+            return
+        }
+        Invoke-Npm (@('exec', '--', 'cdk', 'diff') + $common)
+
+        New-Item -ItemType Directory -Path (Split-Path -Parent $outputs) -Force | Out-Null
+        Invoke-Npm (@('exec', '--', 'cdk', 'deploy') + $common + @('--outputs-file', $outputs))
+
+        $stack = (Get-Content -LiteralPath $outputs -Raw | ConvertFrom-Json).$stackName
+        foreach ($key in @('ApiBaseUrl', 'GatewayLogGroup', 'LambdaLogGroup')) {
+            if (!$stack.$key) { throw "El stack desplegado no devolvió la salida $key." }
+        }
+        [pscustomobject]@{
+            CommitSha = $head
+            ApiBaseUrl = $stack.ApiBaseUrl
+            GatewayLogGroup = $stack.GatewayLogGroup
+            LambdaLogGroup = $stack.LambdaLogGroup
+            OutputsPath = $outputs
+        }
+    } finally {
+        Pop-Location
+    }
+} finally {
+    $env:AWS_REGION = $oldRegion
+    $env:AWS_DEFAULT_REGION = $oldDefaultRegion
+}
