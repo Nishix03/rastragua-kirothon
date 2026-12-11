@@ -1,0 +1,23 @@
+{
+  "name": "@rastragua/infra",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "presynth": "npm --prefix ../services/api run build",
+    "synth": "cdk synth --no-lookups"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "2.278.0",
+    "constructs": "^10.5.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "aws-cdk": "2.1150.0",
+    "ts-node": "10.9.2",
+    "typescript": "5.9.3"
+  }
+}
