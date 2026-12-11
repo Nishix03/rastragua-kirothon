@@ -51,9 +51,14 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
   const [pulse, setPulse] = useState<{ mood: AvatarMood; key: number } | null>(null);
   const [draft, setDraft] = useState('');
   const [beam, setBeam] = useState<{ target: RevealTarget; label: string; key: number } | null>(null);
+  const [beamGeo, setBeamGeo] = useState<{ y: number; gap: number; free: number } | null>(null);
+  const hostRef = useRef<HTMLElement | null>(null);
   const [inView, setInView] = useState(false);
   const [dropping, setDropping] = useState(false);
   const [actionbar, setActionbar] = useState('0px');
+  const [lift, setLift] = useState(0);
+  const [slotEl, setSlotEl] = useState<HTMLElement | null>(null);
+  const [hasNew, setHasNew] = useState(false);
   const [announce, setAnnounce] = useState('');
 
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -71,6 +76,9 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
   const animateOpen = useRef(false);
   const closing = useRef(false);
   const returnFocus = useRef(false);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const followRef = useRef(true);
+  const autoUntil = useRef(0);
   const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
 
   snapRef.current = snapshot;
@@ -83,10 +91,20 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
   useEffect(() => {
     if (!mounted) return;
     const host = anchorRef.current?.closest<HTMLElement>('.parcel-console') ?? null;
+    hostRef.current = host;
+    setSlotEl(host?.querySelector<HTMLElement>('[data-assistant-slot]') ?? null);
     const readBar = () => {
       if (!host) return;
       const v = getComputedStyle(host).getPropertyValue('--pc-actionbar-h').trim();
       setActionbar(v || '0px');
+      // Separa el lanzador al menos 24 px de la acción principal de la consola si llegan a coincidir.
+      const action = host.querySelector<HTMLElement>('.pc-action');
+      const r = action?.getBoundingClientRect();
+      const base = 20 + (parseFloat(v) || 0);
+      const zoneLeft = window.innerWidth - 20 - 96 - 24;
+      const zoneTop = window.innerHeight - base - 96 - 24;
+      const clash = r && r.width > 0 && r.right > zoneLeft && r.bottom > zoneTop && r.top < window.innerHeight;
+      setLift(clash ? Math.max(0, Math.round(window.innerHeight - r!.top + 24 - base)) : 0);
     };
     readBar();
     const markSeen = () => {
@@ -116,16 +134,33 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
   useEffect(() => {
     if (!mounted) return;
     const root = document.documentElement;
-    root.dataset.surco = open ? (immersive && !compact ? 'immersive' : compact ? 'sheet' : 'dock') : 'closed';
-    return () => { delete root.dataset.surco; };
+    const mode = !open ? 'closed' : compact ? 'sheet' : immersive ? 'immersive' : 'dock';
+    root.dataset.surco = mode;
+    // Ancho que ocupa el panel desde el borde derecho de la ventana (panel + margen), para que la consola se aparte.
+    // Mismo cálculo que el CSS del panel: dock min(27rem, 100vw − 2,5rem) + 1,25rem; inmersivo min(70rem, 100vw − 3rem) + 1,5rem.
+    const publish = () => {
+      const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
+      const vw = window.innerWidth;
+      if (mode === 'dock') root.style.setProperty('--surco-dock-w', `${Math.round(Math.min(27 * rem, vw - 2.5 * rem) + 1.25 * rem)}px`);
+      else if (mode === 'immersive') root.style.setProperty('--surco-dock-w', `${Math.round(Math.min(70 * rem, vw - 3 * rem) + 1.5 * rem)}px`);
+      else if (mode === 'sheet') root.style.setProperty('--surco-dock-w', '0px');
+      else root.style.removeProperty('--surco-dock-w');
+    };
+    publish();
+    window.addEventListener('resize', publish);
+    return () => { window.removeEventListener('resize', publish); delete root.dataset.surco; root.style.removeProperty('--surco-dock-w'); };
   }, [mounted, open, immersive, compact]);
 
   /* ── Apertura y cierre ─────────────────────────────────────────── */
 
-  const openPanel = useCallback(() => {
+  const openPanel = useCallback((origin?: HTMLElement | null) => {
     setPeek(false);
     if (open) { inputRef.current?.focus(); return; }
-    launcherRect.current = launcherRef.current?.getBoundingClientRect() ?? null;
+    const opener = origin ?? launcherRef.current;
+    openerRef.current = opener;
+    const visual = opener?.querySelector('.sv-avatar') ?? opener;
+    const rect = visual?.getBoundingClientRect() ?? null;
+    launcherRect.current = rect && rect.width > 0 ? rect : launcherRef.current?.getBoundingClientRect() ?? null;
     animateOpen.current = true;
     setOpen(true);
   }, [open]);
@@ -142,7 +177,9 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
     if (!open || closing.current) return;
     closing.current = true;
     const panel = panelRef.current;
-    const from = launcherRef.current?.getBoundingClientRect();
+    const opener = openerRef.current;
+    const fromOpener = (opener?.querySelector('.sv-avatar') ?? opener)?.getBoundingClientRect();
+    const from = fromOpener && fromOpener.width > 0 && opener !== launcherRef.current ? fromOpener : launcherRef.current?.getBoundingClientRect();
     if (reduced || !canAnimate(panel) || !from || from.width === 0) { finishClose(); return; }
     const pr = panel.getBoundingClientRect();
     const cx = from.left + from.width / 2 - pr.left;
@@ -186,7 +223,11 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
   }, [open, reduced]);
 
   useEffect(() => {
-    if (!open && returnFocus.current) { returnFocus.current = false; launcherRef.current?.focus(); }
+    if (!open && returnFocus.current) {
+      returnFocus.current = false;
+      const opener = openerRef.current;
+      (opener && opener.isConnected ? opener : launcherRef.current)?.focus();
+    }
   }, [open]);
 
   // Atajos: «/» o Ctrl/Cmd+K cuando el foco no está en un campo.
@@ -197,7 +238,7 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
       if (!slash && !cmdK) return;
       if (isEditable(e.target)) return;
       e.preventDefault();
-      openPanel();
+      openPanel(null);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -250,6 +291,34 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
   const pace = (ms: number) => sleep(reduced ? Math.min(ms, 120) : ms);
 
   const fireBeam = (target: RevealTarget, label: string) => setBeam({ target, label, key: Date.now() });
+
+  /**
+   * Geometría del haz: termina en el borde derecho de la región afectada (o en su ancla, si la consola la expone)
+   * y a la altura de su parte visible. `gap` es el hueco libre entre esa región y el panel.
+   */
+  const measureBeam = useCallback((target: RevealTarget) => {
+    const panel = panelRef.current;
+    const host = hostRef.current;
+    if (!panel || !host) return null;
+    const selector = { queue: '.pc-queue', map: '.pc-map', detail: '.pc-sheet' }[target];
+    const region = host.querySelector<HTMLElement>(`[data-assistant-anchor="${target}"]`) ?? host.querySelector<HTMLElement>(selector);
+    const r = region?.getBoundingClientRect();
+    const pr = panel.getBoundingClientRect();
+    if (!r || r.width === 0 || r.height === 0) return null;
+    const top = Math.max(r.top, pr.top + 72);
+    const bottom = Math.min(r.bottom, pr.bottom - 72);
+    if (bottom <= top) return null;
+    // `free`: hueco real entre el borde de la consola y el panel; la etiqueta solo puede vivir ahí.
+    const free = Math.round(pr.left - host.getBoundingClientRect().right);
+    return { y: Math.round((top + bottom) / 2 - pr.top), gap: Math.round(pr.left - r.right), free };
+  }, []);
+  useLayoutEffect(() => {
+    if (!beam || compact) { setBeamGeo(null); return; }
+    setBeamGeo(measureBeam(beam.target));
+    // La consola desplaza la vista al revelar: se vuelve a medir cuando termina.
+    const t = window.setTimeout(() => setBeamGeo(measureBeam(beam.target)), 450);
+    return () => window.clearTimeout(t);
+  }, [beam, compact, measureBeam]);
   useEffect(() => {
     if (!beam) return;
     const t = window.setTimeout(() => setBeam(null), 2400);
@@ -421,6 +490,8 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
     if (!text || thinking) return;
     setDraft('');
     setPeek(false);
+    followRef.current = true;
+    setHasNew(false);
     setMessages(m => [...m, { id: nextId('u'), role: 'user', text }]);
     setThinking(true);
     await sleep(latencyFor(text));
@@ -441,13 +512,51 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
 
   const onSubmit = (e: SyntheticEvent) => { e.preventDefault(); void ask(draft); };
 
+  /**
+   * Sigue a la conversación: lleva a la vista lo nuevo y, sobre todo, la tarjeta que pide una acción.
+   * Si la persona subió a leer, no salta: muestra la píldora «Nuevo ↓».
+   */
+  function scrollToLatest(force: boolean) {
+    const log = logRef.current;
+    if (!log || typeof log.scrollTo !== 'function') return;
+    if (!force && !followRef.current) { setHasNew(true); return; }
+    const lr = log.getBoundingClientRect();
+    const pad = 16;
+    const last = log.lastElementChild as HTMLElement | null;
+    let top = log.scrollHeight;
+    if (last?.classList.contains('sv-msg--assistant')) {
+      const action = [...last.querySelectorAll<HTMLElement>('.sv-confirm.is-awaiting, .sv-outcome')].pop();
+      const target = action ?? last;
+      const tr = target.getBoundingClientRect();
+      const fits = tr.height <= log.clientHeight - pad * 2;
+      // Cabe: se alinea su borde inferior. No cabe: se muestra su inicio para leerla de arriba abajo.
+      top = log.scrollTop + (fits ? tr.bottom - lr.bottom + pad : tr.top - lr.top - pad);
+    }
+    autoUntil.current = performance.now() + (reduced ? 80 : 800);
+    followRef.current = true;
+    setHasNew(false);
+    log.scrollTo({ top: Math.max(0, top), behavior: reduced ? 'auto' : 'smooth' });
+  }
+  const onLogScroll = () => {
+    const log = logRef.current;
+    if (!log || performance.now() < autoUntil.current) return;
+    const near = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
+    followRef.current = near;
+    if (near) setHasNew(false);
+  };
+  // La intención de la persona manda sobre el seguimiento automático: subir con la rueda, el dedo o el teclado.
+  const onLogUserIntent = (e: { type: string; deltaY?: number; key?: string }) => {
+    autoUntil.current = 0;
+    if ((e.type === 'wheel' && (e.deltaY ?? 0) < 0) || (e.type === 'keydown' && /^(ArrowUp|PageUp|Home)$/.test(e.key ?? ''))) followRef.current = false;
+  };
+
   // Mantiene a la vista lo último que dice Surco.
   useEffect(() => {
     const log = logRef.current;
-    if (!log || typeof log.scrollTo !== 'function') return;
-    const near = log.scrollHeight - log.scrollTop - log.clientHeight < 260;
-    if (near || thinking) log.scrollTo({ top: log.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
-  }, [messages, thinking, runs, reduced]);
+    if (!log) return;
+    scrollToLatest(false);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, thinking, runs]);
 
   const env: BlockEnv = {
     snapshot,
@@ -512,14 +621,14 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
     </div>
   </aside> : null;
 
-  const floating = <div className={`sv-root${compact ? ' is-compact' : ''}${reduced ? ' is-reduced' : ''}`} style={{ '--sv-actionbar-h': actionbar } as CSSProperties}>
+  const floating = <div className={`sv-root${compact ? ' is-compact' : ''}${reduced ? ' is-reduced' : ''}`} style={{ '--sv-actionbar-h': actionbar, '--sv-lift': `${lift}px` } as CSSProperties}>
     <button ref={launcherRef} type="button"
       className={`sv-launcher${open ? ' is-open' : ''}${inView || open ? '' : ' is-away'}${dropping ? ' is-dropping' : ''}`}
       aria-label={`Abrir ${ASSISTANT_NAME}, asistente simulado`} aria-expanded={open} aria-controls={open ? ids.panel : undefined}
       aria-keyshortcuts="/ Control+K Meta+K" tabIndex={inView || open ? 0 : -1} aria-hidden={!inView && !open ? true : undefined}
-      onClick={openPanel}>
+      onClick={() => openPanel(launcherRef.current)}>
       <span className="sv-launcher__ring" aria-hidden="true" />
-      <span className="sv-launcher__pin" aria-hidden="true"><SurcoAvatar mood="idle" size={compact ? 70 : 76} /></span>
+      <span className="sv-launcher__pin" aria-hidden="true"><SurcoAvatar mood="idle" size={compact ? 74 : 88} /></span>
       <span className="sv-launcher__tag" aria-hidden="true">
         <span className="sv-launcher__name">Pregunta a {ASSISTANT_NAME}</span>
         <kbd className="sv-kbd">/</kbd>
@@ -532,9 +641,20 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
       className={`sv-panel${immersive && !compact ? ' is-immersive' : ''}${compact ? ' is-sheet' : ''}${peek ? ' is-peek' : ''}`}
       onKeyDown={onPanelKey}>
       <span className="sv-shore" aria-hidden="true" />
-      {beam ? <span key={beam.key} className={`sv-beam sv-beam--${beam.target}`} aria-hidden="true"><span className="sv-beam__line" /><span className="sv-beam__tag">{beam.label}</span></span> : null}
+      {beam && compact ? <span key={beam.key} className={`sv-beam sv-beam--${beam.target}`} aria-hidden="true"><span className="sv-beam__line" /><span className="sv-beam__tag">{beam.label}</span></span> : null}
+      {beam && !compact && beamGeo ? (() => {
+        // La etiqueta solo vive en el hueco: horizontal si cabe, vertical si es estrecho y ninguna si no hay hueco.
+        const gap = Math.max(0, beamGeo.gap);
+        const free = Math.max(0, Math.min(beamGeo.free, gap));
+        const tag = free >= 180 ? 'h' : free >= 26 ? 'v' : 'none';
+        return <span key={beam.key} className={`sv-beam sv-beam--fit sv-beam--tag-${tag}${gap === 0 ? ' is-edge' : ''}`} aria-hidden="true"
+          style={{ top: beamGeo.y, width: gap, '--sv-free': `${free}px` } as CSSProperties}>
+          <span className="sv-beam__line" />
+          {tag !== 'none' ? <span className="sv-beam__tag">{beam.label}</span> : null}
+        </span>;
+      })() : null}
       <div className="sv-panel__inner">
-        <header className="sv-head" onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
+        <div className="sv-head" onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
           {compact ? <span className="sv-handle" aria-hidden="true" /> : null}
           <SurcoAvatar mood={mood} size={56} interactive={!compact} />
           <div className="sv-head__id">
@@ -554,7 +674,7 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
               <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
             </button>
           </div>
-        </header>
+        </div>
 
         {peek ? <div className="sv-peekbar">
           <p className="sv-peekbar__text">{lastLine}</p>
@@ -573,7 +693,7 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
         </div>
 
         <div className="sv-body">
-          <div ref={logRef} className="sv-log" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Conversación con ${ASSISTANT_NAME}`} tabIndex={0}>
+          <div ref={logRef} className="sv-log" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Conversación con ${ASSISTANT_NAME}`} tabIndex={0} onScroll={onLogScroll} onWheel={onLogUserIntent} onTouchStart={onLogUserIntent} onKeyDown={onLogUserIntent}>
             {messages.length === 0 ? welcome : null}
             {messages.map(m => m.role === 'user'
               ? <div key={m.id} className="sv-msg sv-msg--user"><p className="sv-tag"><span className="sv-tag__hole" aria-hidden="true" /><span className="sv-sr">Tú: </span>{m.text}</p></div>
@@ -596,6 +716,7 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
               <span className="sv-thinking__dots"><i /><i /><i /></span>
             </div> : null}
           </div>
+          {hasNew ? <button type="button" className="sv-newpill" onClick={() => scrollToLatest(true)} aria-label="Ir a lo nuevo de la conversación">Nuevo <span aria-hidden="true">↓</span></button> : null}
           {immersive && !compact ? contextPane : null}
         </div>
         <p className="sv-sr" role="status">{thinking ? `${ASSISTANT_NAME} está pensando…` : announce}</p>
@@ -621,5 +742,13 @@ export default function AssistantDock({ snapshot, actions }: AssistantDockProps)
   return <>
     <span ref={anchorRef} className="sv-anchor" hidden />
     {mounted ? createPortal(floating, document.body) : null}
+    {mounted && slotEl ? createPortal(<span className="sv-root sv-slot">
+      <button type="button" className="sv-headpill" aria-expanded={open}
+        onClick={e => openPanel(e.currentTarget)}>
+        <SurcoAvatar mood="idle" size={34} blink={false} />
+        <span className="sv-headpill__text">Pregúntale a {ASSISTANT_NAME}<span className="sv-sr">, abrir desde la cabecera</span></span>
+        <kbd className="sv-kbd sv-headpill__kbd" aria-hidden="true">/</kbd>
+      </button>
+    </span>, slotEl) : null}
   </>;
 }
