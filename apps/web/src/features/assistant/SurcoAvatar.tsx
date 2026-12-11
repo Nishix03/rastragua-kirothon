@@ -1,15 +1,18 @@
 // Avatar de Surco: personaje 2D que parece 3D.
-// Capas (de abajo arriba): sombra de contacto CSS · imagen del estado (render 2D con alfa, fundido cruzado)
-// · brillo especular que sigue al puntero · SVG de ondas de agua y gotas.
-// Movimiento: flotación, squash & stretch al cambiar de estado, parallax rotateX/rotateY con perspectiva,
-// parpadeo aleatorio (reposo ↔ parpadeo cada 3-6 s). Con reduced-motion: imagen estática del estado.
+// Capas (de abajo arriba): imagen del estado (render 2D con alfa y su propio surco de tierra, fundido cruzado)
+// · brillo especular que sigue al puntero. El arte ya trae el suelo: no hay sombra de contacto ni capa de agua.
+// Movimiento: flotación corta (2-3 px), squash & stretch al cambiar de estado, parallax rotateX/rotateY con
+// perspectiva y parpadeo aleatorio (reposo ↔ parpadeo cada 3-6 s). Con reduced-motion: imagen estática del estado.
 // Mientras no existan las imágenes en /assistant/, se dibuja el pin de la marca en SVG (respaldo).
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
-export type AvatarMood = 'idle' | 'thinking' | 'explaining' | 'success' | 'warning';
+export type AvatarMood = 'idle' | 'thinking' | 'explaining' | 'success' | 'warning' | 'greeting';
 
 /** Arte en apps/web/public/assistant/: mismo lienzo cuadrado y fondo transparente en todos los estados, a 256 y 512 px. */
-const ART_NAMES = { idle: 'reposo', blink: 'parpadeo', thinking: 'pensando', explaining: 'explicando', success: 'exito', warning: 'aviso' } as const;
+const ART_NAMES = {
+  idle: 'reposo', blink: 'parpadeo', thinking: 'pensando', explaining: 'explicando',
+  success: 'exito', warning: 'aviso', greeting: 'saludo',
+} as const;
 export const AVATAR_ASSETS = Object.fromEntries(Object.entries(ART_NAMES).map(([k, name]) => [k, {
   src: `/assistant/surco-${name}-256.webp`,
   srcSet: `/assistant/surco-${name}-256.webp 256w, /assistant/surco-${name}-512.webp 512w`,
@@ -27,35 +30,15 @@ function setAssetsStatus(next: 'ok' | 'missing') {
 
 const PIN = 'M32 50 C28.6 45.6 19 38.4 19 29.4 A13 13 0 0 1 45 29.4 C45 38.4 35.4 45.6 32 50 Z';
 
+/** Respaldo sin arte: el pin de la marca sobre un surco de tierra, en la misma paleta del personaje. */
 function FallbackPin() {
   return <svg className="sv-avatar__svg" viewBox="0 0 64 64" focusable="false" aria-hidden="true">
-    <ellipse className="sv-avatar__puddle" cx="32" cy="52.5" rx="11" ry="3" />
+    <path className="sv-avatar__soil" d="M14 52.5 C20 50 44 50 50 52.5 L52 57 C44 59.5 20 59.5 12 57 Z" />
     <g className="sv-avatar__pin">
       <path className="sv-avatar__body" d={PIN} />
-      <path className="sv-avatar__furrow" d="M24.5 27.5 C27.5 26.4 30 28.6 33.2 27.8 C35.4 27.2 37.2 26.9 39.5 27.3" />
-      <path className="sv-avatar__furrow" d="M24 32.6 C27.4 31.4 30.4 33.7 33.8 32.9 C36 32.4 37.6 32.1 40 32.5" />
-      <circle className="sv-avatar__eye" cx="32" cy="22.4" r="3.1" />
-    </g>
-  </svg>;
-}
-
-/** Ondas y gotas: capa SVG común al respaldo y a las imágenes. */
-function WaterLayer() {
-  return <svg className="sv-avatar__water" viewBox="0 0 64 64" focusable="false" aria-hidden="true">
-    <g className="sv-avatar__ripples">
-      <ellipse cx="32" cy="56" rx="12" ry="3" />
-      <ellipse cx="32" cy="56" rx="12" ry="3" />
-      <ellipse cx="32" cy="56" rx="12" ry="3" />
-    </g>
-    <g className="sv-avatar__drops">
-      <path d="M22 6 c-1.4 2.2 -2.2 3.4 -2.2 4.5 a2.2 2.2 0 0 0 4.4 0 c0 -1.1 -.8 -2.3 -2.2 -4.5z" />
-      <path d="M42 3 c-1.2 1.9 -1.9 3 -1.9 3.9 a1.9 1.9 0 0 0 3.8 0 c0 -.9 -.7 -2 -1.9 -3.9z" />
-      <path d="M32 0 c-1 1.6 -1.6 2.5 -1.6 3.3 a1.6 1.6 0 0 0 3.2 0 c0 -.8 -.6 -1.7 -1.6 -3.3z" />
-    </g>
-    <g className="sv-avatar__sparks">
-      <path d="M12 18 l1.2 3 3 1.2 -3 1.2 -1.2 3 -1.2 -3 -3 -1.2 3 -1.2z" />
-      <path d="M52 12 l.9 2.2 2.2 .9 -2.2 .9 -.9 2.2 -.9 -2.2 -2.2 -.9 2.2 -.9z" />
-      <path d="M53 34 l.7 1.6 1.6 .7 -1.6 .7 -.7 1.6 -.7 -1.6 -1.6 -.7 1.6 -.7z" />
+      <circle className="sv-avatar__face" cx="32" cy="28.6" r="8.4" />
+      <circle className="sv-avatar__eye" cx="29" cy="28.4" r="1.6" />
+      <circle className="sv-avatar__eye" cx="35" cy="28.4" r="1.6" />
     </g>
   </svg>;
 }
@@ -106,7 +89,7 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
     setLoaded(prev => prev.has(mood) ? prev : new Set(prev).add(mood));
   }, [mood]);
 
-  // Squash & stretch al cambiar de estado.
+  // Squash & stretch al cambiar de estado, con el origen en la base de tierra.
   useEffect(() => {
     if (prevMood.current === mood) return;
     prevMood.current = mood;
@@ -114,9 +97,9 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
     if (reduced || !el || typeof el.animate !== 'function') return;
     el.animate([
       { transform: 'scale(1, 1)' },
-      { transform: 'scale(1.08, .9)', offset: .28 },
-      { transform: 'scale(.95, 1.06)', offset: .58 },
-      { transform: 'scale(1.02, .98)', offset: .8 },
+      { transform: 'scale(1.06, .93)', offset: .28 },
+      { transform: 'scale(.97, 1.04)', offset: .58 },
+      { transform: 'scale(1.01, .99)', offset: .8 },
       { transform: 'scale(1, 1)' },
     ], { duration: 520, easing: 'cubic-bezier(.34, 1.56, .64, 1)' });
   }, [mood, reduced]);
@@ -148,8 +131,8 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
         if (!r.width) return;
         const nx = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width * 3)));
         const ny = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height * 3)));
-        root.style.setProperty('--sv-rx', `${(-ny * 7).toFixed(2)}deg`);
-        root.style.setProperty('--sv-ry', `${(nx * 9).toFixed(2)}deg`);
+        root.style.setProperty('--sv-rx', `${(-ny * 6).toFixed(2)}deg`);
+        root.style.setProperty('--sv-ry', `${(nx * 8).toFixed(2)}deg`);
         root.style.setProperty('--sv-gx', `${(50 + nx * 28).toFixed(1)}%`);
         root.style.setProperty('--sv-gy', `${(32 + ny * 22).toFixed(1)}%`);
       });
@@ -165,7 +148,6 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
   return <span ref={rootRef}
     className={`sv-avatar sv-avatar--${mood}${status === 'ok' ? ' has-art' : ''}${interactive ? ' is-interactive' : ''} ${className}`}
     style={{ '--sv-size': `${size}px` } as CSSProperties} aria-hidden="true">
-    <span className="sv-avatar__shadow" />
     <span ref={bodyRef} className="sv-avatar__body-wrap">
       <span className="sv-avatar__float">
         <span className="sv-avatar__tilt">
@@ -173,13 +155,12 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
           {useImages ? keys.map(k => <img key={k} className={`sv-avatar__img${k === shown ? ' is-shown' : ''}`} src={AVATAR_ASSETS[k].src} srcSet={AVATAR_ASSETS[k].srcSet} sizes={`${size}px`} alt=""
             width={size} height={size} draggable={false}
             decoding={k === 'idle' ? 'sync' : 'async'} loading={k === 'idle' ? 'eager' : 'lazy'}
-            fetchPriority={k === 'idle' ? 'high' : 'low'} data-idle={k === 'idle' ? '' : undefined}
+            fetchPriority={k === 'idle' ? 'high' : 'low'} data-idle={k === 'idle' ? '' : undefined} data-art={k}
             onLoad={k === 'idle' ? () => setAssetsStatus('ok') : undefined}
             onError={k === 'idle' ? () => setAssetsStatus('missing') : undefined} />) : null}
           <span className="sv-avatar__gloss" />
         </span>
       </span>
     </span>
-    <WaterLayer />
   </span>;
 }

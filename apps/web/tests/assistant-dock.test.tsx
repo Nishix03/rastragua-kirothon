@@ -95,6 +95,32 @@ describe('AssistantDock · apertura y foco', () => {
   });
 });
 
+describe('AssistantDock · saludo y montaje diferido', () => {
+  it('saluda (greeting) solo en la primera apertura de la sesión', async () => {
+    const { user } = setup();
+    await user.click(await screen.findByRole('button', { name: /Abrir Surco, asistente simulado/ }));
+    const dialog = await screen.findByRole('dialog', { name: 'Surco' });
+    expect(dialog.querySelector('.sv-head .sv-avatar')).toHaveClass('sv-avatar--greeting');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: /Abrir Surco, asistente simulado/ }));
+    const again = await screen.findByRole('dialog', { name: 'Surco' });
+    expect(again.querySelector('.sv-head .sv-avatar')).not.toHaveClass('sv-avatar--greeting');
+  });
+
+  it('el lanzador real lleva data-ready y el panel se abre al montarse si se pidió antes', async () => {
+    const onReady = vi.fn();
+    const actions: ConsoleActions = { selectParcel: vi.fn(), setLayer: vi.fn(), reveal: vi.fn(), scheduleInspection: vi.fn(async () => ({ ok: true as const })) };
+    render(<section className="parcel-console">
+      <AssistantDock snapshot={null} actions={actions} openOnMount="launcher" startInView onReady={onReady} />
+    </section>);
+    expect(await screen.findByRole('dialog', { name: 'Surco' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Abrir Surco, asistente simulado/, hidden: true })).toHaveAttribute('data-ready', 'true');
+    expect(onReady).toHaveBeenCalled();
+    expect(screen.getByRole('textbox', { name: /Escribe a Surco/ })).toHaveFocus();
+  });
+});
+
 describe('AssistantDock · cabecera y espacio reservado', () => {
   it('la pastilla de la cabecera abre el panel y Escape le devuelve el foco', async () => {
     const { user } = setup();

@@ -173,12 +173,24 @@ function useLayout(parcels: Parcel[], width: number) {
 
 const hatchFor: Record<Priority, string | null> = { ALTA: 'alta', MEDIA: 'media', BAJA: null };
 
+// Texturas cenitales (public/field). Se eligen por cultivo; un cultivo desconocido conserva el patrón vectorial.
+const FIELD = '/field/';
+const cropKey = (crop: string) => crop.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+const cropTexture: Record<string, string> = { maiz: 'parcela-maiz', hortalizas: 'parcela-hortalizas', camote: 'parcela-camote' };
+export function textureFor(parcel: Parcel, waterLayer: boolean): string | null {
+  const base = cropTexture[cropKey(parcel.crop)];
+  if (!base) return null;
+  return base === 'parcela-maiz' && parcel.observations.standingWater && waterLayer ? 'parcela-maiz-anegada' : base;
+}
+
 export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, freshId, layers, labelledBy, describedBy, onSelect, onLink }: FieldMapProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const plotRefs = useRef(new Map<string, SVGGElement>());
   const [width, setWidth] = useState(FALLBACK_WIDTH);
   const [focusId, setFocusId] = useState(selectedId);
   const [live, setLive] = useState(true);
+  // Carga perezosa: las fotos solo se piden cuando el plano entra en vista (nunca compiten con el hero).
+  const [seen, setSeen] = useState(false);
   const uid = 'pcmap';
   const layout = useLayout(parcels, width);
 
@@ -199,7 +211,7 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
   useEffect(() => {
     const element = wrapRef.current;
     if (!element || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => setLive(entry.isIntersecting), { rootMargin: '80px' });
+    const observer = new IntersectionObserver(([entry]) => { setLive(entry.isIntersecting); if (entry.isIntersecting) setSeen(true); }, { rootMargin: '200px' });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -222,6 +234,10 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
   const { width: W, height: H } = layout;
   const tabbable = parcels.some(p => p.id === focusId) ? focusId : parcels[0]?.id;
 
+  // 256 px en anchos de móvil, 512 px en escritorio.
+  const res = width < 560 ? 256 : 512;
+  const tex = (name: string) => `${FIELD}${name}-${res}.webp`;
+  const canalTile = { h: 30, w: 90 };
   const off = signalDefs.filter(sig => !layers[sig.key]).map(sig => ` is-off-${sig.key}`).join('');
   return <div className={`pc-field${off}`} ref={wrapRef} data-live={live ? 'true' : 'false'}>
     <svg className="pc-field__svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="group" aria-labelledby={labelledBy} aria-describedby={describedBy}>
@@ -248,6 +264,10 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
         {layout.plots.map(plot => <g key={plot.parcel.id}>
           <clipPath id={`${uid}-clip-${plot.index}`}><path d={plot.d} /></clipPath>
         </g>)}
+        {seen ? <pattern id={`${uid}-canal`} width={canalTile.w} height={canalTile.h} patternUnits="userSpaceOnUse" patternTransform={`translate(0 ${r1(layout.canalY - canalTile.h / 2)})`}>
+          <image href={`${FIELD}canal-riego-${res === 256 ? 512 : 1024}.webp`} width={canalTile.w} height={canalTile.h} preserveAspectRatio="none" />
+        </pattern> : null}
+        {seen ? layout.fallow.map((f, k) => <clipPath key={k} id={`${uid}-hole-${k}`}><path d={f.kind === 'reservoir' ? f.pond : f.d} /></clipPath>) : null}
       </defs>
 
       <rect className="pc-ground" x="0" y="0" width={W} height={H} />
@@ -269,7 +289,8 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
 
       <g className="pc-canal" aria-hidden="true">
         <path d={layout.canal} className="pc-canal__bank" />
-        <path d={layout.canal} className="pc-canal__water" />
+        {seen ? <path d={layout.canal} className="pc-canal__photo" stroke={`url(#${uid}-canal)`} /> : null}
+        <path d={layout.canal} className={`pc-canal__water${seen ? ' is-tint' : ''}`} />
         <path d={layout.canal} className="pc-canal__flow" />
         <text x={W - PAD - 6} y={layout.canalY + 4} className="pc-canal__label">Canal de riego</text>
       </g>
@@ -279,14 +300,17 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
           {f.toCanal ? <path d={`M${r1(f.channel.x)} ${r1(f.channel.from)} L${r1(f.channel.x)} ${r1(f.channel.to)}`} className="pc-reservoir__channel" /> : null}
           <path d={f.bank} className="pc-reservoir__bank" />
           <path d={f.pond} className="pc-reservoir__water" />
+          {seen ? <image href={tex('terreno-reservorio')} x={r1(f.cx - 130)} y={r1(f.cy - 90)} width="260" height="180" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${uid}-hole-${k})`} className="pc-photo pc-reservoir__photo" /> : null}
+          <path d={f.pond} className="pc-reservoir__rim" />
           {f.ripples.map((d, i) => <path key={i} d={d} className="pc-reservoir__ripple" />)}
           <text x={f.cx} y={f.label.y} className="pc-terrain-label">Reservorio</text>
         </g>
         : <g key={`f${k}`} className="pc-fallow" aria-hidden="true">
           <path d={f.d} className="pc-fallow__soil" />
-          <path d={f.d} fill={`url(#${uid}-fallow)`} />
+          {seen ? <image href={tex('terreno-camino')} x={r1(f.cx - layout.cw / 2)} y={r1(f.cy - layout.ch / 2)} width={r1(layout.cw)} height={r1(layout.ch)} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${uid}-hole-${k})`} className="pc-photo" />
+            : <path d={f.d} fill={`url(#${uid}-fallow)`} />}
           <path d={f.d} className="pc-fallow__edge" />
-          <text x={f.cx} y={f.cy + 4} className="pc-terrain-label">Sin cultivo</text>
+          <text x={f.cx} y={f.cy + 4} className="pc-terrain-label">{seen ? 'Camino' : 'Sin cultivo'}</text>
         </g>)}
 
       {layout.plots.map(plot => {
@@ -297,6 +321,9 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
         const signals = signalDefs.filter(s => parcel.observations[s.key]).map(s => s.label.toLowerCase());
         const name = `${parcel.name}. ${parcel.crop}. ${priorityLabel[parcel.priority]}. ${signals.length ? `Señales: ${signals.join(', ')}` : 'Sin señales de riesgo'}${scheduled ? '. Inspección programada' : ''}`;
         const hatch = hatchFor[parcel.priority];
+        const texture = textureFor(parcel, layers.standingWater);
+        const photo = seen ? texture : null;
+        const side = Math.hypot(plot.bbox.w, plot.bbox.h) + 6;
         const { x, y } = plot.cell;
         const { cw, ch, gap } = layout;
         const roomy = cw >= 190;
@@ -304,14 +331,8 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
         const pin = { x: x + cw - gap - (roomy ? 30 : 22), y: y + ch - gap - 14, s: roomy ? 2.5 : 2 };
         const angle = Math.atan2(plot.outlet.to[1] - plot.outlet.from[1], plot.outlet.to[0] - plot.outlet.from[0]) * 180 / Math.PI;
         return <g key={parcel.id} data-plot-id={parcel.id}
-          className={`pc-plot pc-plot--${p}${selected ? ' is-selected' : ''}${linkedId === parcel.id ? ' is-linked' : ''}${scheduled ? ' is-scheduled' : ''}${freshId === parcel.id ? ' is-fresh' : ''}`}>
-          <g className="pc-plot__hit"
-          ref={node => { if (node) plotRefs.current.set(parcel.id, node); else plotRefs.current.delete(parcel.id); }}
-          role="button" tabIndex={parcel.id === tabbable ? 0 : -1} aria-pressed={selected} aria-label={name}
-          onClick={() => { setFocusId(parcel.id); onSelect(parcel.id); }}
-          onKeyDown={event => move(event, plot.index)}
-          onFocus={() => { setFocusId(parcel.id); onLink(parcel.id); }} onBlur={() => onLink(null)}
-          onPointerEnter={() => onLink(parcel.id)} onPointerLeave={() => onLink(null)}>
+          className={`pc-plot pc-plot--${p}${photo ? ' has-photo' : ''}${selected ? ' is-selected' : ''}${linkedId === parcel.id ? ' is-linked' : ''}${scheduled ? ' is-scheduled' : ''}${freshId === parcel.id ? ' is-fresh' : ''}`}>
+          <g className="pc-plot__visual" aria-hidden="true">
           <g className={`pc-outlet${limited ? ' pc-outlet--blocked' : ' pc-outlet--open'}`}>
             <path d={`M${r1(plot.outlet.from[0])} ${r1(plot.outlet.from[1])} L${r1(plot.outlet.to[0])} ${r1(plot.outlet.to[1])}`} className="pc-outlet__bed" />
             {limited
@@ -321,16 +342,15 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
               </g>
               : <path d={`M${r1(plot.outlet.from[0])} ${r1(plot.outlet.from[1])} L${r1(plot.outlet.to[0])} ${r1(plot.outlet.to[1])}`} className="pc-outlet__flow" />}
           </g>
-          <path d={plot.focus} className="pc-plot__focus-halo" />
-          <path d={plot.focus} className="pc-plot__focus" />
           <path d={plot.d} className="pc-plot__shadow" filter={`url(#${uid}-lift)`} />
           <g className="pc-plot__body">
             <path d={plot.d} className="pc-plot__soil" />
             <g clipPath={`url(#${uid}-clip-${plot.index})`}>
               <g transform={`rotate(${plot.angle} ${r1(plot.centre[0])} ${r1(plot.centre[1])})`}>
-                <path d={plot.furrows} className="pc-plot__furrows" />
-                <path d={plot.furrows} className="pc-plot__sprouts" />
+                {photo ? <image href={tex(photo)} x={r1(plot.centre[0] - side / 2)} y={r1(plot.centre[1] - side / 2)} width={r1(side)} height={r1(side)} preserveAspectRatio="xMidYMid slice" className="pc-photo" />
+                  : <><path d={plot.furrows} className="pc-plot__furrows" /><path d={plot.furrows} className="pc-plot__sprouts" /></>}
               </g>
+              {photo ? <path d={plot.d} className="pc-plot__veil" /> : null}
               {plot.water ? <g className="pc-sig-water">
                 <path d={plot.water.wet} className="pc-sig-water__wet" />
                 {plot.water.pools.map((d, k) => <path key={k} d={d} className="pc-sig-water__pool" />)}
@@ -341,9 +361,22 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
               </g> : null}
               {hatch ? <path d={plot.d} stroke={`url(#${uid}-hatch-${hatch})`} className="pc-plot__hatch" /> : null}
             </g>
+            <path d={plot.d} className="pc-plot__edge-halo" />
             <path d={plot.d} className="pc-plot__edge" />
             <path d={plot.outline} className="pc-plot__trace" pathLength={1} />
           </g>
+          </g>
+          {/* Zona interactiva: solo la forma de la parcela (su caja no cambia con la lluvia animada ni con la foto rotada). */}
+          <g className="pc-plot__hit"
+          ref={node => { if (node) plotRefs.current.set(parcel.id, node); else plotRefs.current.delete(parcel.id); }}
+          role="button" tabIndex={parcel.id === tabbable ? 0 : -1} aria-pressed={selected} aria-label={name}
+          onClick={() => { setFocusId(parcel.id); onSelect(parcel.id); }}
+          onKeyDown={event => move(event, plot.index)}
+          onFocus={() => { setFocusId(parcel.id); onLink(parcel.id); }} onBlur={() => onLink(null)}
+          onPointerEnter={() => onLink(parcel.id)} onPointerLeave={() => onLink(null)}>
+          <path d={plot.focus} className="pc-plot__focus-halo" />
+          <path d={plot.focus} className="pc-plot__focus" />
+            <path d={plot.d} className="pc-plot__hitarea" />
           </g>
           {/* Rótulos fuera del botón: el nombre accesible viene de aria-label y el texto visible es decorativo. */}
           <g className="pc-plot__labels" aria-hidden="true">
