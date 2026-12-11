@@ -53,8 +53,25 @@ La API comprueba el origen y descuenta la cuota de la IP y del servicio en una s
 
 ## Reportes y avisos por WhatsApp
 
-El remitente se activa con `-c whatsapp=true` en una cuenta autorizada para AWS End User Messaging Social. Vincula una cuenta y un número de WhatsApp Business, registra el consentimiento de cada destinatario y obtiene la aprobación de Meta para una plantilla de utilidad con un parámetro de cuerpo `{{1}}` para el resumen. Un ejemplo de cuerpo es `Rastragua actualizó el registro de campo. {{1}}. Consulta la consola para más detalles.` [Enviar avisos salientes](https://docs.aws.amazon.com/end-user-messaging/latest/userguide/whatsapp-send-outbound.html)
+El remitente se activa con `-c whatsapp=true`. Vincula una cuenta y un número de WhatsApp Business, registra el consentimiento de cada destinatario y obtiene la aprobación de Meta para una plantilla de utilidad con un parámetro posicional `{{1}}` en el cuerpo. Para `rastragua_actualizacion_campo`, un ejemplo de cuerpo es `Rastragua actualizó el registro de campo. {{1}}. Consulta la consola para más detalles.` El valor del parámetro contiene el resumen de un reporte o de la confirmación de una inspección.
 
-Guarda la configuración en un secreto de la misma cuenta y región con `phoneNumbers` para hasta cinco números en formato E.164 y `sessionIds` para las sesiones de trabajo autorizadas. El enlace al formulario de campo de cada sesión incluye su identificador en el parámetro `s`. Mantén `enabled` en `false` hasta registrar el consentimiento, configurar esas sesiones y verificar la plantilla. También se admite el formato anterior con `phoneNumber` y `sessionId`. Al sintetizar y desplegar, indica `whatsappTargetSecretArn`, `whatsappPhoneNumberArn`, `whatsappTemplateName` y `whatsappTemplateLanguage`. Usa el código de idioma aprobado para esa plantilla. `whatsappMetaApiVersion` permite indicar otra versión compatible con el número registrado.
+Guarda la configuración en un secreto de la misma cuenta y región con `phoneNumbers` para hasta cinco números en formato E.164 y `sessionIds` para las sesiones de trabajo autorizadas. El enlace al formulario de campo de cada sesión incluye su identificador en el parámetro `s`. Mantén `enabled` en `false` hasta registrar el consentimiento, configurar esas sesiones y verificar la plantilla. También se admite el formato anterior con `phoneNumber` y `sessionId`.
 
-La Lambda procesa reportes de campo guardados e inspecciones recién confirmadas. El reporte incluye parcela, prioridad y observaciones. La tabla de entregas conserva el estado por evento y destinatario para deduplicar reintentos. Los registros guardados en Rastragua siguen disponibles si WhatsApp falla. El ID devuelto por AWS confirma la aceptación del envío. Consulta el evento de estado de WhatsApp para comprobar la entrega al dispositivo. [Estados de WhatsApp](https://docs.aws.amazon.com/social-messaging/latest/userguide/managing-event-destinations.html)
+### Usar Meta Cloud API con el plan gratuito de AWS
+
+La Lambda procesa los reportes e inspecciones de DynamoDB y llama por HTTPS a Meta Cloud API. En Meta for Developers, habilita WhatsApp en la app de tu portafolio. Para una prueba, usa el número de prueba de Meta y verifica allí los destinatarios. El entorno de pruebas permite enviar plantillas sin método de pago. En producción, Meta puede cobrar por cada plantilla entregada. [Configuración de prueba de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started#step-3-send-and-receive-messages) · [Precios de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing/)
+
+Guarda en un segundo secreto el JSON `{"accessToken":"<token de Meta>","phoneNumberId":"<Phone Number ID>"}`. En Ohio, el secreto del remitente es `rastragua/surco/whatsapp-meta-sender` y el de los destinatarios es `rastragua/surco/whatsapp-recipients`. Usa un token del remitente con `whatsapp_business_messaging`. Los tokens temporales del panel sirven para pruebas. Usa un token de usuario del sistema para la integración de producción. [Tokens de WhatsApp](https://developers.facebook.com/documentation/business-messaging/whatsapp/access-tokens)
+
+Desde `infra/`, sintetiza `Rastragua` con estos parámetros y el origen de Amplify. Usa el código de idioma exacto que Meta aprobó. Sustituye `synth` por `deploy` con los mismos argumentos y el perfil de AWS del proyecto para aplicar la configuración.
+
+```powershell
+npm exec -- cdk synth Rastragua --no-lookups -c whatsapp=true -c whatsappProvider=meta `
+  -c "allowedOrigins=$origenAmplify" -c "whatsappTargetSecretArn=$destinatariosArn" `
+  -c "whatsappMetaCredentialsSecretArn=$remitenteMetaArn" `
+  -c whatsappTemplateName=rastragua_actualizacion_campo -c whatsappTemplateLanguage=es
+```
+
+La integración usa Graph API `v26.0` por defecto. `whatsappMetaApiVersion` permite fijar otra versión vigente. Para AWS End User Messaging Social, usa `whatsappProvider=aws` y `whatsappPhoneNumberArn` en lugar del secreto del remitente Meta. Este proveedor exige acceso a AWS End User Messaging Social. [Configurar un remitente de AWS](https://docs.aws.amazon.com/end-user-messaging/latest/userguide/whatsapp-send-outbound.html)
+
+La tabla de entregas conserva el estado por evento y destinatario para deduplicar reintentos. Los registros guardados en Rastragua siguen disponibles si WhatsApp falla. Un ID de mensaje confirma que el proveedor aceptó el envío. La confirmación de entrega al dispositivo llega por el evento de estado de WhatsApp. [Eventos de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview)

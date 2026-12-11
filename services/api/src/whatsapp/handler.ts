@@ -6,11 +6,12 @@ import type { ReasonCode } from "../domain/types";
 import { isValidUuidV4 } from "../domain/validation";
 import {
   claimDelivery,
+  loadSender,
   loadTarget,
   releaseDelivery,
   saveOutcome,
-  sendTemplate,
   type DeliveryOutcome,
+  type WhatsAppSender,
   type WhatsAppTarget,
 } from "./providers";
 
@@ -31,8 +32,8 @@ const reasonLabels: Record<ReasonCode, string> = {
 
 interface WhatsAppDependencies {
   loadTarget(): Promise<WhatsAppTarget | null>;
+  loadSender(): Promise<WhatsAppSender>;
   claimDelivery(key: string, now: number): Promise<boolean>;
-  sendTemplate(phoneNumber: string, summary: string): Promise<DeliveryOutcome>;
   saveOutcome(key: string, outcome: Exclude<DeliveryOutcome, { status: "THROTTLED" }>): Promise<void>;
   releaseDelivery(key: string): Promise<void>;
   now(): number;
@@ -99,6 +100,7 @@ function retryFrom(record: DynamoDBRecord): DynamoDBBatchResponse {
 export function createWhatsAppHandler(deps: WhatsAppDependencies) {
   return async (event: DynamoDBStreamEvent): Promise<DynamoDBBatchResponse> => {
     let target: WhatsAppTarget | null | undefined;
+    let sender: WhatsAppSender | undefined;
 
     for (const record of event.Records) {
       const notice = noticeFrom(record, deps.now());
@@ -111,15 +113,22 @@ export function createWhatsAppHandler(deps: WhatsAppDependencies) {
       }
       if (!target?.sessionIds.includes(notice.sessionId)) continue;
 
+      try {
+        sender ??= await deps.loadSender();
+      } catch {
+        deps.log("SENDER_CONFIG_RETRY");
+        return retryFrom(record);
+      }
+
       let retry = false;
       for (const phoneNumber of target.phoneNumbers) {
         const key = deliveryKey(notice, phoneNumber);
         try {
           if (!await deps.claimDelivery(key, deps.now())) continue;
-          const result = await deps.sendTemplate(phoneNumber, notice.summary);
+          const result = await sender(phoneNumber, notice.summary);
           deps.log(result.status, key);
           if (result.status === "THROTTLED") {
-            // AWS rejected this attempt before sending, so only this recipient can retry.
+            // The provider rejected this attempt, so only this recipient can retry.
             await deps.releaseDelivery(key);
             retry = true;
           } else {
@@ -139,8 +148,8 @@ export function createWhatsAppHandler(deps: WhatsAppDependencies) {
 
 export const handler = createWhatsAppHandler({
   loadTarget,
+  loadSender,
   claimDelivery,
-  sendTemplate,
   saveOutcome,
   releaseDelivery,
   now: Date.now,

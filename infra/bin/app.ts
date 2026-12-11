@@ -112,18 +112,31 @@ if (contextFlag('whatsapp')) {
     throw new Error(`Falta ${handlerAsset}. Compila la API antes de activar WhatsApp.`);
   }
   const targetSecret = secretArn('whatsappTargetSecretArn');
-  const phoneNumberArn = contextString('whatsappPhoneNumberArn');
-  const phoneLocation = phoneNumberArn && /^arn:aws:social-messaging:([a-z0-9-]+):(\d{12}):phone-number-id\/(?:phone-number-id-)?[A-Za-z0-9]+$/.exec(phoneNumberArn);
+  const provider = contextString('whatsappProvider') ?? 'aws';
+  if (provider !== 'aws' && provider !== 'meta') throw new Error('whatsappProvider debe ser aws o meta.');
   const templateName = contextString('whatsappTemplateName');
   const templateLanguage = contextString('whatsappTemplateLanguage');
   const metaApiVersion = contextString('whatsappMetaApiVersion');
-  if (!targetSecret || !phoneNumberArn || !phoneLocation || !templateName || !/^[a-z0-9_]{1,512}$/.test(templateName) ||
+  if (!targetSecret || !templateName || !/^[a-z0-9_]{1,512}$/.test(templateName) ||
       !templateLanguage || !/^[a-z]{2,3}(?:_[A-Z]{2})?$/.test(templateLanguage) ||
-      (metaApiVersion && !/^v\d+\.\d+$/.test(metaApiVersion))) {
-    throw new Error('Para WhatsApp, indica el ARN del secreto, el ARN del número registrado y la plantilla aprobada con su idioma.');
+      (metaApiVersion && !/^v[1-9]\d{0,2}\.\d{1,2}$/.test(metaApiVersion))) {
+    throw new Error('Para WhatsApp, indica el ARN del secreto de destinatarios y la plantilla aprobada con su idioma.');
   }
-  validateLocation(phoneLocation[1], phoneLocation[2], 'whatsappPhoneNumberArn');
-  whatsapp = { targetSecretArn: targetSecret, phoneNumberArn, templateName, templateLanguage, metaApiVersion };
+  let sender: WhatsAppConfig['sender'];
+  if (provider === 'meta') {
+    const credentialsSecretArn = secretArn('whatsappMetaCredentialsSecretArn');
+    if (!credentialsSecretArn || credentialsSecretArn === targetSecret) {
+      throw new Error('Para Meta, indica el ARN de un secreto exclusivo para el remitente de WhatsApp.');
+    }
+    sender = { provider, credentialsSecretArn, apiVersion: metaApiVersion ?? 'v26.0' };
+  } else {
+    const phoneNumberArn = contextString('whatsappPhoneNumberArn');
+    const location = phoneNumberArn && /^arn:aws:social-messaging:([a-z0-9-]+):(\d{12}):phone-number-id\/(?:phone-number-id-)?[A-Za-z0-9]+$/.exec(phoneNumberArn);
+    if (!phoneNumberArn || !location) throw new Error('Para AWS, indica el ARN del número de WhatsApp registrado.');
+    validateLocation(location[1], location[2], 'whatsappPhoneNumberArn');
+    sender = { provider, phoneNumberArn, apiVersion: metaApiVersion };
+  }
+  whatsapp = { targetSecretArn: targetSecret, templateName, templateLanguage, sender };
 }
 
 const env = { account: targetAccount, region: targetRegion };

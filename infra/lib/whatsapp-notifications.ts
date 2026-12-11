@@ -9,10 +9,11 @@ import { Construct } from 'constructs';
 
 export interface WhatsAppConfig {
   readonly targetSecretArn: string;
-  readonly phoneNumberArn: string;
   readonly templateName: string;
   readonly templateLanguage: string;
-  readonly metaApiVersion?: string;
+  readonly sender:
+    | { readonly provider: 'aws'; readonly phoneNumberArn: string; readonly apiVersion?: string }
+    | { readonly provider: 'meta'; readonly credentialsSecretArn: string; readonly apiVersion: string };
 }
 
 interface WhatsAppNotificationsProps extends WhatsAppConfig {
@@ -25,6 +26,10 @@ export class WhatsAppNotifications extends Construct {
     super(scope, id);
 
     const target = Secret.fromSecretCompleteArn(this, 'Target', props.targetSecretArn);
+    const { sender } = props;
+    const metaCredentials = sender.provider === 'meta'
+      ? Secret.fromSecretCompleteArn(this, 'MetaCredentials', sender.credentialsSecretArn)
+      : undefined;
     const deliveries = new Table(this, 'Deliveries', {
       partitionKey: { name: 'pk', type: AttributeType.STRING },
       billingMode: BillingMode.PAY_PER_REQUEST,
@@ -38,11 +43,13 @@ export class WhatsAppNotifications extends Construct {
       timeout: Duration.seconds(90),
       environment: {
         WHATSAPP_TARGET_SECRET_ARN: target.secretArn,
-        WHATSAPP_ORIGINATION_PHONE_NUMBER_ID: props.phoneNumberArn,
+        WHATSAPP_PROVIDER: sender.provider,
+        ...(sender.provider === 'aws' && { WHATSAPP_ORIGINATION_PHONE_NUMBER_ID: sender.phoneNumberArn }),
+        ...(metaCredentials && { WHATSAPP_META_CREDENTIALS_SECRET_ARN: metaCredentials.secretArn }),
         WHATSAPP_TEMPLATE_NAME: props.templateName,
         WHATSAPP_TEMPLATE_LANGUAGE: props.templateLanguage,
         WHATSAPP_DELIVERIES_TABLE_NAME: deliveries.tableName,
-        ...(props.metaApiVersion && { WHATSAPP_META_API_VERSION: props.metaApiVersion }),
+        ...(sender.apiVersion && { WHATSAPP_META_API_VERSION: sender.apiVersion }),
       },
     });
     target.grantRead(handler);
@@ -50,10 +57,13 @@ export class WhatsAppNotifications extends Construct {
       actions: ['dynamodb:PutItem', 'dynamodb:UpdateItem', 'dynamodb:DeleteItem'],
       resources: [deliveries.tableArn],
     }));
-    handler.addToRolePolicy(new PolicyStatement({
-      actions: ['social-messaging:SendWhatsAppMessage'],
-      resources: [props.phoneNumberArn],
-    }));
+    if (sender.provider === 'aws') {
+      handler.addToRolePolicy(new PolicyStatement({
+        actions: ['social-messaging:SendWhatsAppMessage'],
+        resources: [sender.phoneNumberArn],
+      }));
+    }
+    metaCredentials?.grantRead(handler);
     handler.addEventSource(new DynamoEventSource(props.inspections, {
       startingPosition: StartingPosition.LATEST,
       batchSize: 1,
@@ -68,11 +78,16 @@ export class WhatsAppNotifications extends Construct {
 
     const stack = Stack.of(this);
     new CfnOutput(stack, 'WhatsAppTargetSecretArn', { value: target.secretArn });
-    new CfnOutput(stack, 'WhatsAppPhoneNumberArn', { value: props.phoneNumberArn });
+    new CfnOutput(stack, 'WhatsAppProvider', { value: sender.provider });
+    if (sender.provider === 'aws') {
+      new CfnOutput(stack, 'WhatsAppPhoneNumberArn', { value: sender.phoneNumberArn });
+    } else {
+      new CfnOutput(stack, 'WhatsAppMetaCredentialsSecretArn', { value: sender.credentialsSecretArn });
+    }
     new CfnOutput(stack, 'WhatsAppTemplateName', { value: props.templateName });
     new CfnOutput(stack, 'WhatsAppTemplateLanguage', { value: props.templateLanguage });
-    if (props.metaApiVersion) {
-      new CfnOutput(stack, 'WhatsAppMetaApiVersion', { value: props.metaApiVersion });
+    if (sender.apiVersion) {
+      new CfnOutput(stack, 'WhatsAppMetaApiVersion', { value: sender.apiVersion });
     }
   }
 }
