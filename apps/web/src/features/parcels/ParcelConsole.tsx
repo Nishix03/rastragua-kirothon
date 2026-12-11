@@ -1,9 +1,12 @@
-import { useEffect, useId, useMemo, useRef, useState, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react';
 import { asApiError, createFixtureApi, createLiveApi, getSessionId, type ParcelApi } from '../../lib/parcel-api';
 import { type ApiError, type Inspection, type Parcel, type Scenario } from '../../lib/types';
 import { BRAND_MARK_READY, BrandMark, BrandSymbol } from './BrandMark';
-import { formatTime, inspectionsLabel, plotCode, priorityLabel, priorityShort, reasonLabel, ruleFor, signalDefs } from './copy';
+import { type SignalKey, formatTime, inspectionsLabel, plotCode, priorityLabel, priorityShort, reasonLabel, ruleFor, signalDefs } from './copy';
+import AssistantDock from '../assistant/AssistantDock';
+import type { ConsoleActions, ConsoleSnapshot, SignalLayer } from '../assistant/types';
 import FieldMap from './FieldMap';
+import { prefersReducedMotion } from './motion';
 import { AlertIcon, ArrowIcon, PinIcon, SignalIcon } from './icons';
 import { firstOnScreen, flyToken } from './motion';
 import './ParcelConsole.css';
@@ -13,6 +16,8 @@ export interface ParcelConsoleProps { mode: DataMode; apiBaseUrl: string }
 
 type Failure = { error: ApiError; parcelId?: string; parcelName?: string };
 type Loaded = { scenario: Scenario; inspections: Inspection[]; api: ParcelApi; sessionId: string };
+type ScheduleOutcome = Awaited<ReturnType<ConsoleActions['scheduleInspection']>>;
+const layerKey: Record<SignalLayer, SignalKey> = { water: 'standingWater', rain: 'recentHeavyRain', drainage: 'drainageLimited' };
 
 function ErrorNotice({ failure, retry, retryRef }: { failure: Failure; retry: () => void; retryRef?: Ref<HTMLButtonElement> }) {
   const [copyStatus, setCopyStatus] = useState('');
@@ -63,6 +68,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const [confirmedId, setConfirmedId] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
   const [linkedId, setLinkedId] = useState<string | null>(null);
+  const [layers, setLayers] = useState<Record<SignalKey, boolean>>({ standingWater: true, recentHeavyRain: true, drainageLimited: true });
   const submitting = useRef(false);
   const generation = useRef(0);
   const actionHadFocus = useRef(false);
@@ -70,6 +76,27 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const ctaRef = useRef<HTMLButtonElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
   const retryRef = useRef<HTMLButtonElement>(null);
+  const mapRef = useRef<HTMLElement>(null);
+  const queueRef = useRef<HTMLElement>(null);
+  const sheetRef = useRef<HTMLElement>(null);
+  const actionRef = useRef<HTMLDivElement>(null);
+
+  // Altura de la barra de acción fija (móvil) para que el lanzador del asistente se coloque encima.
+  const hasWorkspace = Boolean(loaded);
+  useLayoutEffect(() => {
+    const root = rootRef.current, bar = actionRef.current;
+    if (!root) return;
+    const update = () => {
+      const sticky = bar ? getComputedStyle(bar).position === 'sticky' : false;
+      root.style.setProperty('--pc-actionbar-h', `${sticky && bar ? Math.round(bar.getBoundingClientRect().height) : 0}px`);
+    };
+    update();
+    if (!bar || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(update);
+    observer.observe(bar);
+    observer.observe(root);
+    return () => observer.disconnect();
+  }, [hasWorkspace]);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const ids = { queue: `${uid}-cola`, map: `${uid}-plano`, help: `${uid}-ayuda`, detail: `${uid}-detalle` };
 
@@ -96,8 +123,10 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     return () => { active = false; generation.current += 1; };
   }, [mode, apiBaseUrl, attempt]);
 
-  async function schedule(parcelId: string) {
-    if (!loaded || submitting.current) return;
+  async function schedule(parcelId: string): Promise<ScheduleOutcome> {
+    if (!loaded) return { ok: false, message: 'El escenario todavía no está cargado.' };
+    if (submitting.current) return { ok: false, message: 'Ya hay una inspección en envío. Espera la confirmación.' };
+    if (!loaded.scenario.parcels.some(p => p.id === parcelId)) return { ok: false, message: 'Esa parcela no está en el escenario.' };
     submitting.current = true;
     const currentGeneration = generation.current;
     const focused = typeof document === 'undefined' ? null : document.activeElement;
@@ -114,8 +143,11 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
         setConfirmedId(parcelId);
         setFreshId(parcelId);
       }
+      return { ok: true };
     } catch (error) {
-      if (currentGeneration === generation.current) setFailure({ error: asApiError(error), parcelId, parcelName: loaded.scenario.parcels.find(p => p.id === parcelId)?.name });
+      const apiError = asApiError(error);
+      if (currentGeneration === generation.current) setFailure({ error: apiError, parcelId, parcelName: loaded.scenario.parcels.find(p => p.id === parcelId)?.name });
+      return { ok: false, message: apiError.message, requestId: apiError.requestId };
     } finally {
       if (currentGeneration === generation.current) { submitting.current = false; setPendingId(null); }
     }
@@ -158,6 +190,28 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const tally = (['ALTA', 'MEDIA', 'BAJA'] as const).map(p => ({ p, n: parcels.filter(x => x.priority === p).length })).filter(t => t.n > 0);
   const pendingParcel = parcels.find(p => p.id === pendingId);
 
+  // ── Contrato con el asistente (src/features/assistant/types.ts) ──
+  const snapshot = useMemo<ConsoleSnapshot | null>(() => loaded ? {
+    mode, scenarioName: loaded.scenario.name, parcels: loaded.scenario.parcels,
+    selectedId: selectedId || null, scheduledIds: loaded.inspections.map(i => i.parcelId),
+    layers: { water: layers.standingWater, rain: layers.recentHeavyRain, drainage: layers.drainageLimited },
+    pending: pendingId !== null,
+  } : null, [loaded, mode, selectedId, layers, pendingId]);
+  // Las acciones son estables y siempre llaman a la versión vigente de la lógica de la consola.
+  const latest = useRef({ schedule, parcels });
+  latest.current = { schedule, parcels };
+  const actions = useMemo<ConsoleActions>(() => ({
+    selectParcel: id => { if (latest.current.parcels.some(p => p.id === id)) setSelectedId(id); },
+    scheduleInspection: id => latest.current.schedule(id),
+    setLayer: (layer, visible) => setLayers(current => ({ ...current, [layerKey[layer]]: visible })),
+    reveal: target => {
+      const element = { map: mapRef, detail: sheetRef, queue: queueRef }[target].current;
+      if (!element) return;
+      element.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+      element.focus({ preventScroll: true });
+    },
+  }), []);
+
   return <section ref={rootRef} className="parcel-console" aria-labelledby="consola-titulo" data-mode={mode}>
     <header className="pc-head">
       <div className="pc-head__eyebrow">
@@ -180,14 +234,43 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     </div> : null}
 
     {loaded && selected ? <div className="pc-workspace">
-      <section className="pc-queue" aria-labelledby={ids.queue}>
+      <section ref={mapRef} tabIndex={-1} className="pc-map" aria-labelledby={ids.map}>
         <div className="pc-section-head">
           <span className="pc-section-head__num" aria-hidden="true">01</span>
-          <h3 id={ids.queue} className="pc-section-head__title">Cola de parcelas</h3>
+          <h3 id={ids.map} className="pc-section-head__title">Plano de parcelas</h3>
+          <p id={ids.help} className="pc-map__help">Esquema ilustrativo, sin escala geográfica. Recorre las parcelas con las flechas y elige con Intro o Espacio.</p>
         </div>
-        <p className="pc-counter">
+        <div className="pc-layers" role="group" aria-label="Capas de señales del plano">
+          <span className="pc-layers__title" aria-hidden="true">Capas</span>
+          {signalDefs.map(s => {
+            const count = parcels.filter(p => p.observations[s.key]).length;
+            return <button key={s.key} type="button" className={`pc-layer pc-layer--${s.key}${layers[s.key] ? ' is-on' : ''}`} aria-pressed={layers[s.key]}
+              onClick={() => setLayers(current => ({ ...current, [s.key]: !current[s.key] }))}>
+              <span className="pc-layer__icon"><SignalIcon kind={s.key} /></span>
+              <span className="pc-layer__label">{s.short}</span>
+              <span className="pc-layer__count" aria-hidden="true">{count}</span>
+              <span className="pc-sr">{`, en ${count} ${count === 1 ? 'parcela' : 'parcelas'}`}</span>
+            </button>;
+          })}
+        </div>
+        <FieldMap parcels={parcels} selectedId={selectedId} linkedId={linkedId} scheduledIds={scheduledIds} freshId={freshId} layers={layers}
+          labelledBy={ids.map} describedBy={ids.help} onSelect={setSelectedId} onLink={setLinkedId} />
+        <ul className="pc-legend" aria-label="Leyenda del plano">
+          <li><span className="pc-legend__swatch pc-legend__swatch--alta" aria-hidden="true" />Prioridad alta · borde continuo</li>
+          <li><span className="pc-legend__swatch pc-legend__swatch--media" aria-hidden="true" />Media · discontinuo</li>
+          <li><span className="pc-legend__swatch pc-legend__swatch--baja" aria-hidden="true" />Baja · punteado</li>
+          <li><PinIcon className="pc-legend__icon pc-legend__icon--pin" filled />Inspección programada</li>
+        </ul>
+      </section>
+
+      <section ref={queueRef} tabIndex={-1} className="pc-queue" aria-labelledby={ids.queue}>
+        <div className="pc-section-head">
+          <span className="pc-section-head__num" aria-hidden="true">02</span>
+          <h3 id={ids.queue} className="pc-section-head__title">Cola de parcelas</h3>
+          <p className="pc-counter">
           <span className="pc-counter__num" data-counter>{scheduledCount}</span> <span className="pc-counter__text">{inspectionsLabel(scheduledCount).replace(/^\d+ /, '')} <span className="pc-counter__scope">en esta sesión</span></span>
-        </p>
+          </p>
+        </div>
         <div className="pc-counter__track" aria-hidden="true">
           {parcels.map(p => <span key={p.id} className={`pc-counter__slot${scheduledIds.has(p.id) ? ' is-on' : ''}`} />)}
         </div>
@@ -215,25 +298,8 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
         </ol>
       </section>
 
-      <section className="pc-map" aria-labelledby={ids.map}>
-        <div className="pc-section-head">
-          <span className="pc-section-head__num" aria-hidden="true">02</span>
-          <h3 id={ids.map} className="pc-section-head__title">Plano de parcelas</h3>
-        </div>
-        <FieldMap parcels={parcels} selectedId={selectedId} linkedId={linkedId} scheduledIds={scheduledIds} freshId={freshId}
-          labelledBy={ids.map} describedBy={ids.help} onSelect={setSelectedId} onLink={setLinkedId} />
-        <p id={ids.help} className="pc-map__help">Esquema ilustrativo, sin escala geográfica. Recorre las parcelas con las flechas y elige con Intro o Espacio.</p>
-        <ul className="pc-legend" aria-label="Leyenda del plano">
-          <li><span className="pc-legend__swatch pc-legend__swatch--alta" aria-hidden="true" />Alta</li>
-          <li><span className="pc-legend__swatch pc-legend__swatch--media" aria-hidden="true" />Media</li>
-          <li><span className="pc-legend__swatch pc-legend__swatch--baja" aria-hidden="true" />Baja</li>
-          <li className="pc-legend__break" aria-hidden="true" />
-          {signalDefs.map(s => <li key={s.key} className="pc-legend__signal"><SignalIcon kind={s.key} className={`pc-legend__icon pc-legend__icon--${s.key}`} />{s.code} · {s.label}</li>)}
-          <li className="pc-legend__signal"><PinIcon className="pc-legend__icon pc-legend__icon--pin" filled />Programada</li>
-        </ul>
-      </section>
-
-      <section className={`pc-sheet${isScheduled ? ' has-stamp' : ''}`} aria-labelledby={ids.detail}>
+      <div className="pc-side">
+      <section ref={sheetRef} tabIndex={-1} className={`pc-sheet${isScheduled ? ' has-stamp' : ''}${freshId === selected.id ? ' is-stamped' : ''}`} aria-labelledby={ids.detail}>
         <div key={selected.id} className="pc-sheet__body">
           <p className="pc-sheet__eyebrow">Ficha de campo · {plotCode(selected, selectedIndex)}</p>
           <h3 id={ids.detail} className="pc-sheet__title">{selected.name}</h3>
@@ -266,7 +332,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
         {isScheduled ? <Stamp key={`stamp-${selected.id}`} time={timeOf(selected.id)} fresh={freshId === selected.id} /> : null}
       </section>
 
-      <div className={`pc-action${pendingId ? ' is-pending' : ''}${isScheduled ? ' is-done' : ''}`}>
+      <div ref={actionRef} className={`pc-action${pendingId ? ' is-pending' : ''}${isScheduled ? ' is-done' : ''}`}>
         {failure?.parcelId ? <ErrorNotice key={`${failure.error.requestId}-${failure.parcelId}`} failure={failure} retry={retry} retryRef={retryRef} /> : null}
         <div className="pc-action__row">
           <p className="pc-action__target">
@@ -288,6 +354,8 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
           </button> : null}
         </div>
       </div>
+      </div>
     </div> : null}
+    <AssistantDock snapshot={snapshot} actions={actions} />
   </section>;
 }

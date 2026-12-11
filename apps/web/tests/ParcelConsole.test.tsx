@@ -235,3 +235,24 @@ it('mueve el foco a Reintentar cuando falla el envío', async () => {
   await user.click(parcelButton('Parcela 02'));
   expect(screen.getByRole('button', { name: 'Programar inspección' })).toBeEnabled();
 });
+
+it('conmuta capas de señales sobre el mismo plano, todas activas por defecto', async () => {
+  const user = userEvent.setup();
+  const { container } = render(<ParcelConsole mode="fixture" apiBaseUrl="" />);
+  await screen.findByRole('heading', { name: scenario.name });
+  const layers = screen.getByRole('group', { name: 'Capas de señales del plano' });
+  const water = within(layers).getByRole('button', { name: 'Agua acumulada, en 1 parcela' });
+  const rain = within(layers).getByRole('button', { name: 'Lluvia fuerte, en 2 parcelas' });
+  const drain = within(layers).getByRole('button', { name: 'Drenaje limitado, en 1 parcela' });
+  for (const layer of [water, rain, drain]) expect(layer).toHaveAttribute('aria-pressed', 'true');
+  const field = container.querySelector('.pc-field')!;
+  expect(field.className).not.toMatch(/is-off-/);
+  await user.click(rain);
+  expect(rain).toHaveAttribute('aria-pressed', 'false');
+  expect(field).toHaveClass('is-off-recentHeavyRain');
+  expect(field).not.toHaveClass('is-off-standingWater');
+  await user.click(rain);
+  expect(field).not.toHaveClass('is-off-recentHeavyRain');
+  // Las capas no cambian la selección ni la ficha.
+  expect(detail()).toHaveAccessibleName('Parcela 01');
+});
