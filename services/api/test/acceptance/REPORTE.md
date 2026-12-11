@@ -1,5 +1,46 @@
 # Reporte de aceptación de la API · Rastragua
 
+## Fase 2b · `surco-v1.md` alineado con `/v1/surco/*` y aceptación sobre el handler real
+
+- **Fecha:** 2026-12-11
+- **SHA de partida:** `3842273` (`origin/main`). Rama `piero/surco-aceptacion`. El SHA final figura en el PR.
+- **Modo:** handler v1 real con `InMemoryRepo`, y handlers de Surco y WhatsApp de `codex/surco-voice-whatsapp` (`baea3fa`) con proveedores simulados (`jest.fn`). Sin AWS ni red.
+
+### Qué cambió
+
+- **`contracts/surco-v1.md`:** borrador alineado con las rutas que ya implementó Álvaro (`/v1/surco/chat`, `/transcribe`, `/speech` y `/v1/surco/demo/*`). Incluye `speechToken`, el WAV de 16 kHz y 15 s de la demo, `Origin` y `X-Surco-Client`, la cuota diaria, los errores reales, los timeouts y WhatsApp. Añade `grounded`, `citations` y `suggestedAction`, pendientes de Álvaro. **No está congelado: espera 8 decisiones de Iván y Álvaro.** `surco-v1.propuesta.md` pasa a historial.
+- **`contracts/examples/surco/`:** 11 ejemplos con la forma de `surco-v1.md`. Son nuevos `demo-transcription-invalid-format.json` y `speech-from-chat.json`. Cada ejemplo declara `IMPLEMENTADO` o `PARCIAL` con sus `pendingFields`. Los `speechToken` son los HMAC reales que produce el handler con la clave y la hora simuladas.
+
+### Resultados en esta rama (PowerShell, desde la raíz)
+
+| Comando | Resultado |
+| --- | --- |
+| `npm.cmd --prefix services/api run typecheck` | correcto (código de salida 0) |
+| `npm.cmd --prefix services/api run test:acceptance` | **71 aprobadas y 18 omitidas, 5 suites** (código de salida 0) |
+| `npm.cmd --prefix services/api test` | **140 aprobadas y 18 omitidas, 11 suites** (código de salida 0) |
+
+Las 18 omitidas son `surco-integration.pending.test.ts`. Se activan solas cuando los handlers de Surco y WhatsApp estén en `main`.
+
+### Aceptación sobre el handler real de Surco (contra `baea3fa`)
+
+`surco-integration.pending.test.ts` y los 11 ejemplos se copiaron temporalmente a la copia separada de `baea3fa` y se ejecutaron con `npx jest --runInBand --verbose test/acceptance/surco-integration.pending.test.ts` (credenciales AWS ficticias). Resultado: **19 de 19 aprobadas**. Luego se borraron y la copia quedó limpia.
+
+| Grupo | Casos |
+| --- | --- |
+| Reproducción de los 9 ejemplos de Surco | Estado HTTP, `code`, `X-Request-Id`, `Content-Type` y `Retry-After`, más el cuerpo exacto en errores y en el MP3. En los chats, `text` y `speechToken` exactos, y `readContext` con la sesión. La voz con texto alterado da 403. Los rechazos de audio no consumen cuota ni llaman al proveedor |
+| Campos pendientes (3) | `grounded`, `citations`, `suggestedAction` y `reason` siguen ausentes en `baea3fa`. Si Álvaro los añade, la prueba falla para avisar de que el ejemplo pase a `IMPLEMENTADO` |
+| WhatsApp (2) | Un aviso por la inspección nueva y ninguno al repetir el stream. `REJECTED` se guarda sin reintento |
+| Integración con v1 (4) | El contexto es igual a `GET …/scenario` de la sesión y excluye la otra sesión. El chat no crea inspecciones. El texto sigue en la misma conversación tras el 502 de transcripción. El fallo de entrega conserva la inspección |
+| Estado | Registra si los handlers están en el árbol |
+
+### Esperando a otras personas
+
+- **Iván y Álvaro:** las 8 decisiones abiertas de `surco-v1.md`. Las principales son las rutas finales y el modo de voz. Después se congela el contrato.
+- **Álvaro:** añadir `grounded`, `reason`, `citations` y `suggestedAction` al chat, y abrir el PR de `codex/surco-voice-whatsapp` a `main`. Con eso se activan las 18 pruebas omitidas.
+- **Iván:** avisar cuando el frontend esté listo para la prueba de reportes en dos navegadores.
+
+---
+
 ## Fase 2 · Comparación con la rama de Álvaro, aceptación preparada de Surco y reportes por HTTP
 
 - **Fecha:** 2026-12-11
