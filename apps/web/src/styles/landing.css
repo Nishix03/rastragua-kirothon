@@ -36,6 +36,11 @@
 }
 .hero__layer { position: absolute; inset: 0; }
 .hero__img { display: block; width: 100%; height: 100%; object-fit: cover; }
+/* Móvil vertical: el recorte ligero cubre solo x 37,5 %–100 % de la escena, alineado con la foto completa. */
+@media (max-aspect-ratio: 3/4) {
+  .hero__img { position: absolute; top: 0; left: 37.5%; width: 62.5%; }
+}
+@media (max-width: 899px) { .hero__tags { --along: -2.75rem; } }
 .hero__wet-tint { background: linear-gradient(160deg, rgba(36, 65, 76, .34), rgba(36, 65, 76, .14) 60%, rgba(20, 28, 23, .2)); mix-blend-mode: multiply; }
 .hero__dry { transform: translate3d(calc(var(--p) * var(--shift-x)), calc(var(--p) * var(--shift-y)), 0); }
 .hero__dry-photo { transform: translate3d(calc(var(--p) * var(--shift-x) * -1), calc(var(--p) * var(--shift-y) * -1), 0); }
@@ -46,9 +51,9 @@
 .hero__seam { transform: translate3d(calc(var(--p) * var(--shift-x)), calc(var(--p) * var(--shift-y)), 0); }
 .hero__seam svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .hero__seam path { fill: none; vector-effect: non-scaling-stroke; stroke-linecap: round; stroke-linejoin: round; }
-.hero__seam-glow { stroke: rgba(176, 222, 236, .28); stroke-width: 18px; }
-.hero__seam-core { stroke: rgba(226, 244, 248, .95); stroke-width: 2.5px; filter: drop-shadow(0 0 4px rgba(176, 222, 236, .9)); }
-.hero__seam-flow { stroke: #fff; stroke-width: 2.5px; stroke-dasharray: 2px 26px; opacity: .9; }
+.hero__seam-glow { stroke: rgba(176, 222, 236, .32); stroke-width: 20px; filter: blur(4px); }
+.hero__seam-ribbon { fill: rgba(234, 248, 251, .95); stroke: none; filter: drop-shadow(0 0 5px rgba(176, 222, 236, .85)); }
+.hero__seam-flow { stroke: rgba(255, 255, 255, .8); stroke-width: 1.5px; stroke-dasharray: 18px 70px; filter: blur(.6px); }
 
 .hero__tags { position: absolute; width: 0; height: 0; transform: rotate(var(--angle)); opacity: calc(1 - var(--plan) * 1.6); }
 .hero__tags::before {
@@ -61,8 +66,12 @@
   padding: .45rem .6rem; border-radius: 3px; color: #fff; background: rgba(16, 22, 18, .9);
   box-shadow: 0 6px 18px -8px rgba(0, 0, 0, .6);
 }
-.hero__tag--after { left: 1rem; bottom: 1.1rem; border-left: 2px solid #a9cfdb; }
-.hero__tag--before { right: 1rem; top: 1.1rem; border-right: 2px solid #e2c48f; }
+/* Un rótulo a cada lado de la frontera: «Después» del lado húmedo (arriba), «Antes de la lluvia» del lado seco (abajo). */
+.hero__tag--after { left: 0; bottom: 1.5rem; translate: calc(-50% + var(--along, 0px)) 0; border-bottom: 2px solid #a9cfdb; }
+.hero__tag--before { left: 0; top: 1.5rem; translate: calc(-50% + var(--along, 0px)) 0; border-top: 2px solid #e2c48f; }
+.hero__tag::after { content: ''; position: absolute; left: calc(50% - var(--along, 0px)); width: 1px; height: 1rem; background: rgba(255, 255, 255, .75); }
+.hero__tag--after::after { top: 100%; margin-top: 2px; }
+.hero__tag--before::after { bottom: 100%; margin-bottom: 2px; }
 
 /* Del campo al plano: el campo se desatura y aparecen las parcelas con el lenguaje del plano de la consola. */
 .hero__tone { background: #7b776c; mix-blend-mode: saturation; opacity: calc(var(--plan) * .85); }
@@ -166,7 +175,7 @@
 @keyframes mark-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes fade-up { from { opacity: 0; translate: 0 .4rem; } to { opacity: 1; translate: 0 0; } }
 @keyframes furrow-in { from { opacity: 0; transform: translateX(-1.5rem) skewX(-6deg); } to { opacity: 1; transform: none; } }
-@keyframes seam-flow { to { stroke-dashoffset: -280px; } }
+@keyframes seam-flow { to { stroke-dashoffset: -352px; } }
 @keyframes cue { 0% { transform: scaleX(0); transform-origin: left; } 50% { transform: scaleX(1); transform-origin: left; } 51% { transform-origin: right; } 100% { transform: scaleX(0); transform-origin: right; } }
 
 /* Zambullida hacia la consola al pulsar el CTA. */
@@ -204,15 +213,47 @@
 /* ───────────── Transiciones y cuaderno ───────────── */
 .kicker { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: .75rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--color-earth-dark); }
 
-/* Franja de agua: del barro de la portada al papel del cuaderno. */
-.tide { position: absolute; inset: 0 0 auto; height: 10rem; z-index: -1; pointer-events: none;
-  background: linear-gradient(180deg, var(--color-ink-deep) 0%, rgba(36, 65, 76, .92) 18%, rgba(94, 116, 128, .42) 46%, rgba(214, 235, 240, .25) 70%, rgba(246, 241, 231, 0) 100%); }
-.tide::after { content: ''; position: absolute; left: 0; right: 0; top: 34%; height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(226, 244, 248, .85) 25%, #fff 50%, rgba(226, 244, 248, .85) 75%, transparent); }
+/* Orilla viva: del barro de la portada al papel del cuaderno. El agua se recorta con una ola suave (máscara SVG
+   desenfocada) que oleaje despacio; con movimiento reducido queda quieta. Sin líneas duras. */
+.tide { position: absolute; inset: 0 0 auto; height: 11rem; z-index: -1; pointer-events: none; overflow: hidden; }
+.tide__water { position: absolute; inset: 0; -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; }
+.tide__water--back {
+  background: linear-gradient(180deg, var(--color-ink-deep) 0%, rgba(36, 65, 76, .95) 30%, rgba(94, 116, 128, .55) 62%, rgba(214, 235, 240, .5) 100%);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='176' viewBox='0 0 960 176'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M-60 -30H1020V126C1000 128 980 130 960 126C840 108 720 150 600 134S360 100 240 122 80 146 0 126C-20 122 -40 124 -60 126Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='176' viewBox='0 0 960 176'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M-60 -30H1020V126C1000 128 980 130 960 126C840 108 720 150 600 134S360 100 240 122 80 146 0 126C-20 122 -40 124 -60 126Z'/%3E%3C/svg%3E");
+  -webkit-mask-size: 960px 100%; mask-size: 960px 100%;
+  opacity: .75;
+}
+.tide__water--front {
+  background: linear-gradient(180deg, var(--color-ink-deep) 0%, var(--color-water-deep) 38%, rgba(94, 116, 128, .8) 70%, rgba(214, 235, 240, .7) 100%);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='720' height='176' viewBox='0 0 720 176'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='3.5'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M-60 -30H780V104C760 102 740 104 720 104C630 92 540 122 450 110S270 84 180 100 60 118 0 104C-20 101 -40 102 -60 104Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='720' height='176' viewBox='0 0 720 176'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='3.5'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M-60 -30H780V104C760 102 740 104 720 104C630 92 540 122 450 110S270 84 180 100 60 118 0 104C-20 101 -40 102 -60 104Z'/%3E%3C/svg%3E");
+  -webkit-mask-size: 720px 100%; mask-size: 720px 100%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tide__water--front { animation: swell-a 8s linear infinite; }
+  .tide__water--back { animation: swell-b 10s linear infinite; }
+}
+@keyframes swell-a { to { -webkit-mask-position: 720px 0; mask-position: 720px 0; } }
+@keyframes swell-b { to { -webkit-mask-position: -960px 0; mask-position: -960px 0; } }
 
 .notebook { border-bottom: 1px solid var(--color-line); overflow: clip; }
-.notebook__inner { max-width: var(--measure); margin: 0 auto; padding: calc(10rem + var(--space-2)) var(--space-4) var(--space-8); }
-.notebook__head { display: grid; gap: var(--space-2); margin-bottom: var(--space-7); }
+.notebook__inner { max-width: var(--measure); margin: 0 auto; padding: calc(11rem + var(--space-2)) var(--space-4) var(--space-8); }
+.notebook__head { display: grid; gap: var(--space-6); margin-bottom: var(--space-7); }
+.notebook__title { display: grid; gap: var(--space-2); align-content: start; }
+
+/* Leyenda de las tres señales: da contenido a la columna derecha de la cabecera. */
+.legend {
+  position: relative; align-self: end; padding: var(--space-5); border-radius: var(--radius-3);
+  background: linear-gradient(180deg, rgba(255, 253, 248, .85), rgba(251, 246, 234, .8));
+  border: 1px solid rgba(29, 42, 36, .1); box-shadow: 0 18px 36px -26px rgba(29, 42, 36, .5);
+}
+.legend__title { font-family: var(--font-mono); font-size: .75rem; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--color-earth-dark); margin-bottom: var(--space-3); }
+.legend__list { display: grid; gap: var(--space-2); }
+.legend__item { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; border-top: 1px dashed rgba(29, 42, 36, .16); font-size: 1.0625rem; }
+.legend__item:first-child { border-top: 0; }
+.legend__item b { display: inline-grid; place-items: center; width: 1.5rem; height: 1.5rem; margin-right: var(--space-2); border-radius: 50%; font-family: var(--font-mono); font-size: .75rem; color: var(--color-paper-light); background: var(--color-water-deep); }
+.legend__icon { width: 2rem; height: 2rem; flex: none; fill: none; stroke: var(--color-water-deep); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .notebook__heading { font-family: var(--font-display); font-size: clamp(2rem, 1.4rem + 2.4vw, 3.25rem); line-height: 1.05; letter-spacing: -.01em; }
 .notebook__intro { color: var(--color-ink-soft); max-width: 46ch; font-size: var(--text-lg); }
 
@@ -229,6 +270,42 @@
 .route__num > span { rotate: 45deg; font-family: var(--font-mono); font-size: .8125rem; font-weight: 700; letter-spacing: .04em; }
 .route__title { font-family: var(--font-display); font-size: clamp(1.25rem, 1.1rem + .6vw, 1.625rem); line-height: 2.25rem; }
 .route__text { color: var(--color-ink-soft); max-width: 52ch; margin-top: var(--space-1); }
+.route__link {
+  display: inline-flex; align-items: center; gap: .25rem; min-height: 44px; margin-top: var(--space-2);
+  font-family: var(--font-mono); font-size: .8125rem; font-weight: 600; letter-spacing: .04em;
+  color: var(--color-water-deep); text-decoration-color: rgba(36, 65, 76, .35); text-underline-offset: .3em;
+}
+.route__link span { display: inline-block; transition: transform var(--dur-2) var(--ease-spring); }
+.route__link:hover { color: var(--color-ink); text-decoration-color: currentColor; }
+.route__link:hover span, .route__link:focus-visible span { transform: translateX(4px); }
+
+/* 01 · Pila de fichas por urgencia: con texto, no solo color. Se ordena al entrar en vista (estado base: ya ordenada). */
+.stack { position: relative; display: grid; gap: var(--space-2); width: min(100%, 22rem); margin-top: var(--space-5); }
+.stack__card {
+  --tone: var(--color-baja);
+  position: relative; display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4); border-radius: var(--radius-2);
+  background: linear-gradient(180deg, #fffdf8, #fbf6ea); border: 1px solid rgba(29, 42, 36, .1);
+  border-left: 4px solid var(--tone); box-shadow: 0 10px 22px -16px rgba(29, 42, 36, .55);
+}
+.stack__card--alta { --tone: var(--color-alta); rotate: -.6deg; }
+.stack__card--media { --tone: var(--color-media); rotate: .5deg; margin-left: .6rem; }
+.stack__card--baja { rotate: -.3deg; margin-left: 1.2rem; }
+.stack__kicker { font-family: var(--font-mono); font-size: .6875rem; letter-spacing: .12em; text-transform: uppercase; color: var(--color-ink-soft); }
+.stack__label { font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; color: var(--tone); }
+.stack__furrows { width: 3.5rem; height: 1.25rem; border-radius: 3px; opacity: .5;
+  background: repeating-linear-gradient(100deg, var(--tone) 0 1.5px, transparent 1.5px 7px); }
+
+/* 03 · El pin de inspección cae sobre la parcela y deja ondas de agua. Estado base: el pin ya está en su sitio. */
+.drop { display: flex; align-items: center; gap: var(--space-4); margin-top: var(--space-5); }
+.drop__plot { width: 9rem; height: 9rem; flex: none; overflow: visible; }
+.drop__plot path { fill: none; stroke: var(--color-ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.drop__plot .drop__furrow { stroke: var(--color-olive); stroke-width: 1.8; }
+.drop__pin path { fill: var(--color-water); stroke: var(--color-ink); stroke-width: 2; }
+.drop__pin circle { fill: var(--color-paper-light); }
+.drop__ripple { fill: none; stroke: var(--color-water); stroke-width: 1.2; opacity: .5; transform-box: fill-box; transform-origin: center; }
+.drop__ripple--2 { transform: scale(1.6); opacity: .25; }
+.drop__caption { font-family: var(--font-mono); font-size: .8125rem; letter-spacing: .04em; color: var(--color-ink-soft); max-width: 22ch; }
 .notebook__list { display: grid; gap: var(--space-7); margin-top: var(--space-6); }
 .sheet { display: flex; flex-direction: column; gap: var(--space-3); max-width: 22rem; }
 .sheet--a { rotate: -1.5deg; }
@@ -276,9 +353,11 @@
 @media (min-width: 701px) {
   .hero__bar, .hero__copy { padding-inline: var(--space-6); }
   .notebook__inner { padding-inline: var(--space-6); }
-  .notebook__head { grid-template-columns: 1fr 1fr; align-items: end; column-gap: var(--space-7); }
-  .notebook__head .kicker { grid-column: 1 / -1; }
-  .notebook__intro { justify-self: end; }
+  .notebook__head { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: end; column-gap: var(--space-8); }
+  .route__stop--1, .route__stop--3 { display: grid; grid-template-columns: minmax(0, 34rem) minmax(15rem, 22rem); grid-template-rows: auto auto 1fr; column-gap: var(--space-8); align-items: start; }
+  .route__stop--1 > :not(.stack), .route__stop--3 > :not(.drop):not(.route__num) { grid-column: 1; }
+  .route__stop--1 .stack, .route__stop--3 .drop { grid-column: 2; grid-row: 1 / span 3; margin-top: 0; }
+  .route__stop--1 .route__link, .route__stop--3 .route__link { justify-self: start; }
   .notebook__list { grid-template-columns: repeat(3, 1fr); align-items: start; gap: var(--space-6); }
   .sheet { max-width: none; margin-left: 0; }
   .sheet--b { margin-top: var(--space-6); }
@@ -298,5 +377,12 @@
     .sheet:nth-child(2) { animation-range: entry 8% entry 80%; }
     .sheet:nth-child(3) { animation-range: entry 16% entry 90%; }
     .route__num { animation: num-in linear none; animation-timeline: view(); animation-range: entry 20% entry 90%; }
+    /* Las fichas llegan desordenadas y se colocan por urgencia; acaba pronto y la pila queda quieta y legible. */
+    @keyframes sort-in { from { translate: 0 calc(var(--from) * (100% + var(--space-2))); } to { translate: 0 0; } }
+    .stack__card { animation: sort-in var(--ease-in-out) none; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+    @keyframes pin-fall { 0% { translate: 0 -46px; opacity: 0; } 60% { translate: 0 0; opacity: 1; } 75% { translate: 0 -4px; } 100% { translate: 0 0; } }
+    @keyframes ripple-out { 0%, 60% { scale: .2; opacity: 0; } 80% { opacity: .7; } 100% { scale: 1; opacity: .5; } }
+    .drop__pin { animation: pin-fall linear none; animation-timeline: view(); animation-range: entry 0% cover 45%; }
+    .drop__ripple { animation: ripple-out linear none; animation-timeline: view(); animation-range: entry 0% cover 50%; }
   }
 }
