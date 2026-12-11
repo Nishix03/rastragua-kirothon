@@ -44,12 +44,13 @@ function collect(node: any, key: "request" | "response", out: Array<{ value: any
 describe("Ejemplos sintéticos de Surco v1 (propuesta)", () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith(".json")).sort();
 
-  it("están los ocho ejemplos de la propuesta", () => {
+  it("están los nueve ejemplos de la propuesta", () => {
     expect(files).toEqual([
       "chat-missing-context.json",
       "chat-parcel-question.json",
       "chat-provider-error.json",
       "chat-quota-exceeded.json",
+      "chat-text-after-transcription-failure.json",
       "transcription-failed.json",
       "transcription-invalid-audio.json",
       "whatsapp-delivery-failed.json",
@@ -93,16 +94,27 @@ describe("Ejemplos sintéticos de Surco v1 (propuesta)", () => {
     }
   );
 
-  it("pregunta sobre parcela: cita solo parcelas del escenario y repite su prioridad real", () => {
-    const { request, response, agentContext } = load("chat-parcel-question.json");
+  it("el inventario de la propuesta enlaza cada ejemplo", () => {
+    const proposal = fs.readFileSync(path.resolve(DIR, "../../surco-v1.propuesta.md"), "utf8");
+    for (const file of files) expect(proposal).toContain(`(examples/surco/${file})`);
+  });
+
+  const groundedChats = files.filter((f) => load(f).response?.body?.reply?.grounded === true);
+
+  it("hay al menos dos respuestas de chat con contexto", () => {
+    expect(groundedChats).toEqual(["chat-parcel-question.json", "chat-text-after-transcription-failure.json"]);
+  });
+
+  it.each(groundedChats)("%s cita solo parcelas del escenario y repite su prioridad real", (file) => {
+    const { request, response } = load(file);
     const scenario = buildSessionScenario([]);
-    expect(agentContext.parcelIds.sort()).toEqual(scenario.parcels.map((p) => p.id).sort());
     expect(response.body.scenarioId).toBe(scenario.scenarioId);
     expect(request.body.message.trim().length).toBeGreaterThan(0);
     expect(request.body.message.length).toBeLessThanOrEqual(500);
 
     const { reply, grounding } = response.body;
-    expect(reply.grounded).toBe(true);
+    expect(reply.citations.length).toBeGreaterThan(0);
+    expect(Object.keys(grounding).sort()).toEqual([...reply.citations].sort());
     for (const id of reply.citations) {
       expect(PARCEL_MAP.has(id)).toBe(true);
       const real = scenario.parcels.find((p) => p.id === id)!;
@@ -110,15 +122,33 @@ describe("Ejemplos sintéticos de Surco v1 (propuesta)", () => {
     }
   });
 
-  it("la inspección sugerida exige confirmación y usa el endpoint existente", () => {
-    const { response } = load("chat-parcel-question.json");
+  it("el contexto del agente lista exactamente las parcelas del escenario", () => {
+    const { agentContext } = load("chat-parcel-question.json");
+    const scenario = buildSessionScenario([]);
+    expect([...agentContext.parcelIds].sort()).toEqual(scenario.parcels.map((p) => p.id).sort());
+  });
+
+  it.each(groundedChats)("%s: la inspección sugerida exige confirmación y usa el endpoint existente", (file) => {
+    const { response } = load(file);
     expect(response.body.suggestedAction).toEqual({
       type: "SCHEDULE_INSPECTION",
       parcelId: expect.any(String),
       requiresConfirmation: true,
       confirmWith: "PUT /v1/sessions/{sessionId}/inspections/{parcelId}",
     });
-    expect(PARCEL_MAP.has(response.body.suggestedAction.parcelId)).toBe(true);
+    expect(response.body.reply.citations).toContain(response.body.suggestedAction.parcelId);
+  });
+
+  it("continuidad por texto: sigue al fallo de transcripción en la misma sesión y conversación", () => {
+    const after = load("chat-text-after-transcription-failure.json");
+    const failed = load(after.after);
+    expect(failed.response.body.code).toBe("TRANSCRIPTION_FAILED");
+    expect(sessionOf(after.request.path)).toBe(sessionOf(failed.request.path));
+    expect(`${after.request.method} ${after.request.path.replace(/sessions\/[^/]+/, "sessions/{sessionId}")}`)
+      .toBe(failed.fallback.route);
+    expect(after.response.status).toBe(200);
+    expect(after.response.body.conversationId).toBe(after.request.body.conversationId);
+    expect(after.response.body.requestId).not.toBe(failed.response.body.requestId);
   });
 
   it("falta de contexto: 200 sin citas ni acción sugerida", () => {

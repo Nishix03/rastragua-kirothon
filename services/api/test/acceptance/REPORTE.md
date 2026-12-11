@@ -1,5 +1,73 @@
 # Reporte de aceptación de la API · Rastragua
 
+## Fase 2 · Comparación con la rama de Álvaro, aceptación preparada de Surco y reportes por HTTP
+
+- **Fecha:** 2026-12-11
+- **SHA de partida:** `3842273` (`origin/main`, con el PR #3 integrado). Rama `piero/surco-aceptacion`. El SHA final figura en el PR.
+- **Línea base:** `services/api/` y `contracts/` en `3842273` son idénticos a `8d2d680`, donde se midieron 50 pruebas de aceptación y 119 en total (`git diff --stat 8d2d680 3842273 -- services/api contracts` sale vacío).
+- **Modo:** handler Lambda real con `InMemoryRepo`, y un servidor `node:http` local que envuelve ese mismo handler. Simuladores `jest.fn`. Sin AWS, DynamoDB, navegador ni proveedores.
+
+### Comandos y resultados en esta rama (PowerShell, desde la raíz)
+
+```powershell
+npm.cmd --prefix services/api ci
+npm.cmd --prefix services/api run typecheck
+npm.cmd --prefix services/api run test:acceptance
+npm.cmd --prefix services/api test
+```
+
+| Paso | Línea base | Con esta entrega |
+| --- | --- | --- |
+| `ci` | — | código de salida 0 |
+| `typecheck` | correcto | correcto (código de salida 0) |
+| `test:acceptance` | 50 aprobadas, 3 suites | **63 aprobadas y 4 omitidas, 5 suites** (código de salida 0) |
+| `test` | 119 aprobadas, 9 suites | **132 aprobadas y 4 omitidas, 11 suites** (código de salida 0) |
+
+Las 4 omitidas son la aceptación preparada de Surco y WhatsApp. Se activan solas cuando `src/surco/handler.ts` y `src/whatsapp/handler.ts` lleguen a `main`.
+
+### Pruebas con simuladores en la rama de Álvaro (solo lectura)
+
+- **Rama:** `origin/codex/surco-voice-whatsapp` en `baea3fa`, en una copia separada (`git worktree add --detach`). No se integró ni se modificó.
+- **Comando:** desde `services/api`, `npm ci` y luego `npx jest --runInBand --verbose test/unit/surco.test.ts test/unit/surco-demo.test.ts test/unit/whatsapp.test.ts`. Credenciales AWS ficticias (`AWS_ACCESS_KEY_ID=invalid-test`) y `AWS_EC2_METADATA_DISABLED=true`. Las tres suites simulan los proveedores con `jest.fn`, `jest.spyOn(<Cliente>.prototype, "send")` y `jest.spyOn(fetch)`.
+- **Resultado:** 3 suites, **34 de 34 aprobadas** (código de salida 0): `surco.test.ts` 8, `surco-demo.test.ts` 5 y `whatsapp.test.ts` 21.
+- **Aceptación preparada contra esa rama:** `surco-integration.pending.test.ts` se copió temporalmente a esa copia y se ejecutó: **5 de 5 aprobadas**. Luego se borró y `git status` quedó limpio.
+
+### Cobertura de chat, voz y WhatsApp
+
+| Caso | Cubierto en `baea3fa` | Qué se añade aquí |
+| --- | --- | --- |
+| Contexto de la sesión | Sí. Se ignora el contexto del cuerpo y solo se lee la sesión con IAM o un JWT de esa sesión (`surco.test.ts`) | Prueba preparada: el contexto que llega al agente es igual a `GET /v1/sessions/{id}/scenario` con el reporte aplicado, y excluye la otra sesión |
+| Confirmación antes de programar | Solo de forma estructural: el handler no tiene dependencias de escritura. La confirmación está en el frontend | Prueba preparada: el chat no crea inspecciones. Solo el PUT de v1 lo hace, con 201 y luego 200 |
+| Audio inválido | Sí: tipo, Base64, tamaño y WAV de la demo (`surco.test.ts`, `surco-demo.test.ts`) | — |
+| Fallo de transcripción | No | Prueba preparada: 502 con `requestId` igual a la cabecera, sin llamar al agente. Ejemplo `transcription-failed.json` |
+| Cuota agotada | Sí, en la demo: `DEMO_QUOTA_EXCEEDED` 429 con `Retry-After`. Las rutas privadas no tienen cuota | Ejemplo `chat-quota-exceeded.json`. La cuota privada queda pendiente |
+| Continuidad por texto | No | Prueba preparada: tras el 502, el chat por texto responde con el mismo `runtimeSessionId`. Ejemplo nuevo `chat-text-after-transcription-failure.json` |
+| Aviso duplicado | Sí: registros repetidos y un resultado ambiguo no se reenvían (`whatsapp.test.ts`) | — |
+| Fallo de entrega sin perder la inspección | En parte: se prueba la clasificación `REJECTED` o `UNKNOWN`, pero no la inspección | Prueba preparada: `REJECTED` se guarda sin reintento y `GET …/inspections` conserva la inspección |
+
+Las diferencias de contrato con esa rama y lo que queda pendiente de aprobación están en [contracts/surco-v1-comparacion.md](../../../../contracts/surco-v1-comparacion.md).
+
+### Casos nuevos en esta rama
+
+| Archivo | Casos | Estado |
+| --- | --- | --- |
+| `field-reports-http.test.ts` | 4 | Activos y aprobados: (1) el cliente del agricultor envía el reporte y el de la consola, con otra conexión, ve `p01:ALTA, p03:ALTA, p02:MEDIA` con las razones y el `reportedAt` del reporte; (2) un tercer cliente con otra sesión ve el fixture y una cola vacía; (3) dos PUT desde la consola dan 201 y 200 con una sola fila, visible desde el otro cliente; (4) un error por HTTP trae `X-Request-Id` igual al `requestId` del cuerpo y no pisa el último reporte válido |
+| `surco-examples.test.ts` | +8 (de 28 a 36) | Activos y aprobados: el nuevo ejemplo pasa las 3 comprobaciones por archivo; el inventario de la propuesta enlaza los 9 ejemplos; el `grounding` coincide con las citas en los dos chats con contexto; la acción sugerida apunta a una parcela citada; y la continuidad por texto sigue al fallo en la misma sesión y conversación |
+| `surco-integration.pending.test.ts` | 4 preparados y 1 de estado | Los 4 están omitidos en `main` porque los handlers aún no existen. Se validaron 5 de 5 contra `baea3fa` |
+
+### Casos pendientes
+
+- Activar las 4 pruebas preparadas cuando se integren los handlers de Álvaro. El código de fallo de transcripción depende de la decisión pendiente: `TRANSCRIPTION_FAILED` o `SURCO_PROVIDER_ERROR`.
+- Decisiones de contrato que esperan a Álvaro e Iván, listadas en `surco-v1-comparacion.md`.
+- Prueba en dos navegadores y conexión de Surco a la interfaz, cuando Piero avise que el frontend está listo.
+- Pruebas contra AWS y proveedores reales, cuando haya un entorno autorizado.
+
+### Fallos del producto
+
+Ninguno en `main`. No se cambió código de `src/`.
+
+---
+
 ## Fase 1b · Sincronización con `main`, gravedad por `details` y `X-Request-Id` en los ejemplos
 
 - **Fecha:** 2026-12-11
