@@ -1,0 +1,80 @@
+---
+import '../styles/fonts.css';
+import '../styles/tokens.css';
+import '../styles/global.css';
+import '../styles/surfaces.css';
+import '../styles/brand.css';
+import BrandMark from './BrandMark.astro';
+
+interface Props {
+  title: string;
+  description: string;
+  /** Título para compartir (Open Graph); por defecto, el de la pestaña. */
+  shareTitle?: string;
+}
+const { title, description, shareTitle = title } = Astro.props;
+
+/*
+  URL absolutas para Open Graph: Astro.site si está configurado, si no PUBLIC_SITE_URL (p. ej. la URL de Amplify).
+  Sin ninguna de las dos, las rutas quedan relativas (las redes necesitan absolutas: pendiente de configurar).
+*/
+const siteUrl = Astro.site?.href ?? (import.meta.env.PUBLIC_SITE_URL as string | undefined) ?? '';
+const absolute = (path: string) => (siteUrl ? new URL(path, siteUrl).href : path);
+const canonical = siteUrl ? new URL(Astro.url.pathname, siteUrl).href : undefined;
+const og = {
+  image: absolute('/og/rastragua-og.jpg'),
+  alt: 'Campo de maíz visto desde arriba, mitad antes y mitad después de la lluvia, con el titular «Después de la lluvia, decide qué parcela revisar primero» y una ficha de la parcela P01 de prioridad alta.',
+};
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#141c17" media="(prefers-color-scheme: dark)" />
+    <meta name="description" content={description} />
+    {canonical && <link rel="canonical" href={canonical} />}
+
+    <!-- Compartir (Open Graph y X/Twitter): en el HTML inicial, sin depender de JavaScript. -->
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="es_PE" />
+    <meta property="og:site_name" content="Rastragua" />
+    <meta property="og:title" content={shareTitle} />
+    <meta property="og:description" content={description} />
+    {canonical && <meta property="og:url" content={canonical} />}
+    <meta property="og:image" content={og.image} />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={og.alt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={shareTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={og.image} />
+    <meta name="twitter:image:alt" content={og.alt} />
+
+    <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/brand/icon-192.png" />
+    <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <slot name="head" />
+    <title>{title}</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#consola">Saltar a la consola</a>
+    <!-- Barra de marca: oculta (e inerte) mientras se ve la portada; la página la muestra al dejarla atrás (data-brandbar). -->
+    <header class="brandbar" data-brandbar inert aria-hidden="true">
+      <a class="brandbar__home" href="#inicio" aria-label="Rastragua, volver al inicio">
+        <BrandMark size={30} />
+        <span class="brand-word brandbar__word">Rastragua</span>
+      </a>
+      <a class="brandbar__cta" href="#consola" data-bar-cta>
+        <span data-bar-label>Ir a la consola</span>
+        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M8 2.5v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      </a>
+    </header>
+    <slot />
+  </body>
+</html>

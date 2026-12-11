@@ -1,0 +1,46 @@
+/* Identidad: parcela vista desde arriba con tres surcos y un pin de inspección en color agua.
+   Partes (data-part): parcela, surco-1..3, pin, pin-punto. Los trazos usan pathLength="1" para el «icon reveal».
+   Variables: --brand-line (trazo), --brand-pin (pin), --brand-pin-fill (relleno del pin), --brand-pin-dot. */
+.brand-mark { display: block; flex: none; overflow: visible; color: var(--brand-line, currentColor); }
+.brand-mark path { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+.brand-mark [data-part="pin"] { stroke: var(--brand-pin, currentColor); fill: var(--brand-pin-fill, var(--color-water)); }
+.brand-mark [data-part="pin-punto"] { stroke: none; fill: var(--brand-pin-dot, var(--color-paper-light)); }
+.brand-word { font-family: var(--font-display); font-weight: 700; text-transform: uppercase; letter-spacing: .16em; }
+
+.brandbar {
+  position: fixed; inset: 0 0 auto; z-index: 20;
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space-4);
+  padding: var(--space-2) var(--space-4);
+  padding-inline: max(var(--space-4), calc((100% - var(--measure)) / 2 + var(--space-6)));
+  min-height: 3.5rem;
+  color: var(--color-ink);
+  background: var(--grain), linear-gradient(180deg, rgba(251, 248, 241, .94), rgba(246, 241, 231, .9));
+  -webkit-backdrop-filter: saturate(1.2) blur(10px); backdrop-filter: saturate(1.2) blur(10px);
+  border-bottom: 1px solid rgba(29, 42, 36, .12);
+  box-shadow: 0 10px 30px -18px rgba(20, 28, 23, .45);
+  visibility: hidden; transform: translateY(-105%);
+  transition: transform var(--dur-3) var(--ease-out-expo), visibility 0s linear var(--dur-3);
+}
+.brandbar.is-shown { visibility: visible; transform: none; transition: transform var(--dur-3) var(--ease-out-expo), visibility 0s; }
+.brandbar__home { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--color-ink); text-decoration: none; min-height: 44px; }
+.brandbar__home:hover { color: var(--color-ink); }
+.brandbar .brand-mark { --brand-pin: var(--color-ink); }
+.brandbar__word { font-size: .9375rem; }
+.brandbar__cta {
+  display: inline-flex; align-items: center; gap: var(--space-2); min-height: 40px; padding: var(--space-1) var(--space-4);
+  font-size: var(--text-sm); font-weight: 700; text-decoration: none; color: var(--color-paper-light);
+  background: var(--color-ink); border-radius: 999px;
+  transition: background-color var(--dur-2) var(--ease-out-expo);
+}
+.brandbar__cta:hover { color: #fff; background: var(--color-water-deep); }
+.brandbar__cta svg { transition: transform var(--dur-2) var(--ease-spring); }
+.brandbar__cta:hover svg, .brandbar__cta:focus-visible svg { transform: translateY(2px); }
+/* En la consola: «Volver arriba», con la flecha girada y tono de papel. */
+.brandbar__cta.is-up { color: var(--color-ink); background: transparent; box-shadow: inset 0 0 0 1px rgba(29, 42, 36, .35); }
+.brandbar__cta.is-up:hover { color: #fff; background: var(--color-ink); }
+.brandbar__cta.is-up svg, .brandbar__cta.is-above svg { transform: rotate(180deg); }
+.brandbar__cta.is-up:hover svg, .brandbar__cta.is-up:focus-visible svg { transform: rotate(180deg) translateY(2px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .brandbar, .brandbar.is-shown { transition: none; }
+}

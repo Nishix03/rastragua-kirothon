@@ -1,0 +1,114 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test, type Page } from '@playwright/test';
+
+// Surco sobre la consola real. Los recorridos que programan usan el build fixture (PLAYWRIGHT_FIXTURE=1 contra un preview externo).
+const programs = () => test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL) && !process.env.PLAYWRIGHT_FIXTURE, 'Programa una inspección local.');
+const LAUNCHER = 'Abrir Surco, asistente simulado';
+
+async function openSurco(page: Page) {
+  await page.goto('/#consola');
+  await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
+  await page.getByRole('button', { name: LAUNCHER }).click();
+  const dialog = page.getByRole('dialog', { name: 'Surco' });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+async function ask(page: Page, text: string) {
+  await page.getByRole('textbox', { name: 'Escribe a Surco' }).fill(text);
+  await page.keyboard.press('Enter');
+}
+
+test('propone, pide confirmación y programa en la consola real', async ({ page }) => {
+  programs();
+  const dialog = await openSurco(page);
+  await expect(dialog.getByText('Asistente simulado').first()).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Escribe a Surco' })).toBeFocused();
+  const queue = page.getByRole('region', { name: 'Cola de parcelas' });
+  await expect(queue).toContainText('0 inspecciones programadas');
+
+  await dialog.getByRole('button', { name: 'Programa la inspección de la parcela más urgente' }).click();
+  await expect(dialog.getByText('Procedimiento')).toBeVisible();
+  const confirm = dialog.getByRole('button', { name: 'Confirmar y programar' });
+  // La tarjeta que pide acción queda a la vista sin desplazar a mano.
+  await expect(confirm).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Programar inspección', exact: true })).toHaveCount(1);
+  await expect(queue).toContainText('0 inspecciones programadas');
+
+  await confirm.click();
+  await expect(dialog.getByText('Programada · Parcela 01')).toBeVisible();
+  await expect(dialog.getByText(/Registrada a las \d{2}:\d{2}/)).toBeVisible();
+  await expect(queue).toContainText('1 inspección programada');
+  await expect(queue.getByRole('button', { name: /^Parcela 01/ })).toContainText('Programada');
+});
+
+test('la confirmación sigue a la conversación aunque el historial sea largo', async ({ page }) => {
+  programs();
+  const dialog = await openSurco(page);
+  await ask(page, '¿Por qué P01 es alta?');
+  await expect(dialog.getByText(/Según las observaciones de P01/)).toBeVisible();
+  await ask(page, 'Compara P01 y P02');
+  await expect(dialog.getByText(/P01 va antes en la cola/).first()).toBeVisible();
+  await ask(page, 'Programa la inspección de la parcela más urgente');
+  await expect(dialog.getByRole('button', { name: 'Confirmar y programar' })).toBeInViewport({ ratio: 1 });
+});
+
+test('error de registro con «Reintentar»', async ({ page }) => {
+  programs();
+  // El primer intento de guardar la inspección falla, como un fallo de almacenamiento del fixture.
+  await page.addInitScript(() => {
+    const original = Storage.prototype.setItem;
+    let failed = false;
+    Storage.prototype.setItem = function (key: string, value: string) {
+      if (!failed && String(key).startsWith('rastragua.inspections.')) { failed = true; throw new Error('cuota'); }
+      return original.call(this, key, value);
+    };
+  });
+  const dialog = await openSurco(page);
+  await ask(page, 'Programa P01');
+  await dialog.getByRole('button', { name: 'Confirmar y programar' }).click();
+  const alert = dialog.getByRole('alert');
+  await expect(alert).toContainText('No se confirmó la inspección de Parcela 01.');
+  await alert.getByRole('button', { name: 'Reintentar' }).click();
+  await expect(dialog.getByText('Programada · Parcela 01')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Cola de parcelas' })).toContainText('1 inspección programada');
+});
+
+test('Escape devuelve el foco a quien abrió el panel', async ({ page }) => {
+  await page.goto('/#consola');
+  const launcher = page.getByRole('button', { name: LAUNCHER });
+  await launcher.click();
+  await expect(page.getByRole('dialog', { name: 'Surco' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Surco' })).toHaveCount(0);
+  await expect(launcher).toBeFocused();
+
+  const pill = page.getByRole('button', { name: /Pregúntale a Surco\s*, abrir desde la cabecera/ });
+  await pill.scrollIntoViewIfNeeded();
+  await pill.click();
+  await expect(page.getByRole('dialog', { name: 'Surco' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'Surco' })).toHaveCount(0);
+  await expect(pill).toBeFocused();
+});
+
+test('html[data-surco] y --surco-dock-w reflejan el estado del panel', async ({ page, isMobile }) => {
+  const dialog = await openSurco(page);
+  const state = () => page.evaluate(() => [document.documentElement.dataset.surco, getComputedStyle(document.documentElement).getPropertyValue('--surco-dock-w').trim()]);
+  if (isMobile) expect((await state())[0]).toBe('sheet');
+  else {
+    expect((await state())[0]).toBe('dock');
+    expect((await state())[1]).not.toBe('');
+    await dialog.getByRole('button', { name: 'Ampliar el asistente' }).click();
+    expect((await state())[0]).toBe('immersive');
+  }
+  await page.keyboard.press('Escape');
+  await expect.poll(state).toEqual(['closed', '']);
+});
+
+test('sin infracciones de accesibilidad con el panel abierto', async ({ page }) => {
+  const dialog = await openSurco(page);
+  await ask(page, '¿Por qué P01 es alta?');
+  await expect(dialog.getByText(/Según las observaciones de P01/)).toBeVisible();
+  const { violations } = await new AxeBuilder({ page }).include('.sv-root').analyze();
+  expect(violations.map(v => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+});
