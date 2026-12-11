@@ -1,4 +1,4 @@
-# MVP · Ronda de Parcelas
+# MVP · Rastragua
 
 ## Decisión en los primeros 30 minutos
 

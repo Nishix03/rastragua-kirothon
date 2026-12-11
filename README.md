@@ -1,4 +1,4 @@
-# Ronda de Parcelas
+# Rastragua
 
 Propuesta de MVP para el eje 03, Seguridad en la agricultura, de Kirothon 2026. Un coordinador de campo revisa parcelas de un escenario de lluvias asociadas a El Niño, entiende por qué una requiere atención primero y la añade a su cola de inspecciones.
 
