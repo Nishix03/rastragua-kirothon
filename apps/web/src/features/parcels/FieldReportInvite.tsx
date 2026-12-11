@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import type { Parcel } from '../../lib/types';
+import { padronCsv } from './field-report';
 import './FieldReport.css';
 
-/** Enlace al formulario del agricultor para esta sesión: /reportar?s=<sessionId>. */
+/** Enlace al formulario del agricultor para esta sesión: /reportar/?s=<sessionId>. */
 export function reportUrl(origin: string, sessionId: string): string {
   // Con barra final: el hosting estático sirve reportar/index.html sin redirección.
   const url = new URL('/reportar/', origin);
@@ -9,13 +11,13 @@ export function reportUrl(origin: string, sessionId: string): string {
   return url.href;
 }
 
-interface Props { sessionId: string; notice: string }
+interface Props { sessionId: string; notice: string; parcels: Parcel[] }
 
 /**
  * Tarjeta de la consola con el código QR para que el agricultor reporte su parcela
- * desde el celular. Los reportes llegan a la misma sesión y la cola se reordena sola.
+ * desde el celular, y el padrón preliminar de lo reportado para la Agencia Agraria.
  */
-export default function FieldReportInvite({ sessionId, notice }: Props) {
+export default function FieldReportInvite({ sessionId, notice, parcels }: Props) {
   const [link, setLink] = useState('');
   const [qr, setQr] = useState('');
   const [copied, setCopied] = useState('');
@@ -39,6 +41,23 @@ export default function FieldReportInvite({ sessionId, notice }: Props) {
     catch { setCopied('No se pudo copiar. Mantén pulsado el enlace para copiarlo.'); }
   }
 
+  const reported = parcels.filter(p => p.reportedAt);
+  const urgent = reported.filter(p => p.priority === 'ALTA').length;
+  const longWater = reported.filter(p => p.details?.waterDays === 'gt2' || p.details?.waterDays === '1to2').length;
+
+  function download() {
+    // BOM para que Excel lea bien las tildes.
+    const blob = new Blob(['\uFEFF', padronCsv(parcels)], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `rastragua-padron-preliminar-${new Date().toISOString().slice(0, 10)}.csv`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
   return <section className="fr-invite" aria-labelledby="fr-invite-title">
     <div className="fr-invite__qr">
       {qr ? <img src={qr} width="148" height="148" alt="Código QR para reportar una parcela en esta sesión" />
@@ -47,10 +66,17 @@ export default function FieldReportInvite({ sessionId, notice }: Props) {
     <div className="fr-invite__body">
       <p className="fr-kicker"><span className="fr-kicker__dot" aria-hidden="true" />Reporte desde el campo</p>
       <h3 id="fr-invite-title" className="fr-invite__title">El agricultor reporta su parcela desde el celular</h3>
-      <p className="fr-invite__text">Escanea el código, elige la parcela y responde tres preguntas: agua acumulada, lluvia fuerte y estado del canal o dren. La cola se reordena aquí en segundos.</p>
+      <p className="fr-invite__text">Escanea el código y responde cuatro preguntas: desde cuándo hay agua, qué parte está afectada, si llovió fuerte y si el canal o dren saca el agua. La cola se reordena aquí en segundos y el agricultor recibe qué hacer ahora.</p>
+      {reported.length ? <p className="fr-invite__summary">
+        {reported.length} {reported.length === 1 ? 'parcela reportada' : 'parcelas reportadas'}
+        {urgent ? <> · <strong>{urgent} en prioridad alta</strong></> : null}
+        {longWater ? <> · {longWater} con agua de más de un día</> : null}
+      </p> : null}
       <div className="fr-invite__actions">
         {link ? <a className="fr-link" href={link} target="_blank" rel="noopener">Abrir el formulario de reporte<span className="pc-sr"> (se abre en otra pestaña)</span></a> : null}
         {link ? <button type="button" className="fr-link fr-link--ghost" onClick={copy}>Copiar enlace</button> : null}
+        <button type="button" className="fr-link fr-link--ghost" onClick={download} disabled={!reported.length}
+          title="Lista de parcelas reportadas para validar con la Agencia Agraria. No es un padrón oficial.">Descargar padrón preliminar (CSV)</button>
       </div>
       {/* aria-live sin role="status": la consola reserva su único estado para la confirmación de inspecciones. */}
       <p className="fr-invite__status" aria-live="polite">{copied || notice}</p>

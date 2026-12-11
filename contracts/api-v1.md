@@ -17,7 +17,17 @@ Reporte de ejemplo
 {"parcelId":"p03","observations":{"standingWater":true,"recentHeavyRain":true,"drainageLimited":false},"reportedAt":"2026-12-11T15:00:00Z","priority":"ALTA","reasons":["STANDING_WATER","RECENT_HEAVY_RAIN"]}
 ```
 
-Las rutas de reportes son aditivas: las cuatro rutas anteriores no cambian. `drainageLimited` se pregunta al agricultor como «¿el canal o el dren está tapado, roto o desbordado?». Un cuerpo inválido devuelve `400` con `INVALID_REPORT`.
+Las rutas de reportes son aditivas: las cuatro rutas anteriores no cambian. `drainageLimited` se pregunta al agricultor como «¿el canal o el dren saca el agua?». Un cuerpo inválido devuelve `400` con `INVALID_REPORT`.
+
+**Detalle opcional del reporte.** El cuerpo puede incluir `details` con exactamente tres claves, coherentes con los booleanos:
+
+| Clave | Valores | Coherencia |
+| --- | --- | --- |
+| `waterDays` | `none`, `lt1` (menos de 1 día), `1to2` (1 a 2 días), `gt2` (más de 2 días) | `standingWater` es `true` si y solo si `waterDays` no es `none` |
+| `drainage` | `ok`, `slow` (tapado o lento), `broken` (roto o desbordado) | `drainageLimited` es `true` si y solo si `drainage` no es `ok` |
+| `affected` | `none`, `lt50` (menos de la mitad), `gte50` (la mitad o más), `almostAll` (casi toda) | libre |
+
+El detalle no cambia la prioridad: las reglas siguen usando los tres booleanos. En `GET /v1/sessions/{sessionId}/scenario`, las parcelas con detalle lo incluyen en `details` y, dentro de la misma prioridad, el orden pasa a ser por gravedad: más tiempo con agua, más parte afectada y peor estado del canal o dren, y después `id`. La duración pesa más porque un suelo saturado se queda sin oxígeno entre 24 y 48 h.
 
 Inspección de ejemplo
 

@@ -1,4 +1,4 @@
-import type { FieldReport, Inspection, InspectionRepository, Observations, ReportRepository } from "../domain/types";
+import type { FieldReport, Inspection, InspectionRepository, ReportInput, ReportRepository } from "../domain/types";
 
 const TTL_MS = 24 * 60 * 60 * 1000; // 24 h
 
@@ -65,17 +65,20 @@ export class InMemoryRepo implements InspectionRepository, ReportRepository {
     const result: FieldReport[] = [];
     for (const [key, item] of this.reports.entries()) {
       if (key.startsWith(`${sessionId}::`) && item.expiresAt > now) {
-        result.push({ parcelId: item.parcelId, observations: { ...item.observations }, reportedAt: item.reportedAt });
+        const report: FieldReport = { parcelId: item.parcelId, observations: { ...item.observations }, reportedAt: item.reportedAt };
+        if (item.details) report.details = { ...item.details };
+        result.push(report);
       }
     }
     return result;
   }
 
-  async saveReport(sessionId: string, parcelId: string, observations: Observations): Promise<FieldReport> {
+  async saveReport(sessionId: string, parcelId: string, input: ReportInput): Promise<FieldReport> {
     const now = Date.now();
-    const report = { parcelId, observations: { ...observations }, reportedAt: new Date(now).toISOString() };
+    const report: FieldReport = { parcelId, observations: { ...input.observations }, reportedAt: new Date(now).toISOString() };
+    if (input.details) report.details = { ...input.details };
     this.reports.set(this.key(sessionId, parcelId), { ...report, expiresAt: now + TTL_MS });
-    return { ...report, observations: { ...observations } };
+    return { ...report, observations: { ...report.observations }, ...(report.details ? { details: { ...report.details } } : {}) };
   }
 
   /** Solo para tests: fuerza el vencimiento de un registro */

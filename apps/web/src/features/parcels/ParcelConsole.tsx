@@ -7,6 +7,7 @@ import AssistantDock from '../assistant/AssistantDock';
 import type { ConsoleActions, ConsoleSnapshot, SignalLayer } from '../assistant/types';
 import FieldMap from './FieldMap';
 import FieldReportInvite from './FieldReportInvite';
+import { describeDetails } from './field-report';
 import { prefersReducedMotion } from './motion';
 import { AlertIcon, ArrowIcon, PinIcon, SignalIcon } from './icons';
 import { firstOnScreen, flyToken } from './motion';
@@ -358,7 +359,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       <button className="pc-btn pc-btn--ghost" type="button" onClick={() => setAttempt(v => v + 1)}>Reintentar</button>
     </div> : null}
 
-    {loaded && parcels.length ? <FieldReportInvite sessionId={loaded.sessionId} notice={reportNotice} /> : null}
+    {loaded && parcels.length ? <FieldReportInvite sessionId={loaded.sessionId} notice={reportNotice} parcels={parcels} /> : null}
 
     {loaded && selected ? <div className="pc-workspace">
       <section ref={mapRef} tabIndex={-1} className="pc-map" aria-labelledby={ids.map}>
@@ -447,6 +448,11 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
               </div>;
             })}
           </dl>
+
+          {selected.reportedAt ? <p className="pc-field-report">
+            <span className="pc-field-report__label">Reporte del agricultor · {formatTime(selected.reportedAt)}</span>
+            {selected.details ? <span className="pc-field-report__text">{describeDetails(selected.details)}</span> : null}
+          </p> : null}
 
           {(() => {
             const rule = ruleFor(selected);
