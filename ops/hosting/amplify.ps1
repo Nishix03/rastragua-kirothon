@@ -11,6 +11,7 @@ param(
     [ValidatePattern('^[0-9]+$')][string]$JobId,
     [datetimeoffset]$NotBefore,
     [switch]$RetryStale,
+    [switch]$StartIfMissing,
     [ValidateRange(1, 7200)][int]$TimeoutSeconds = 900,
     [ValidateRange(1, 60)][int]$PollSeconds = 10
 )
@@ -35,6 +36,9 @@ if ($Action -in @('Wait', 'Manual') -and !$CommitSha) {
 }
 if ($RetryStale -and ($Action -ne 'Wait' -or !$PSBoundParameters.ContainsKey('NotBefore') -or $JobId)) {
     throw '-RetryStale requires -Action Wait and -NotBefore, with no -JobId.'
+}
+if ($StartIfMissing -and ($Action -ne 'Wait' -or $JobId)) {
+    throw '-StartIfMissing requires -Action Wait with no -JobId.'
 }
 
 function Invoke-Amplify {
@@ -149,6 +153,14 @@ if ($Action -eq 'Wait') {
     while (!$JobId -and [datetimeoffset]::UtcNow -lt $deadline) {
         $recent = @(Get-RecentJobs | Where-Object { $_.jobId } | Sort-Object { [bigint]$_.jobId } -Descending)
         $matching = @($recent | Where-Object { $_.commitId -eq $CommitSha })
+        if ($StartIfMissing) {
+            $otherActive = $recent | Where-Object {
+                $_.commitId -ne $CommitSha -and $_.status -notin $terminalStates
+            } | Select-Object -First 1
+            if ($otherActive -and ($matching.Count -eq 0 -or [bigint]$otherActive.jobId -gt [bigint]$matching[0].jobId)) {
+                throw "Amplify job $($otherActive.jobId) is active for another SHA. Wait before releasing this commit."
+            }
+        }
         $fresh = $matching | Where-Object { !$NotBefore -or !$_.startTime -or [datetimeoffset]$_.startTime -ge $NotBefore } | Select-Object -First 1
         if ($fresh) {
             $JobId = $fresh.jobId
@@ -164,6 +176,15 @@ if ($Action -eq 'Wait') {
                 throw 'Amplify did not confirm a retry of the requested SHA.'
             }
             $JobId = $retry.jobId
+            break
+        }
+        if ($StartIfMissing -and $matching.Count -eq 0) {
+            # RELEASE builds the branch head. The caller must verify that head
+            # before enabling this fallback, and the completed job is verified below.
+            $release = Invoke-Amplify start-job ($branchOptions + @('--job-type', 'RELEASE', '--commit-id',
+                $CommitSha.ToLowerInvariant(), '--query', 'jobSummary.jobId'))
+            if (!$release) { throw 'Amplify did not return an ID for the release job.' }
+            $JobId = $release
             break
         }
         Start-Sleep -Seconds ([math]::Min($PollSeconds, [math]::Max(0, ($deadline - [datetimeoffset]::UtcNow).TotalSeconds)))
