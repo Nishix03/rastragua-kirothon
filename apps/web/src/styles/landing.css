@@ -2146,6 +2146,10 @@
 }
 
 .member__alias {
+  /* Alias en su propia línea (ajuste de Piero en main). */
+  display: block;
+  margin-block-start: var(--space-1);
+  font-size: .85em;
   font-style: italic;
   font-weight: 500;
   color: var(--tone);

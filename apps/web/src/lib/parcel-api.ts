@@ -1,5 +1,5 @@
 import scenario from '@contracts/scenario.example.json';
-import { ApiError, type FieldReport, type Inspection, type Observations, type Parcel, type Priority, type Reason, type Scenario } from './types';
+import { ApiError, type FieldReport, type Inspection, type Observations, type Parcel, type Priority, type Reason, type ReportInput, type Scenario } from './types';
 
 export interface ApiResult<T> { data: T; requestId?: string }
 export interface ParcelApi {
@@ -7,7 +7,7 @@ export interface ParcelApi {
   getScenario(sessionId?: string): Promise<ApiResult<Scenario>>;
   getInspections(sessionId: string): Promise<ApiResult<Inspection[]>>;
   scheduleInspection(sessionId: string, parcelId: string): Promise<ApiResult<Inspection>>;
-  submitReport(sessionId: string, parcelId: string, observations: Observations): Promise<ApiResult<FieldReport>>;
+  submitReport(sessionId: string, parcelId: string, input: ReportInput): Promise<ApiResult<FieldReport>>;
 }
 export const isSessionId = (value: string | null | undefined): value is string => typeof value === 'string' && uuidV4.test(value);
 export const SESSION_KEY = 'rastragua.sessionId';
@@ -72,8 +72,9 @@ export function createLiveApi(baseUrl: string, fetcher: typeof fetch = fetch): P
   const path = (id: string) => `/sessions/${encodeURIComponent(id)}/inspections`;
   return {
     getScenario: id => request(id ? `/sessions/${encodeURIComponent(id)}/scenario` : '/scenario', isScenario),
-    submitReport: (id, parcelId, observations) => request(
-      `/sessions/${encodeURIComponent(id)}/reports/${encodeURIComponent(parcelId)}`, isFieldReport, 'PUT', observations),
+    submitReport: (id, parcelId, input) => request(
+      `/sessions/${encodeURIComponent(id)}/reports/${encodeURIComponent(parcelId)}`, isFieldReport, 'PUT',
+      input.details ? { ...input.observations, details: input.details } : { ...input.observations }),
     getInspections: async id => {
       const result = await request(path(id), (v): v is { inspections: Inspection[] } => record(v) && Array.isArray(v.inspections) && v.inspections.every(isInspection));
       return { ...result, data: result.data.inspections };
@@ -94,6 +95,14 @@ function fixtureRule(o: Observations): { priority: Priority; reasons: Reason[] }
   const priority: Priority = o.standingWater || (o.recentHeavyRain && o.drainageLimited) ? 'ALTA'
     : o.recentHeavyRain || o.drainageLimited ? 'MEDIA' : 'BAJA';
   return { priority, reasons: reasons.length ? reasons : ['NO_SIGNALS'] };
+}
+/** Solo fixture: misma gravedad que la API para desempatar dentro de una prioridad. */
+function fixtureSeverity(p: Parcel): number {
+  const d = p.details;
+  const water = d ? { none: 0, lt1: 1, '1to2': 2, gt2: 3 }[d.waterDays] : p.observations.standingWater ? 2 : 0;
+  const drainage = d ? { ok: 0, slow: 1, broken: 2 }[d.drainage] : p.observations.drainageLimited ? 1 : 0;
+  const affected = d ? { none: 0, lt50: 1, gte50: 2, almostAll: 3 }[d.affected] : 0;
+  return water * 3 + affected * 2 + drainage * 2 + (p.observations.recentHeavyRain ? 1 : 0);
 }
 export function createFixtureApi(storage: Storage = window.localStorage, now: () => number = Date.now): ParcelApi {
   function read(sessionId: string): Inspection[] {
@@ -122,14 +131,18 @@ export function createFixtureApi(storage: Storage = window.localStorage, now: ()
       const reports = new Map(readReports(id).map(r => [r.parcelId, r]));
       const parcels: Parcel[] = base.parcels.map(p => {
         const r = reports.get(p.id);
-        return r ? { ...p, observations: { ...r.observations }, priority: r.priority, reasons: [...r.reasons], reportedAt: r.reportedAt } : p;
+        if (!r) return p;
+        const parcel: Parcel = { ...p, observations: { ...r.observations }, priority: r.priority, reasons: [...r.reasons], reportedAt: r.reportedAt };
+        if (r.details) parcel.details = { ...r.details };
+        return parcel;
       });
-      parcels.sort((a, b) => rank[b.priority] - rank[a.priority] || a.id.localeCompare(b.id));
+      parcels.sort((a, b) => rank[b.priority] - rank[a.priority] || fixtureSeverity(b) - fixtureSeverity(a) || a.id.localeCompare(b.id));
       return { data: { ...base, parcels } };
     },
-    submitReport: async (id, parcelId, observations) => {
+    submitReport: async (id, parcelId, input) => {
       if (!scenario.parcels.some(p => p.id === parcelId)) throw new ApiError('PARCEL_NOT_FOUND', 'Parcela desconocida. Recarga el escenario y vuelve a intentar.', 404);
-      const report: FieldReport = { parcelId, observations: { ...observations }, reportedAt: new Date(now()).toISOString(), ...fixtureRule(observations) };
+      const report: FieldReport = { parcelId, observations: { ...input.observations }, reportedAt: new Date(now()).toISOString(), ...fixtureRule(input.observations) };
+      if (input.details) report.details = { ...input.details };
       const reports = readReports(id).filter(r => r.parcelId !== parcelId);
       try { storage.setItem(reportsKey(id), JSON.stringify([...reports, report])); }
       catch { throw storageError(); }

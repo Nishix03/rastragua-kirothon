@@ -297,15 +297,20 @@ try {
     if (($reportPreflight.Headers['Access-Control-Allow-Headers'] -join ',') -split '\s*,\s*' -notcontains 'content-type') {
         throw 'Report preflight did not allow the Content-Type header.'
     }
-    $reportBody = '{"standingWater":true,"recentHeavyRain":true,"drainageLimited":true}'
+    $reportBody = '{"standingWater":true,"recentHeavyRain":true,"drainageLimited":true,"details":{"waterDays":"gt2","drainage":"broken","affected":"almostAll"}}'
     $report = Invoke-DemoApi 'Submit field report' $reportPath Put 200 $reportBody
-    if ($report.data['parcelId'] -cne $reportedId -or $report.data['priority'] -cne 'ALTA' -or !$report.data['reportedAt']) {
-        throw 'The field report did not return the reported parcel with priority ALTA.'
+    if ($report.data['parcelId'] -cne $reportedId -or $report.data['priority'] -cne 'ALTA' -or !$report.data['reportedAt'] -or
+        $report.data['details'] -isnot [System.Collections.IDictionary] -or $report.data['details']['waterDays'] -cne 'gt2') {
+        throw 'The field report did not return the reported parcel with priority ALTA and its details.'
     }
     $sessionScenario = Invoke-DemoApi 'Read session scenario' "/v1/sessions/$session/scenario" Get 200
     $reportedParcel = @($sessionScenario.data['parcels'] | Where-Object { $_['id'] -ceq $reportedId })
     if ($reportedParcel.Count -ne 1 -or $reportedParcel[0]['priority'] -cne 'ALTA' -or !$reportedParcel[0]['reportedAt']) {
         throw 'The session scenario did not apply the field report.'
+    }
+    # Same priority: the parcel with water for more than two days goes first.
+    if ($sessionScenario.data['parcels'][0]['id'] -cne $reportedId) {
+        throw 'The session scenario did not order the most severe report first.'
     }
     $queueAfterReport = Invoke-DemoApi 'Queue after report' $queuePath Get 200
     if ($queueAfterReport.data['inspections'].Count -ne 1) {

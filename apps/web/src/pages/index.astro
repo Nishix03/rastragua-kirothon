@@ -452,7 +452,8 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
                 <p class="member__role">{m.role}</p>
               </div>
               <h3 class="member__name">
-                {m.name}{m.alias && <span class="member__alias">{' '}«{m.alias}»</span>}
+                {m.name}
+                {m.alias && <span class="member__alias">«{m.alias}»</span>}
               </h3>
               <p class="member__text">{m.text}</p>
               <a class="member__link" href={m.url} rel="noopener" target="_blank">
