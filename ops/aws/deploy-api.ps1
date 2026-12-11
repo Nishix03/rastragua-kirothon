@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 7.4
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Profile,
@@ -24,11 +24,16 @@ $npm = (Get-Command $npmName -CommandType Application).Source
 
 function Invoke-Npm([string[]]$Arguments) {
     & $npm @Arguments | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "npm $($Arguments -join ' ') terminó con código $LASTEXITCODE." }
 }
 
-$head = (git -C $root rev-parse HEAD).Trim()
+$head = git -C $root rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw "git rev-parse HEAD terminó con código $LASTEXITCODE." }
+$head = "$head".Trim()
 if ($head -ine $CommitSha) { throw 'El checkout debe estar en el SHA acordado antes de sintetizar o aplicar.' }
-if (git -C $root status --porcelain) { throw 'El checkout tiene cambios. Compila desde un checkout limpio del SHA acordado.' }
+$dirty = git -C $root status --porcelain
+if ($LASTEXITCODE -ne 0) { throw "git status terminó con código $LASTEXITCODE." }
+if ($dirty) { throw 'El checkout tiene cambios. Compila desde un checkout limpio del SHA acordado.' }
 foreach ($directory in @($api, $infra)) {
     if (!(Test-Path -LiteralPath (Join-Path $directory 'package-lock.json') -PathType Leaf)) {
         throw 'El SHA acordado debe incluir la API y CDK con sus package-lock.json.'
@@ -49,8 +54,8 @@ $target = & (Join-Path $PSScriptRoot 'preflight.ps1') -Profile $Profile -Region 
 if ($Apply -and $target.Bootstrap -eq 'Ausente' -and !$Bootstrap) {
     throw 'Falta CDKToolkit en la cuenta y región verificadas. Si las bases permiten crearlo, ejecuta con -Apply -Bootstrap.'
 }
-if ($Bootstrap -and $target.Bootstrap -notin @('Preparado', 'Ausente')) {
-    throw 'No se pudo confirmar si el entorno necesita bootstrap. Comprueba CDKToolkit antes de aplicar.'
+if ($Apply -and $target.Bootstrap -ne 'Preparado' -and !($Bootstrap -and $target.Bootstrap -eq 'Ausente')) {
+    throw "El bootstrap de CDK está en estado '$($target.Bootstrap)'. -Apply requiere 'Preparado', o 'Ausente' junto con -Bootstrap. Comprueba CDKToolkit antes de aplicar."
 }
 
 Invoke-Npm @('--prefix', $api, 'ci')
@@ -76,8 +81,10 @@ try {
         Invoke-Npm (@('exec', '--', 'cdk', 'diff') + $common)
 
         New-Item -ItemType Directory -Path (Split-Path -Parent $outputs) -Force | Out-Null
+        if (Test-Path -LiteralPath $outputs) { Remove-Item -LiteralPath $outputs -Force }
         Invoke-Npm (@('exec', '--', 'cdk', 'deploy') + $common + @('--outputs-file', $outputs))
 
+        if (!(Test-Path -LiteralPath $outputs -PathType Leaf)) { throw 'cdk deploy no generó el archivo de salidas.' }
         $stack = (Get-Content -LiteralPath $outputs -Raw | ConvertFrom-Json).$stackName
         foreach ($key in @('ApiBaseUrl', 'GatewayLogGroup', 'LambdaLogGroup')) {
             if (!$stack.$key) { throw "El stack desplegado no devolvió la salida $key." }

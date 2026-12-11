@@ -269,7 +269,7 @@ try {
             if (!$deployment.jobId -or !$deployment.zipUploadUrl) { throw 'Amplify did not allocate a ZIP upload.' }
             try {
                 Invoke-WebRequest -Uri $deployment.zipUploadUrl -Method Put -InFile $zipPath -ContentType 'application/zip' `
-                    -MaximumRedirection 0 -TimeoutSec 120 -ErrorAction Stop | Out-Null
+                    -MaximumRedirection 0 -TimeoutSec 120 -ErrorAction Stop -Verbose:$false -Debug:$false | Out-Null
             } catch {
                 throw "Amplify ZIP upload failed for job $($deployment.jobId)."
             }

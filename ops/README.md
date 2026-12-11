@@ -2,7 +2,7 @@
 
 ## 1. Comprobar la cuenta de demo
 
-Ejecuta desde la raíz con PowerShell 7.2 o superior, AWS CLI v2, Node 24 y el perfil asignado por el evento. Usa una sesión autenticada por el mecanismo del equipo y confirma la cuenta de demo que te asignaron.
+Ejecuta desde la raíz con PowerShell 7.4 o superior, AWS CLI v2, Node 24 y el perfil asignado por el evento. Usa una sesión autenticada por el mecanismo del equipo y confirma la cuenta de demo que te asignaron.
 
 ```powershell
 aws configure list-profiles
@@ -12,7 +12,7 @@ $check | Select-Object Cuenta, Region, Bootstrap, VersionBootstrap
 $check.Lecturas | Format-List
 ```
 
-`preflight.ps1` consulta STS, CloudFormation, API Gateway, Lambda, DynamoDB, CloudWatch Logs y Amplify. Las lecturas que permite el perfil y el estado de `CDKToolkit` se pueden comprobar por separado. Los roles usados por CDK pueden tener otros permisos. Si falta `CDKToolkit`, `-Apply -Bootstrap` lo prepara en la cuenta y región confirmadas cuando las bases del evento permiten crearlo. [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) · [Bootstrap de AWS CDK](https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-env.html)
+`preflight.ps1` consulta STS, CloudFormation, API Gateway, Lambda, DynamoDB, CloudWatch Logs y Amplify. Las lecturas que permite el perfil y el estado de `CDKToolkit` se pueden comprobar por separado. Los roles usados por CDK pueden tener otros permisos. `preflight.ps1` es de solo lectura. Si falta `CDKToolkit`, `./ops/aws/publish-demo.ps1 @target -Apply -Bootstrap` lo prepara en la cuenta y región confirmadas cuando las bases del evento permiten crearlo. [AWS CLI](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) · [Bootstrap de AWS CDK](https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-env.html)
 
 ## 2. Preparar y publicar el SHA acordado
 
@@ -45,7 +45,7 @@ Para consultar por separado el dominio o esperar un job del SHA acordado, usa `o
 $outputs = (Get-Content .local/aws/outputs.json -Raw | ConvertFrom-Json).Rastragua
 ./ops/smoke.ps1 -AmplifyUrl $amplifyUrl -ApiBaseUrl $outputs.ApiBaseUrl `
     -AwsProfile $awsProfile -Region $region -ApiLogGroup $outputs.GatewayLogGroup `
-    -LambdaLogGroup $outputs.LambdaLogGroup -Sha $sha -JobId $jobId `
+    -LambdaLogGroup $outputs.LambdaLogGroup -Sha $sha -JobId $jobId -JobStatus $jobStatus `
     -EvidencePath .local/aws/smoke-latest.json
 ```
 

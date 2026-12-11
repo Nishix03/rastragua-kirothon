@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 7.4
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$Profile,
@@ -30,7 +30,11 @@ function Save-Json([string]$Path, $Record) {
     }
 }
 
-if ((git -C $root rev-parse HEAD).Trim() -ine $CommitSha -or (git -C $root status --porcelain)) {
+$head = git -C $root rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw "git rev-parse HEAD terminó con código $LASTEXITCODE." }
+$dirty = git -C $root status --porcelain
+if ($LASTEXITCODE -ne 0) { throw "git status terminó con código $LASTEXITCODE." }
+if ("$head".Trim() -ine $CommitSha -or $dirty) {
     throw 'La publicación requiere un checkout limpio en el SHA acordado.'
 }
 if (!(Test-Path -LiteralPath (Join-Path $root 'apps/web/package-lock.json') -PathType Leaf)) {
@@ -38,6 +42,7 @@ if (!(Test-Path -LiteralPath (Join-Path $root 'apps/web/package-lock.json') -Pat
 }
 if ($Apply -and $Mode -eq 'Git') {
     $remoteRef = git -C $root ls-remote --exit-code origin "refs/heads/$Branch"
+    if ($LASTEXITCODE -ne 0) { throw "git ls-remote no encontró refs/heads/$Branch en origin (código $LASTEXITCODE)." }
     $remoteSha = ($remoteRef -split '\s+', 2)[0]
     if ($remoteSha -ine $CommitSha) {
         throw 'El SHA acordado debe ser la revisión actual de la rama de publicación en origin.'
@@ -76,7 +81,7 @@ if ($release.JobStatus -cne 'SUCCEED' -or $release.CommitSha -ine $CommitSha -or
 $evidence = Join-Path $state 'smoke-latest.json'
 & (Join-Path $root 'ops/smoke.ps1') -AmplifyUrl $release.AppOrigin -ApiBaseUrl $api.ApiBaseUrl `
     -AwsProfile $Profile -Region $Region -ApiLogGroup $api.GatewayLogGroup -LambdaLogGroup $api.LambdaLogGroup `
-    -Sha $CommitSha -JobId $release.JobId -EvidencePath $evidence | Out-Null
+    -Sha $CommitSha -JobId $release.JobId -JobStatus $release.JobStatus -EvidencePath $evidence | Out-Null
 
 $healthy = [ordered]@{
     commitSha = $CommitSha.ToLowerInvariant()

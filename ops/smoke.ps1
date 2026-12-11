@@ -17,6 +17,7 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[A-Za-z0-9._/#-]{1,512}$')][string]$LambdaLogGroup,
     [ValidatePattern('^[0-9a-f]{40}$')][string]$Sha,
     [ValidatePattern('^[0-9]+$')][string]$JobId,
+    [ValidateSet('SUCCEED')][string]$JobStatus,
     [string]$EvidencePath,
     [ValidateRange(1, 60)][int]$HttpTimeoutSeconds = 15,
     [ValidateRange(5, 600)][int]$LogTimeoutSeconds = 120
@@ -52,6 +53,7 @@ $evidence = [ordered]@{
     checkedAt = $null
     sha = $Sha
     amplifyJobId = $JobId
+    amplifyJobStatus = $JobStatus
     amplifyUrl = $AmplifyUrl.AbsoluteUri
     apiBaseUrl = $apiBase
     status = 'failed'
@@ -134,9 +136,24 @@ function Invoke-LogsCli($Operation, [string[]]$Arguments, [switch]$IgnoreError) 
     }
 }
 
+function Invoke-LogsCliWithRetry($Operation, [string[]]$Arguments, [Diagnostics.Stopwatch]$Clock) {
+    while ($true) {
+        try {
+            return Invoke-LogsCli $Operation $Arguments
+        } catch {
+            if ($Clock.Elapsed.TotalSeconds -ge $LogTimeoutSeconds) { throw }
+            Start-Sleep -Seconds 3
+        }
+    }
+}
+
 function Find-CloudWatchRequests($CreatedId, $InvalidId) {
     $idList = ConvertTo-Json -InputObject @($CreatedId, $InvalidId) -Compress
-    $query = "filter requestId in $idList`n| stats count(*) as matchingEvents by requestId, @log"
+    $query = @(
+        'parse @message ''"requestId":"*"'' as traceId'
+        "| filter traceId in $idList"
+        '| stats count(*) as matchingEvents by traceId, @log'
+    ) -join "`n"
     $evidence.cloudWatch['query'] = $query
     $evidence.cloudWatch['matches'] = [ordered]@{
         created = [ordered]@{ apiGateway = $false; lambda = $false }
@@ -156,12 +173,12 @@ function Find-CloudWatchRequests($CreatedId, $InvalidId) {
                 queryString = $query
             }
             [IO.File]::WriteAllText($queryFile, ($request | ConvertTo-Json -Compress))
-            $startedQuery = Invoke-LogsCli start-query @('--cli-input-json', "file://$queryFile")
+            $startedQuery = Invoke-LogsCliWithRetry start-query @('--cli-input-json', "file://$queryFile") $clock
             $queryId = $startedQuery.queryId
             if (!$queryId) { throw 'CloudWatch Logs Insights did not return a query ID.' }
 
             do {
-                $response = Invoke-LogsCli get-query-results @('--query-id', $queryId)
+                $response = Invoke-LogsCliWithRetry get-query-results @('--query-id', $queryId) $clock
                 if ($response.status -eq 'Complete') { break }
                 if ($response.status -notin @('Scheduled', 'Running')) {
                     throw 'The CloudWatch Logs Insights query did not complete successfully.'
@@ -175,7 +192,7 @@ function Find-CloudWatchRequests($CreatedId, $InvalidId) {
                 $fields = @{}
                 foreach ($column in $row) { $fields[$column.field] = $column.value }
                 $groupName = ($fields['@log'] -split ':', 2)[-1]
-                $check = switch -CaseSensitive ($fields['requestId']) {
+                $check = switch -CaseSensitive ($fields['traceId']) {
                     $CreatedId { 'created' }
                     $InvalidId { 'invalidSession' }
                 }
