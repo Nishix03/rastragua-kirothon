@@ -1,0 +1,344 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import type { Parcel, Priority } from '../../lib/types';
+import { plotCode, priorityLabel, priorityShort, signalDefs } from './copy';
+import { BRAND_PATHS, PIN_TIP } from './BrandMark';
+
+// Plano cenital esquemático. Cada parcela es un cuadrilátero algo irregular con surcos,
+// y las tres señales se dibujan a partir de los datos: manchas de agua, estrías de lluvia
+// y desagüe al canal abierto u obstruido. Sin escala geográfica.
+
+export interface FieldMapProps {
+  parcels: Parcel[];
+  selectedId: string;
+  linkedId: string | null;
+  scheduledIds: ReadonlySet<string>;
+  freshId: string | null;
+  labelledBy: string;
+  describedBy: string;
+  onSelect(id: string): void;
+  onLink(id: string | null): void;
+}
+
+type Point = [number, number];
+const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+const PAD = 26;
+const CANAL = 46;
+const FALLBACK_WIDTH = 560;
+
+function hash(text: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i += 1) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+function random(seed: number) {
+  let a = seed || 1;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const r1 = (n: number) => Math.round(n * 10) / 10;
+const poly = (pts: Point[]) => `M${pts.map(([x, y]) => `${r1(x)} ${r1(y)}`).join(' L')} Z`;
+const lerp = (a: Point, b: Point, t: number): Point => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+
+function blob(cx: number, cy: number, rx: number, ry: number, rnd: () => number): string {
+  const n = 7;
+  const pts: Point[] = Array.from({ length: n }, (_, k) => {
+    const angle = (k / n) * Math.PI * 2;
+    const s = 0.74 + rnd() * 0.38;
+    return [cx + Math.cos(angle) * rx * s, cy + Math.sin(angle) * ry * s];
+  });
+  let d = `M${r1(pts[0][0])} ${r1(pts[0][1])}`;
+  for (let i = 0; i < n; i += 1) {
+    const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n], p3 = pts[(i + 2) % n];
+    const c1: Point = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6];
+    const c2: Point = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+    d += ` C${r1(c1[0])} ${r1(c1[1])} ${r1(c2[0])} ${r1(c2[1])} ${r1(p2[0])} ${r1(p2[1])}`;
+  }
+  return `${d} Z`;
+}
+
+interface Cell { x: number; y: number; row: number; col: number }
+interface Plot {
+  parcel: Parcel; index: number; code: string; cell: Cell;
+  d: string; outline: string; focus: string; angle: number; centre: Point; furrows: string;
+  water: { wet: string; pools: string[]; glints: string[] } | null;
+  outlet: { from: Point; to: Point; mid: Point; toCanal: boolean };
+  bbox: { x: number; y: number; w: number; h: number };
+}
+
+function columnsFor(count: number, width: number): number {
+  const wanted = count <= 4 ? 2 : count <= 6 ? 3 : 4;
+  return Math.max(Math.min(count, 2), Math.min(wanted, Math.floor((width - PAD * 2) / 150)));
+}
+
+function useLayout(parcels: Parcel[], width: number) {
+  return useMemo(() => {
+    const count = parcels.length;
+    const cols = Math.max(1, columnsFor(count, width));
+    const rows = Math.max(1, Math.ceil(count / cols));
+    const cw = (width - PAD * 2) / cols;
+    const ch = Math.round(Math.min(250, Math.max(138, cw * (cols <= 2 ? 0.92 : 0.8))));
+    const gap = Math.max(9, Math.min(15, cw * 0.06));
+    const canalAfter = rows === 1 ? 1 : Math.ceil(rows / 2);
+    const height = PAD * 2 + rows * ch + CANAL;
+    const canalY = PAD + canalAfter * ch + CANAL / 2;
+    const cell = (i: number): Cell => {
+      const col = i % cols, row = Math.floor(i / cols);
+      return { x: PAD + col * cw, y: PAD + row * ch + (row >= canalAfter ? CANAL : 0), row, col };
+    };
+    const jitter = Math.min(7, cw * 0.035);
+    const plots: Plot[] = parcels.map((parcel, index) => {
+      const rnd = random(hash(parcel.id));
+      const c = cell(index);
+      const j = () => (rnd() - 0.5) * 2 * jitter;
+      const pts: Point[] = [
+        [c.x + gap + j(), c.y + gap + j()], [c.x + cw - gap + j(), c.y + gap + j()],
+        [c.x + cw - gap + j(), c.y + ch - gap + j()], [c.x + gap + j(), c.y + ch - gap + j()],
+      ];
+      const centre: Point = [pts.reduce((s, p) => s + p[0], 0) / 4, pts.reduce((s, p) => s + p[1], 0) / 4];
+      const grow = (by: number) => poly(pts.map(([x, y]) => {
+        const dx = x - centre[0], dy = y - centre[1], len = Math.hypot(dx, dy) || 1;
+        return [x + (dx / len) * by, y + (dy / len) * by] as Point;
+      }));
+      const outline = grow(6);
+      const focus = grow(11);
+      const angles = [-8, 6, 82, 96, -14, 12, 88, 2];
+      const angle = angles[hash(parcel.id + 'a') % angles.length];
+      // Surcos curvos suaves (mismo idioma que la marca): curvas que cubren la parcela rotada.
+      const reach = Math.hypot(cw, ch) / 2 + 12;
+      const bow = (rnd() - 0.5) * 22 + (rnd() > 0.5 ? 9 : -9);
+      let furrows = '';
+      for (let off = -reach; off <= reach; off += 11) {
+        const fy = centre[1] + off;
+        furrows += `M${r1(centre[0] - reach)} ${r1(fy)} Q${r1(centre[0])} ${r1(fy + bow)} ${r1(centre[0] + reach)} ${r1(fy)} `;
+      }
+      let water: Plot['water'] = null;
+      if (parcel.observations.standingWater) {
+        const wx = centre[0] + (rnd() - 0.3) * cw * 0.16;
+        const wy = centre[1] + ch * 0.1;
+        const pools = [blob(wx, wy, cw * 0.2, ch * 0.15, rnd), blob(wx - cw * 0.2, wy - ch * 0.03 + rnd() * 6, cw * 0.075, ch * 0.065, rnd)];
+        const wet = blob(wx - cw * 0.04, wy, cw * 0.34, ch * 0.27, rnd);
+        const glints = [
+          `M${r1(wx - cw * 0.1)} ${r1(wy - ch * 0.06)} q${r1(cw * 0.05)} ${r1(-ch * 0.035)} ${r1(cw * 0.12)} ${r1(-ch * 0.02)}`,
+          `M${r1(wx + cw * 0.02)} ${r1(wy + ch * 0.05)} q${r1(cw * 0.03)} ${r1(-ch * 0.015)} ${r1(cw * 0.07)} 0`,
+        ];
+        water = { wet, pools, glints };
+      }
+      const toCanal = c.row === canalAfter - 1 || c.row === canalAfter;
+      const below = c.row >= canalAfter;
+      const from = below ? lerp(pts[0], pts[1], 0.3) : lerp(pts[3], pts[2], 0.3);
+      const to: Point = toCanal ? [from[0], canalY + (below ? 1 : -1) * CANAL * 0.2] : [from[0], from[1] + (below ? -1 : 1) * gap];
+      const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+      return {
+        parcel, index, code: plotCode(parcel, index), cell: c, d: poly(pts), outline, focus, angle, centre, furrows: furrows.trim(), water,
+        outlet: { from, to, mid: lerp(from, to, 0.5), toCanal },
+        bbox: { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) },
+      };
+    });
+    const fallow = Array.from({ length: cols * rows - count }, (_, k) => {
+      const c = cell(count + k);
+      return poly([[c.x + gap + 3, c.y + gap - 2], [c.x + cw - gap - 2, c.y + gap + 4], [c.x + cw - gap + 1, c.y + ch - gap - 3], [c.x + gap - 2, c.y + ch - gap + 1]]);
+    });
+    let canal = `M0 ${canalY}`;
+    const step = 110;
+    for (let x = 0, k = 0; x < width; x += step, k += 1) canal += ` Q${x + step / 2} ${canalY + (k % 2 ? 4 : -4)} ${x + step} ${canalY}`;
+    const contours = [0.18, 0.42, 0.66, 0.9].map((f, k) => {
+      const y = height * f;
+      let d = `M-10 ${r1(y)}`;
+      for (let x = 0; x < width + 120; x += 120) d += ` q60 ${k % 2 ? 14 : -12} 120 ${k % 2 ? 4 : -6}`;
+      return d;
+    });
+    return { cols, rows, cw, ch, gap, width, height, canalY, canal, plots, fallow, contours };
+  }, [parcels, width]);
+}
+
+const hatchFor: Record<Priority, string | null> = { ALTA: 'alta', MEDIA: 'media', BAJA: null };
+
+export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, freshId, labelledBy, describedBy, onSelect, onLink }: FieldMapProps) {
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const plotRefs = useRef(new Map<string, SVGGElement>());
+  const [width, setWidth] = useState(FALLBACK_WIDTH);
+  const [focusId, setFocusId] = useState(selectedId);
+  const [live, setLive] = useState(true);
+  const uid = 'pcmap';
+  const layout = useLayout(parcels, width);
+
+  useEffect(() => { setFocusId(selectedId); }, [selectedId]);
+
+  useIsoLayoutEffect(() => {
+    const element = wrapRef.current;
+    if (!element) return;
+    const measure = () => { const w = Math.round(element.clientWidth); if (w > 200) setWidth(w); };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  // Las animaciones ambientales (lluvia, corriente) solo corren con el plano en pantalla.
+  useEffect(() => {
+    const element = wrapRef.current;
+    if (!element || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setLive(entry.isIntersecting), { rootMargin: '80px' });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  function move(event: KeyboardEvent<SVGGElement>, index: number) {
+    const last = parcels.length - 1;
+    const keys: Record<string, number> = {
+      ArrowRight: index + 1, ArrowLeft: index - 1, ArrowDown: index + layout.cols, ArrowUp: index - layout.cols, Home: 0, End: last,
+    };
+    if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); onSelect(parcels[index].id); return; }
+    if (!(event.key in keys)) return;
+    event.preventDefault();
+    const next = keys[event.key];
+    if (next < 0 || next > last || next === index) return;
+    const id = parcels[next].id;
+    setFocusId(id);
+    plotRefs.current.get(id)?.focus();
+  }
+
+  const { width: W, height: H } = layout;
+  const tabbable = parcels.some(p => p.id === focusId) ? focusId : parcels[0]?.id;
+
+  return <div className="pc-field" ref={wrapRef} data-live={live ? 'true' : 'false'}>
+    <svg className="pc-field__svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="group" aria-labelledby={labelledBy} aria-describedby={describedBy}>
+      <defs>
+        <pattern id={`${uid}-rain`} width="26" height="34" patternUnits="userSpaceOnUse">
+          <path d="M8 3 6 10M21 19l-2 7" className="pc-rain-streak" />
+          <circle cx="15" cy="12" r="1.3" className="pc-rain-drop" />
+        </pattern>
+        <pattern id={`${uid}-hatch-alta`} width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <path d="M0 0v7" className="pc-hatch pc-hatch--alta" />
+        </pattern>
+        <pattern id={`${uid}-hatch-media`} width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+          <path d="M0 0v12" className="pc-hatch pc-hatch--media" />
+        </pattern>
+        <pattern id={`${uid}-fallow`} width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(30)">
+          <path d="M0 4.5h9" className="pc-fallow-line" />
+        </pattern>
+        <pattern id={`${uid}-ticks`} width="24" height="24" patternUnits="userSpaceOnUse">
+          <path d="M12 10v4M10 12h4" className="pc-ground-tick" />
+        </pattern>
+        <filter id={`${uid}-lift`} x="-20%" y="-20%" width="140%" height="150%">
+          <feGaussianBlur stdDeviation="6" />
+        </filter>
+        {layout.plots.map(plot => <g key={plot.parcel.id}>
+          <clipPath id={`${uid}-clip-${plot.index}`}><path d={plot.d} /></clipPath>
+        </g>)}
+      </defs>
+
+      <rect className="pc-ground" x="0" y="0" width={W} height={H} />
+      <rect x="0" y="0" width={W} height={H} fill={`url(#${uid}-ticks)`} />
+      {layout.contours.map((d, k) => <path key={k} d={d} className="pc-contour" />)}
+
+      <g className="pc-frame" aria-hidden="true">
+        <rect x="7" y="7" width={W - 14} height={H - 14} className="pc-frame__line" />
+        {Array.from({ length: layout.cols }, (_, c) => <text key={`c${c}`} className="pc-frame__ref" x={PAD + layout.cw * (c + 0.5)} y="19">{String.fromCharCode(65 + c)}</text>)}
+        {Array.from({ length: layout.rows }, (_, r) => {
+          const y = PAD + layout.ch * (r + 0.5) + (r >= (layout.rows === 1 ? 1 : Math.ceil(layout.rows / 2)) ? CANAL : 0);
+          return <text key={`r${r}`} className="pc-frame__ref" x="16" y={y + 4}>{r + 1}</text>;
+        })}
+        <g transform={`translate(${W - 22} 24)`} className="pc-north">
+          <path d="M0 -10 5 5 0 2 -5 5Z" />
+          <text y="17">N</text>
+        </g>
+      </g>
+
+      <g className="pc-canal" aria-hidden="true">
+        <path d={layout.canal} className="pc-canal__bank" />
+        <path d={layout.canal} className="pc-canal__water" />
+        <path d={layout.canal} className="pc-canal__flow" />
+        <text x={W - PAD - 6} y={layout.canalY + 4} className="pc-canal__label">Canal de riego</text>
+      </g>
+
+      {layout.fallow.map((d, k) => <g key={`f${k}`} className="pc-fallow" aria-hidden="true">
+        <path d={d} className="pc-fallow__soil" />
+        <path d={d} fill={`url(#${uid}-fallow)`} />
+        <path d={d} className="pc-fallow__edge" />
+      </g>)}
+
+      {layout.plots.map(plot => {
+        const { parcel } = plot;
+        const p = parcel.priority.toLowerCase();
+        const selected = parcel.id === selectedId;
+        const scheduled = scheduledIds.has(parcel.id);
+        const signals = signalDefs.filter(s => parcel.observations[s.key]).map(s => s.label.toLowerCase());
+        const name = `${parcel.name}. ${parcel.crop}. ${priorityLabel[parcel.priority]}. ${signals.length ? `Señales: ${signals.join(', ')}` : 'Sin señales de riesgo'}${scheduled ? '. Inspección programada' : ''}`;
+        const hatch = hatchFor[parcel.priority];
+        const { x, y } = plot.cell;
+        const { cw, ch, gap } = layout;
+        const roomy = cw >= 190;
+        const limited = parcel.observations.drainageLimited;
+        const pin = { x: x + cw - gap - (roomy ? 30 : 22), y: y + ch - gap - 14, s: roomy ? 2.5 : 2 };
+        const angle = Math.atan2(plot.outlet.to[1] - plot.outlet.from[1], plot.outlet.to[0] - plot.outlet.from[0]) * 180 / Math.PI;
+        return <g key={parcel.id} data-plot-id={parcel.id}
+          className={`pc-plot pc-plot--${p}${selected ? ' is-selected' : ''}${linkedId === parcel.id ? ' is-linked' : ''}${scheduled ? ' is-scheduled' : ''}${freshId === parcel.id ? ' is-fresh' : ''}`}>
+          <g className="pc-plot__hit"
+          ref={node => { if (node) plotRefs.current.set(parcel.id, node); else plotRefs.current.delete(parcel.id); }}
+          role="button" tabIndex={parcel.id === tabbable ? 0 : -1} aria-pressed={selected} aria-label={name}
+          onClick={() => { setFocusId(parcel.id); onSelect(parcel.id); }}
+          onKeyDown={event => move(event, plot.index)}
+          onFocus={() => { setFocusId(parcel.id); onLink(parcel.id); }} onBlur={() => onLink(null)}
+          onPointerEnter={() => onLink(parcel.id)} onPointerLeave={() => onLink(null)}>
+          <g className={`pc-outlet${limited ? ' pc-outlet--blocked' : ' pc-outlet--open'}`}>
+            <path d={`M${r1(plot.outlet.from[0])} ${r1(plot.outlet.from[1])} L${r1(plot.outlet.to[0])} ${r1(plot.outlet.to[1])}`} className="pc-outlet__bed" />
+            {limited
+              ? <g transform={`translate(${r1(plot.outlet.mid[0])} ${r1(plot.outlet.mid[1])}) rotate(${r1(angle + 90)})`} className="pc-outlet__dam">
+                <rect x="-12" y="-3.6" width="24" height="7.2" rx="1.6" />
+                <path d="M-4.5 -10.5 4.5 -1.5M4.5 -10.5 -4.5 -1.5" transform="translate(0 -3)" className="pc-outlet__x" />
+              </g>
+              : <path d={`M${r1(plot.outlet.from[0])} ${r1(plot.outlet.from[1])} L${r1(plot.outlet.to[0])} ${r1(plot.outlet.to[1])}`} className="pc-outlet__flow" />}
+          </g>
+          <path d={plot.focus} className="pc-plot__focus-halo" />
+          <path d={plot.focus} className="pc-plot__focus" />
+          <path d={plot.d} className="pc-plot__shadow" filter={`url(#${uid}-lift)`} />
+          <g className="pc-plot__body">
+            <path d={plot.d} className="pc-plot__soil" />
+            <g clipPath={`url(#${uid}-clip-${plot.index})`}>
+              <g transform={`rotate(${plot.angle} ${r1(plot.centre[0])} ${r1(plot.centre[1])})`}>
+                <path d={plot.furrows} className="pc-plot__furrows" />
+                <path d={plot.furrows} className="pc-plot__sprouts" />
+              </g>
+              {plot.water ? <g className="pc-sig-water">
+                <path d={plot.water.wet} className="pc-sig-water__wet" />
+                {plot.water.pools.map((d, k) => <path key={k} d={d} className="pc-sig-water__pool" />)}
+                {plot.water.glints.map((d, k) => <path key={k} d={d} className="pc-sig-water__glint" style={{ animationDelay: `${k * 1.3}s` }} />)}
+              </g> : null}
+              {parcel.observations.recentHeavyRain ? <g className="pc-sig-rain">
+                <rect x={plot.bbox.x - 18} y={plot.bbox.y - 34} width={plot.bbox.w + 36} height={plot.bbox.h + 68} fill={`url(#${uid}-rain)`} />
+              </g> : null}
+              {hatch ? <path d={plot.d} stroke={`url(#${uid}-hatch-${hatch})`} className="pc-plot__hatch" /> : null}
+            </g>
+            <path d={plot.d} className="pc-plot__edge" />
+            <path d={plot.outline} className="pc-plot__trace" pathLength={1} />
+          </g>
+          </g>
+          {/* Rótulos fuera del botón: el nombre accesible viene de aria-label y el texto visible es decorativo. */}
+          <g className="pc-plot__labels" aria-hidden="true">
+            <g className="pc-plot__tag" transform={`translate(${r1(x + gap + 9)} ${r1(y + gap + 10)})`}>
+              <rect width="60" height="44" rx="3" className="pc-plot__chip" />
+              <text x="8" y="20" className="pc-plot__code">{plot.code}</text>
+              <text x="8" y="36" className="pc-plot__prio">{priorityShort[parcel.priority].toUpperCase()}</text>
+            </g>
+            {roomy ? <text x={r1(x + gap + 12)} y={r1(y + ch - gap - 14)} className="pc-plot__crop">{parcel.crop}</text> : null}
+            {scheduled && roomy ? <text x={r1(pin.x + 12)} y={r1(pin.y - 16.5 * pin.s)} className="pc-plot__done">PROGRAMADA</text> : null}
+            {selected || scheduled ? <g transform={`translate(${r1(pin.x - PIN_TIP.x * pin.s)} ${r1(pin.y - PIN_TIP.y * pin.s)}) scale(${pin.s})`}>
+              <g className={`pc-pin${scheduled ? ' is-filled' : ''}`} data-stamp-target={scheduled ? '' : undefined}>
+                <ellipse cx={PIN_TIP.x} cy={PIN_TIP.y + 0.4} rx="3.2" ry="0.9" className="pc-pin__shadow" />
+                <path d={BRAND_PATHS.pin} className="pc-pin__fill" />
+                <path d={BRAND_PATHS.pin} className="pc-pin__drop" vectorEffect="non-scaling-stroke" />
+                <path d={BRAND_PATHS.pinPunto} className="pc-pin__dot" vectorEffect="non-scaling-stroke" />
+              </g>
+            </g> : null}
+          </g>
+        </g>;
+      })}
+    </svg>
+  </div>;
+}

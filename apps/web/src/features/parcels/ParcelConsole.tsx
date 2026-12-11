@@ -1,36 +1,56 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type Ref } from 'react';
 import { asApiError, createFixtureApi, createLiveApi, getSessionId, type ParcelApi } from '../../lib/parcel-api';
-import { type ApiError, type Inspection, type Priority, type Reason, type Scenario } from '../../lib/types';
+import { type ApiError, type Inspection, type Parcel, type Scenario } from '../../lib/types';
+import { BRAND_MARK_READY, BrandMark, BrandSymbol } from './BrandMark';
+import { formatTime, inspectionsLabel, plotCode, priorityLabel, priorityShort, reasonLabel, ruleFor, signalDefs } from './copy';
+import FieldMap from './FieldMap';
+import { AlertIcon, ArrowIcon, PinIcon, SignalIcon } from './icons';
+import { firstOnScreen, flyToken } from './motion';
 import './ParcelConsole.css';
 
 export type DataMode = 'fixture' | 'live';
 export interface ParcelConsoleProps { mode: DataMode; apiBaseUrl: string }
 
-const priorities: Record<Priority, string> = { ALTA: 'Prioridad alta', MEDIA: 'Prioridad media', BAJA: 'Prioridad baja' };
-const reasons: Record<Reason, string> = {
-  STANDING_WATER: 'Agua acumulada en la parcela',
-  RECENT_HEAVY_RAIN: 'Lluvia fuerte reciente',
-  DRAINAGE_LIMITED: 'Drenaje limitado',
-  NO_SIGNALS: 'Sin señales de riesgo',
-};
 type Failure = { error: ApiError; parcelId?: string; parcelName?: string };
 type Loaded = { scenario: Scenario; inspections: Inspection[]; api: ParcelApi; sessionId: string };
 
-function ErrorNotice({ failure, retry }: { failure: Failure; retry: () => void }) {
+function ErrorNotice({ failure, retry, retryRef }: { failure: Failure; retry: () => void; retryRef?: Ref<HTMLButtonElement> }) {
   const [copyStatus, setCopyStatus] = useState('');
   const requestId = failure.error.requestId;
   async function copy() {
     try { await navigator.clipboard.writeText(requestId!); setCopyStatus('Identificador copiado.'); }
     catch { setCopyStatus('No se pudo copiar. Selecciona el identificador y cópialo manualmente.'); }
   }
-  return <div className="parcel-console__error" role="alert">
-    <p>{failure.parcelName ? `No se confirmó la inspección de ${failure.parcelName}. ` : ''}{failure.error.message}</p>
-    {requestId ? <p>Identificador de solicitud: <code>{requestId}</code></p> : null}
-    <div className="parcel-console__actions">
-      <button className="parcel-console__button" type="button" onClick={retry}>Reintentar</button>
-      {requestId ? <button className="parcel-console__secondary" type="button" onClick={copy}>Copiar identificador de solicitud</button> : null}
+  return <div className="pc-error" role="alert">
+    <AlertIcon className="pc-error__icon" />
+    <div className="pc-error__body">
+      <p className="pc-error__title">{failure.parcelName ? `No se confirmó la inspección de ${failure.parcelName}.` : 'No se pudo cargar el escenario.'}</p>
+      <p className="pc-error__message">{failure.error.message}</p>
+      {requestId ? <p className="pc-error__id">Identificador de solicitud: <code>{requestId}</code></p> : null}
+      <div className="pc-error__actions">
+        <button ref={retryRef} className="pc-btn pc-btn--small" type="button" onClick={retry}>Reintentar</button>
+        {requestId ? <button className="pc-btn pc-btn--ghost pc-btn--small" type="button" onClick={copy}>Copiar identificador de solicitud</button> : null}
+      </div>
+      {copyStatus ? <p className="pc-error__copy" role="status">{copyStatus}</p> : null}
     </div>
-    {copyStatus ? <p role="status">{copyStatus}</p> : null}
+  </div>;
+}
+
+/** Sello de cuaderno: anillo con texto y, en el centro, el pin de inspección (o el símbolo de la marca). */
+function Stamp({ time, fresh }: { time: string; fresh: boolean }) {
+  const ring = 'INSPECCIÓN PROGRAMADA · RASTRAGUA · ';
+  return <div className={`pc-stamp${fresh ? ' is-fresh' : ''}`} aria-hidden="true">
+    <svg viewBox="0 0 160 160" className="pc-stamp__svg">
+      <defs><path id="pc-stamp-ring" d="M80 80 m-57 0 a57 57 0 1 1 114 0 a57 57 0 1 1 -114 0" /></defs>
+      <circle cx="80" cy="80" r="75" className="pc-stamp__rim" />
+      <circle cx="80" cy="80" r="69" className="pc-stamp__rim pc-stamp__rim--thin" />
+      <circle cx="80" cy="80" r="46" className="pc-stamp__rim pc-stamp__rim--thin" />
+      <text className="pc-stamp__ring"><textPath href="#pc-stamp-ring" textLength="352">{ring}</textPath></text>
+      {BRAND_MARK_READY
+        ? <g transform="translate(55 44) scale(.78)" className="pc-stamp__mark"><BrandSymbol pinClassName="pc-stamp__pin" /></g>
+        : null}
+      <text x="80" y="110" className="pc-stamp__time">{time}</text>
+    </svg>
   </div>;
 }
 
@@ -41,8 +61,17 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const [attempt, setAttempt] = useState(0);
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [confirmedId, setConfirmedId] = useState<string | null>(null);
+  const [freshId, setFreshId] = useState<string | null>(null);
+  const [linkedId, setLinkedId] = useState<string | null>(null);
   const submitting = useRef(false);
   const generation = useRef(0);
+  const actionHadFocus = useRef(false);
+  const rootRef = useRef<HTMLElement>(null);
+  const ctaRef = useRef<HTMLButtonElement>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
+  const retryRef = useRef<HTMLButtonElement>(null);
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const ids = { queue: `${uid}-cola`, map: `${uid}-plano`, help: `${uid}-ayuda`, detail: `${uid}-detalle` };
 
   useEffect(() => {
     let active = true;
@@ -71,6 +100,8 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     if (!loaded || submitting.current) return;
     submitting.current = true;
     const currentGeneration = generation.current;
+    const focused = typeof document === 'undefined' ? null : document.activeElement;
+    actionHadFocus.current = focused !== null && (focused === ctaRef.current || focused === retryRef.current);
     setPendingId(parcelId);
     setConfirmedId(null);
     setFailure(null);
@@ -81,6 +112,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
           ...current, inspections: [...current.inspections.filter(i => i.parcelId !== parcelId), result.data],
         } : current);
         setConfirmedId(parcelId);
+        setFreshId(parcelId);
       }
     } catch (error) {
       if (currentGeneration === generation.current) setFailure({ error: asApiError(error), parcelId, parcelName: loaded.scenario.parcels.find(p => p.id === parcelId)?.name });
@@ -89,75 +121,173 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     }
   }
 
-  const selected = loaded?.scenario.parcels.find(p => p.id === selectedId);
-  const scheduled = (id: string) => loaded?.inspections.some(i => i.parcelId === id) ?? false;
-  const confirmedParcel = scheduled(selectedId) ? selected : loaded?.scenario.parcels.find(p => p.id === confirmedId);
-  const retry = () => failure?.parcelId ? void schedule(failure.parcelId) : setAttempt(value => value + 1);
+  // Clímax: el sello cae sobre la ficha, el pin cae sobre la parcela y una ficha viaja a la cola. Solo tras la respuesta.
+  useEffect(() => {
+    if (!freshId) return;
+    const root = rootRef.current;
+    const focused = document.activeElement;
+    if (actionHadFocus.current && (!focused || focused === document.body || !root?.contains(focused))) statusRef.current?.focus({ preventScroll: true });
+    actionHadFocus.current = false;
+    const escape = (value: string) => typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(value) : value;
+    const target = firstOnScreen([
+      root?.querySelector('[data-counter]'),
+      root?.querySelector(`[data-queue-id="${escape(freshId)}"] .pc-done-chip`),
+      root?.querySelector(`[data-plot-id="${escape(freshId)}"] [data-stamp-target]`),
+    ]);
+    const origin = statusRef.current?.querySelector('.pc-achieve__seal') ?? statusRef.current;
+    const launch = window.setTimeout(() => flyToken(origin, target, root, '✓'), 240);
+    const settle = window.setTimeout(() => setFreshId(null), 2600);
+    return () => { window.clearTimeout(launch); window.clearTimeout(settle); };
+  }, [freshId]);
 
-  return <section className="parcel-console" aria-labelledby="consola-titulo">
-    <header className="parcel-console__header">
-      <p className="parcel-console__eyebrow">Escenario simulado · {mode === 'fixture' ? 'datos locales' : 'conectado a la API'}</p>
-      <h2 id="consola-titulo">{loaded?.scenario.name ?? 'Consola de parcelas'}</h2>
-      <p>Revisa las señales de cada parcela y programa la siguiente inspección.</p>
+  // Tras un error de envío, el foco pasa a «Reintentar» si la acción tenía el foco.
+  useEffect(() => {
+    if (failure?.parcelId && actionHadFocus.current) { retryRef.current?.focus(); actionHadFocus.current = false; }
+  }, [failure]);
+
+  const parcels = useMemo(() => loaded?.scenario.parcels ?? [], [loaded]);
+  const selectedIndex = parcels.findIndex(p => p.id === selectedId);
+  const selected: Parcel | undefined = parcels[selectedIndex];
+  const scheduledIds = useMemo(() => new Set(loaded?.inspections.map(i => i.parcelId) ?? []), [loaded]);
+  const timeOf = (id: string) => formatTime(loaded?.inspections.find(i => i.parcelId === id)?.createdAt ?? '');
+  const isScheduled = selected ? scheduledIds.has(selected.id) : false;
+  const confirmedParcel = isScheduled ? selected : parcels.find(p => p.id === confirmedId);
+  const confirmedTime = confirmedParcel ? timeOf(confirmedParcel.id) : '';
+  const retry = () => failure?.parcelId ? void schedule(failure.parcelId) : setAttempt(value => value + 1);
+  const scheduledCount = loaded?.inspections.length ?? 0;
+  const tally = (['ALTA', 'MEDIA', 'BAJA'] as const).map(p => ({ p, n: parcels.filter(x => x.priority === p).length })).filter(t => t.n > 0);
+  const pendingParcel = parcels.find(p => p.id === pendingId);
+
+  return <section ref={rootRef} className="parcel-console" aria-labelledby="consola-titulo" data-mode={mode}>
+    <header className="pc-head">
+      <div className="pc-head__eyebrow">
+        <BrandMark className="pc-head__mark" />
+        <p className="pc-eyebrow">Escenario simulado · {mode === 'fixture' ? 'datos locales' : 'conectado a la API'}</p>
+      </div>
+      <h2 id="consola-titulo" className="pc-title">{loaded?.scenario.name ?? 'Consola de parcelas'}</h2>
+      <p className="pc-lead">Revisa las señales de cada parcela y programa la siguiente inspección.</p>
+      {loaded && parcels.length ? <p className="pc-tally">
+        <span className="pc-tally__total">{parcels.length} {parcels.length === 1 ? 'parcela' : 'parcelas'}</span>
+        {tally.map(t => <span key={t.p} className={`pc-tally__item pc-tally__item--${t.p.toLowerCase()}`}>{t.n} {priorityShort[t.p].toLowerCase()}</span>)}
+      </p> : null}
     </header>
-    {failure ? <ErrorNotice key={`${failure.error.requestId}-${failure.parcelId}-${attempt}`} failure={failure} retry={retry} /> : null}
-    {!loaded && !failure ? <p role="status">Cargando escenario e inspecciones…</p> : null}
-    {loaded && loaded.scenario.parcels.length === 0 ? <>
+
+    {failure && !failure.parcelId ? <ErrorNotice key={`${failure.error.requestId}-${attempt}`} failure={failure} retry={retry} /> : null}
+    {!loaded && !failure ? <div className="pc-loading"><span className="pc-loading__dot" aria-hidden="true" /><p role="status">Cargando escenario e inspecciones…</p></div> : null}
+    {loaded && parcels.length === 0 ? <div className="pc-empty">
       <p role="status">No hay parcelas en este escenario. Vuelve a cargar para consultar los datos.</p>
-      <button className="parcel-console__secondary" type="button" onClick={() => setAttempt(v => v + 1)}>Reintentar</button>
-    </> : null}
-    {loaded && selected ? <div className="parcel-console__workspace">
-      <section className="parcel-console__queue" aria-labelledby="cola-titulo">
-        <h3 id="cola-titulo">Cola de parcelas</h3>
-        <p>{loaded.inspections.length} inspecciones programadas en esta sesión</p>
-        <ol className="parcel-console__list">
-          {loaded.scenario.parcels.map((parcel, index) => <li key={parcel.id}>
-            <button type="button" className={`parcel-console__parcel${selectedId === parcel.id ? ' parcel-console__parcel--selected' : ''}`} aria-pressed={selectedId === parcel.id} onClick={() => setSelectedId(parcel.id)}>
-              <span className="parcel-console__parcel-name">{parcel.name}<span className="parcel-console__order" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span></span>
-              <span>{parcel.crop}</span>
-              <span className={`parcel-console__priority parcel-console__priority--${parcel.priority.toLowerCase()}`}>{priorities[parcel.priority]}</span>
-              {scheduled(parcel.id) ? <span className="parcel-console__scheduled">✓ Programada</span> : null}
-            </button>
-          </li>)}
+      <button className="pc-btn pc-btn--ghost" type="button" onClick={() => setAttempt(v => v + 1)}>Reintentar</button>
+    </div> : null}
+
+    {loaded && selected ? <div className="pc-workspace">
+      <section className="pc-queue" aria-labelledby={ids.queue}>
+        <div className="pc-section-head">
+          <span className="pc-section-head__num" aria-hidden="true">01</span>
+          <h3 id={ids.queue} className="pc-section-head__title">Cola de parcelas</h3>
+        </div>
+        <p className="pc-counter">
+          <span className="pc-counter__num" data-counter>{scheduledCount}</span> <span className="pc-counter__text">{inspectionsLabel(scheduledCount).replace(/^\d+ /, '')} <span className="pc-counter__scope">en esta sesión</span></span>
+        </p>
+        <div className="pc-counter__track" aria-hidden="true">
+          {parcels.map(p => <span key={p.id} className={`pc-counter__slot${scheduledIds.has(p.id) ? ' is-on' : ''}`} />)}
+        </div>
+        <ol className="pc-list">
+          {parcels.map((parcel, index) => {
+            const isSel = selectedId === parcel.id;
+            const done = scheduledIds.has(parcel.id);
+            return <li key={parcel.id} data-queue-id={parcel.id}>
+              <button type="button"
+                className={`pc-item pc-item--${parcel.priority.toLowerCase()}${isSel ? ' is-selected' : ''}${linkedId === parcel.id ? ' is-linked' : ''}${done ? ' is-done' : ''}${freshId === parcel.id ? ' is-fresh' : ''}`}
+                aria-pressed={isSel} onClick={() => setSelectedId(parcel.id)}
+                onPointerEnter={() => setLinkedId(parcel.id)} onPointerLeave={() => setLinkedId(null)}
+                onFocus={() => setLinkedId(parcel.id)} onBlur={() => setLinkedId(null)}>
+                <span className="pc-item__name">{parcel.name}</span>
+                <span className="pc-item__crop">{parcel.crop}</span>
+                <span className={`pc-badge pc-badge--${parcel.priority.toLowerCase()} pc-item__prio`}>{priorityLabel[parcel.priority]}</span>
+                {done ? <span className="pc-done-chip"><PinIcon className="pc-done-chip__icon" filled />Programada</span> : null}
+                <span className="pc-item__rank" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+                <span className="pc-item__signals" aria-hidden="true">
+                  {signalDefs.map(s => <SignalIcon key={s.key} kind={s.key} className={`pc-mini${parcel.observations[s.key] ? ' is-on' : ''}`} />)}
+                </span>
+              </button>
+            </li>;
+          })}
         </ol>
       </section>
-      <section className="parcel-console__terrain" aria-labelledby="plano-titulo">
-        <h3 id="plano-titulo">Plano de parcelas</h3>
-        <p id="plano-ayuda">Esquema ilustrativo, sin escala geográfica. Selecciona con Tab y pulsa Intro o Espacio.</p>
-        <svg className="parcel-console__map" viewBox={`0 0 480 ${Math.ceil(loaded.scenario.parcels.length / 2) * 150 + 24}`} role="group" aria-labelledby="plano-titulo" aria-describedby="plano-ayuda">
-          {loaded.scenario.parcels.map((parcel, index) => {
-            const x = 18 + index % 2 * 232;
-            const y = 16 + Math.floor(index / 2) * 150;
-            return <g key={parcel.id} role="button" tabIndex={0} aria-pressed={selectedId === parcel.id} className={`parcel-console__plot parcel-console__plot--${parcel.priority.toLowerCase()}${selectedId === parcel.id ? ' parcel-console__plot--selected' : ''}`} onClick={() => setSelectedId(parcel.id)} onKeyDown={event => {
-              if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); setSelectedId(parcel.id); }
-            }}>
-              <path d={`M${x + 10} ${y} L${x + 206} ${y + 9} L${x + 214} ${y + 124} L${x} ${y + 132} Z`} />
-              <text x={x + 22} y={y + 42}>{parcel.name}{' '}</text>
-              <text className="parcel-console__map-priority" x={x + 22} y={y + 72}>{priorities[parcel.priority]}{' '}</text>
-              <text className="parcel-console__map-status" x={x + 22} y={y + 102}>{scheduled(parcel.id) ? '✓ Programada' : parcel.crop}</text>
-            </g>;
-          })}
-        </svg>
+
+      <section className="pc-map" aria-labelledby={ids.map}>
+        <div className="pc-section-head">
+          <span className="pc-section-head__num" aria-hidden="true">02</span>
+          <h3 id={ids.map} className="pc-section-head__title">Plano de parcelas</h3>
+        </div>
+        <FieldMap parcels={parcels} selectedId={selectedId} linkedId={linkedId} scheduledIds={scheduledIds} freshId={freshId}
+          labelledBy={ids.map} describedBy={ids.help} onSelect={setSelectedId} onLink={setLinkedId} />
+        <p id={ids.help} className="pc-map__help">Esquema ilustrativo, sin escala geográfica. Recorre las parcelas con las flechas y elige con Intro o Espacio.</p>
+        <ul className="pc-legend" aria-label="Leyenda del plano">
+          <li><span className="pc-legend__swatch pc-legend__swatch--alta" aria-hidden="true" />Alta</li>
+          <li><span className="pc-legend__swatch pc-legend__swatch--media" aria-hidden="true" />Media</li>
+          <li><span className="pc-legend__swatch pc-legend__swatch--baja" aria-hidden="true" />Baja</li>
+          <li className="pc-legend__break" aria-hidden="true" />
+          {signalDefs.map(s => <li key={s.key} className="pc-legend__signal"><SignalIcon kind={s.key} className={`pc-legend__icon pc-legend__icon--${s.key}`} />{s.code} · {s.label}</li>)}
+          <li className="pc-legend__signal"><PinIcon className="pc-legend__icon pc-legend__icon--pin" filled />Programada</li>
+        </ul>
       </section>
-      <section className="parcel-console__detail" aria-labelledby="detalle-titulo">
-        <p className="parcel-console__eyebrow">Detalle de la parcela</p>
-        <h3 id="detalle-titulo">{selected.name}</h3>
-        <p>Cultivo: <strong>{selected.crop}</strong></p>
-        <p className={`parcel-console__priority parcel-console__priority--${selected.priority.toLowerCase()}`}>{priorities[selected.priority]}</p>
-        <h4>Observaciones</h4>
-        <dl className="parcel-console__observations">
-          <div><dt>Agua acumulada</dt><dd>{selected.observations.standingWater ? 'Sí' : 'No'}</dd></div>
-          <div><dt>Lluvia fuerte reciente</dt><dd>{selected.observations.recentHeavyRain ? 'Sí' : 'No'}</dd></div>
-          <div><dt>Drenaje limitado</dt><dd>{selected.observations.drainageLimited ? 'Sí' : 'No'}</dd></div>
-        </dl>
-        <h4>Razones de la prioridad</h4>
-        <ul className="parcel-console__reasons">{selected.reasons.map(reason => <li key={reason}>{reasons[reason]}</li>)}</ul>
-        <p className="parcel-console__note">Reglas ilustrativas con datos ficticios. Las inspecciones se conservan durante 24 horas.</p>
-        <button className="parcel-console__button" type="button" disabled={pendingId !== null || scheduled(selected.id)} onClick={() => void schedule(selected.id)}>
-          {pendingId !== null ? 'Programando…' : scheduled(selected.id) ? 'Programada' : 'Programar inspección'}
-        </button>
-        <p className="parcel-console__confirmation" role="status">{pendingId ? 'Esperando confirmación de la inspección…' : confirmedParcel ? `Programada · ${confirmedParcel.name}. La inspección quedó registrada.` : ''}</p>
+
+      <section className={`pc-sheet${isScheduled ? ' has-stamp' : ''}`} aria-labelledby={ids.detail}>
+        <div key={selected.id} className="pc-sheet__body">
+          <p className="pc-sheet__eyebrow">Ficha de campo · {plotCode(selected, selectedIndex)}</p>
+          <h3 id={ids.detail} className="pc-sheet__title">{selected.name}</h3>
+          <p className="pc-sheet__crop">Cultivo <strong>{selected.crop}</strong></p>
+          <p className={`pc-badge pc-badge--lg pc-badge--${selected.priority.toLowerCase()}`}>{priorityLabel[selected.priority]}</p>
+
+          <h4 className="pc-sheet__label">Señales observadas</h4>
+          <dl className="pc-signals">
+            {signalDefs.map(s => {
+              const on = selected.observations[s.key];
+              return <div key={s.key} className={`pc-signal pc-signal--${s.key}${on ? ' is-on' : ''}`}>
+                <dt><span className="pc-signal__icon"><SignalIcon kind={s.key} /></span><span className="pc-signal__label">{s.label}</span></dt>
+                <dd><span className="pc-signal__lamp" aria-hidden="true" />{on ? 'Sí' : 'No'}</dd>
+              </div>;
+            })}
+          </dl>
+
+          {(() => {
+            const rule = ruleFor(selected);
+            return <p className={`pc-rule pc-rule--${selected.priority.toLowerCase()}`}>
+              <span className="pc-rule__pips" aria-hidden="true">{Array.from({ length: rule.total }, (_, k) => <span key={k} className={k < rule.active ? 'is-on' : ''} />)}</span>
+              <span className="pc-rule__text"><span>{rule.lead}</span> <span className="pc-rule__arrow" aria-hidden="true">→</span><span className="pc-sr">, por eso</span> <strong>{rule.outcome}</strong></span>
+            </p>;
+          })()}
+
+          <h4 className="pc-sheet__label">Por qué esta prioridad</h4>
+          <ul className="pc-reasons">{selected.reasons.map(reason => <li key={reason}>{reasonLabel[reason]}</li>)}</ul>
+          <p className="pc-note">Reglas ilustrativas con datos ficticios. Las inspecciones se conservan durante 24 horas.</p>
+        </div>
+        {isScheduled ? <Stamp key={`stamp-${selected.id}`} time={timeOf(selected.id)} fresh={freshId === selected.id} /> : null}
       </section>
+
+      <div className={`pc-action${pendingId ? ' is-pending' : ''}${isScheduled ? ' is-done' : ''}`}>
+        {failure?.parcelId ? <ErrorNotice key={`${failure.error.requestId}-${failure.parcelId}`} failure={failure} retry={retry} retryRef={retryRef} /> : null}
+        <div className="pc-action__row">
+          <p className="pc-action__target">
+            <span className="pc-action__code" aria-hidden="true">{plotCode(selected, selectedIndex)}</span>
+            <span className="pc-action__name">{pendingParcel && pendingParcel.id !== selected.id ? `Enviando ${pendingParcel.name}` : selected.name}</span>
+            <span className={`pc-action__prio pc-action__prio--${selected.priority.toLowerCase()}`}>{priorityShort[selected.priority]}</span>
+          </p>
+          <div ref={statusRef} role="status" tabIndex={-1} className={`pc-status${isScheduled ? ' pc-status--done' : ''}`}>
+            {pendingId ? <span className="pc-status__wait">Esperando confirmación de la inspección…</span>
+              : confirmedParcel ? <span className={`pc-achieve${freshId === confirmedParcel.id ? ' is-fresh' : ''}${isScheduled ? '' : ' pc-achieve--compact'}`}>
+                <PinIcon className="pc-achieve__seal" filled />
+                <span className="pc-achieve__text"><strong>Programada · {confirmedParcel.name}</strong>{confirmedTime ? <span className="pc-achieve__meta"> Registrada a las {confirmedTime}</span> : null}</span>
+              </span> : null}
+          </div>
+          {!isScheduled && failure?.parcelId !== selected.id ? <button ref={ctaRef} className={`pc-btn pc-cta${pendingId ? ' is-pending' : ''}`} type="button" disabled={pendingId !== null} onClick={() => void schedule(selected.id)}>
+            <span className="pc-cta__label">{pendingId !== null ? 'Programando…' : 'Programar inspección'}</span>
+            {pendingId === null ? <ArrowIcon className="pc-cta__arrow" /> : null}
+            <span className="pc-cta__progress" aria-hidden="true" />
+          </button> : null}
+        </div>
+      </div>
     </div> : null}
   </section>;
 }

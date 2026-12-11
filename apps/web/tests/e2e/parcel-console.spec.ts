@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 
 test('fixture: abrir, seleccionar, programar, recargar y aislar una sesión nueva', async ({ page, browser, baseURL }) => {
-  test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL), 'Recorrido de persistencia local exclusivo del build fixture.');
+  test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL) && !process.env.PLAYWRIGHT_FIXTURE, 'Recorrido de persistencia local exclusivo del build fixture (PLAYWRIGHT_FIXTURE=1 lo activa contra un preview fixture externo).');
   await page.goto('/');
   await page.getByRole('link', { name: 'Abrir escenario' }).click();
   await expect(page).toHaveURL(/#consola$/);
@@ -20,7 +20,8 @@ test('fixture: abrir, seleccionar, programar, recargar y aislar una sesión nuev
   await page.reload();
   await expect(page.getByRole('status')).toContainText('Programada · Parcela 01');
   await expect(parcel).toContainText('Programada');
-  await expect(page.getByRole('button', { name: 'Programada', exact: true })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Programar inspección' })).toHaveCount(0);
+  await expect(queue).toContainText('1 inspección programada');
   expect(await page.evaluate(() => localStorage.getItem('rastragua.sessionId'))).toBe(session);
 
   // Otra sesión en el mismo almacenamiento tampoco hereda la cola anterior.
@@ -47,4 +48,51 @@ test('el plano permite selección por teclado y no desborda la pantalla', async 
   await expect(page.getByRole('region', { name: 'Parcela 03', exact: true }).getByText('Sin señales de riesgo')).toBeVisible();
   await expect(page.getByRole('region', { name: 'Cola de parcelas' }).getByRole('button', { name: /^Parcela 03/ })).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('el plano se recorre con flechas y la selección se confirma con Intro', async ({ page }) => {
+  await page.goto('/#consola');
+  const map = page.getByRole('group', { name: 'Plano de parcelas' });
+  const first = map.getByRole('button', { name: /^Parcela 01/ });
+  await first.focus();
+  await page.keyboard.press('ArrowRight');
+  const second = map.getByRole('button', { name: /^Parcela 02/ });
+  await expect(second).toBeFocused();
+  await expect(second).toHaveAttribute('tabindex', '0');
+  await page.keyboard.press('End');
+  await expect(map.getByRole('button', { name: /^Parcela 03/ })).toBeFocused();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('region', { name: 'Parcela 02', exact: true })).toBeVisible();
+  await expect(second).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('en móvil la acción principal queda a mano tras elegir una parcela', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Barra de acción fija solo en anchos estrechos.');
+  test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL) && !process.env.PLAYWRIGHT_FIXTURE, 'Programa una inspección local.');
+  await page.goto('/#consola');
+  await page.getByRole('region', { name: 'Cola de parcelas' }).getByRole('button', { name: /^Parcela 02/ }).click();
+  const cta = page.getByRole('button', { name: 'Programar inspección' });
+  await expect(cta).toHaveCount(1);
+  await expect(cta).toBeInViewport();
+  const box = await cta.boundingBox();
+  const viewport = page.viewportSize()!;
+  expect(box!.y + box!.height).toBeGreaterThan(viewport.height - 120);
+  await cta.click();
+  await expect(page.getByRole('status')).toContainText('Programada · Parcela 02');
+  await expect(page.getByRole('status')).toBeInViewport();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('con movimiento reducido la confirmación aparece sin animación', async ({ page }) => {
+  test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL) && !process.env.PLAYWRIGHT_FIXTURE, 'Programa una inspección local.');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#consola');
+  await page.getByRole('button', { name: 'Programar inspección' }).click();
+  await expect(page.getByRole('status')).toContainText('Programada · Parcela 01');
+  const stamp = page.locator('.pc-stamp');
+  await expect(stamp).toBeVisible();
+  expect(await stamp.evaluate(el => getComputedStyle(el).animationName)).toBe('none');
+  expect(await stamp.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
 });
