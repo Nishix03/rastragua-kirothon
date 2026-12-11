@@ -12,6 +12,7 @@ import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { Code, Function, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { LogGroup, QueryDefinition, QueryString, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import { Alarm, ComparisonOperator, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
 import type { Construct } from 'constructs';
 
 interface RastraguaStackProps extends StackProps {
@@ -109,6 +110,26 @@ export class RastraguaStack extends Stack {
         display: '@timestamp, @log, traceId, @message',
       }),
       logGroups: [gatewayLogs, lambdaLogs],
+    });
+
+    // Alarmas tras validar los registros. Sin SNS: requiere una suscripción confirmada por una persona.
+    new Alarm(this, 'Api5xxAlarm', {
+      alarmName: 'Rastragua-API-5xx',
+      alarmDescription: 'La HTTP API devolvió al menos un 5xx en 5 minutos.',
+      metric: api.metricServerError({ period: Duration.minutes(5), statistic: 'Sum' }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: TreatMissingData.NOT_BREACHING,
+    });
+    new Alarm(this, 'HandlerErrorsAlarm', {
+      alarmName: 'Rastragua-Lambda-errores',
+      alarmDescription: 'La Lambda de la API falló al menos una vez en 5 minutos.',
+      metric: handler.metricErrors({ period: Duration.minutes(5), statistic: 'Sum' }),
+      threshold: 1,
+      evaluationPeriods: 1,
+      comparisonOperator: ComparisonOperator.GREATER_THAN_OR_EQUAL_TO_THRESHOLD,
+      treatMissingData: TreatMissingData.NOT_BREACHING,
     });
 
     new CfnOutput(this, 'ApiBaseUrl', { value: api.apiEndpoint });
