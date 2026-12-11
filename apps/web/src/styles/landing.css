@@ -99,19 +99,25 @@
 .hero__row:nth-child(2) { padding-left: .55em; }
 .hero__row:nth-child(3) { padding-left: 1.1em; }
 .hero__row:nth-child(4) { padding-left: 1.65em; font-style: italic; color: #efe3c8; }
-.hero__lead { font-size: var(--text-lg); line-height: 1.5; max-width: 34ch; color: #fff; }
+.hero__lead { font-size: var(--text-lg); line-height: 1.5; max-width: 26rem; color: #fff; }
 .hero__actions { margin-top: var(--space-1); }
-.hero__notice { font-size: var(--text-sm); max-width: 44ch; color: #ebe4d4; }
+.hero__notice { font-size: var(--text-sm); max-width: 25rem; color: #ebe4d4; }
 .hero__notice a { color: #fff; }
 .hero__notice a:hover { color: #efe3c8; }
 .hero__intro, .hero__act { display: contents; }
 .hero__cue { display: none; }
-@media (max-width: 479px) { .hero__meta { display: none; } }
+@media (max-width: 479px) {
+  .hero__meta { display: none; }
+  .hero__eyebrow { font-size: .6875rem; letter-spacing: .09em; }
+  /* Cortes fijos del titular en móvil: el salto no depende de la fuente (alternativa o Fraunces), así no hay CLS. */
+  .hero__row { white-space: nowrap; }
+  .hero__brk { display: block; }
+}
 
 /* CTA: el agua sube al pasar el ratón; la flecha avanza hacia la consola. */
 .cta {
   position: relative; isolation: isolate; overflow: hidden;
-  display: inline-flex; align-items: center; gap: var(--space-3);
+  display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-width: 12.75rem;
   min-height: 52px; padding: .45rem .5rem .45rem 1.4rem; border-radius: 999px;
   font-weight: 700; font-size: 1.0625rem; letter-spacing: .005em; text-decoration: none;
   color: var(--color-ink); background: var(--color-paper-light);
@@ -240,7 +246,8 @@
 /* Vista previa del producto sobre la zona inundada (solo escritorio apaisado): pin de marca, línea guía y ficha mínima
    con los datos de la primera parcela del escenario de ejemplo. Aparece tras el icon reveal y cede al plano con el scroll. */
 .peek { display: none; }
-@media (min-width: 900px) and (orientation: landscape) {
+/* Solo con sitio suficiente para no tapar el rótulo superior ni el titular. */
+@media (min-width: 1200px) and (min-height: 760px) and (orientation: landscape) {
   .peek {
     position: absolute; z-index: 3; left: var(--px); top: var(--py); width: 0; height: 0; display: block;
     color: var(--color-ink); text-decoration: none; opacity: calc(1 - var(--plan) * 2.2);
@@ -443,7 +450,7 @@
 .footer__word { font-size: 1.125rem; }
 .footer__claim { font-size: var(--text-sm); color: #d9d0bd; }
 .footer__notes { display: grid; gap: var(--space-3); font-size: var(--text-sm); color: #ece4d3; }
-.footer__notes li { display: grid; gap: var(--space-1); }
+.footer__notes li { display: grid; gap: var(--space-1); align-content: start; }
 .footer__label { font-family: var(--font-mono); font-size: .75rem; letter-spacing: .14em; text-transform: uppercase; color: #a9cfdb; }
 .footer a { color: #fff; }
 .footer a:hover { color: #efe3c8; }
@@ -485,4 +492,9 @@
     .drop__pin { animation: pin-fall linear none; animation-timeline: view(); animation-range: entry 0% cover 45%; }
     .drop__ripple { animation: ripple-out linear none; animation-timeline: view(); animation-range: entry 0% cover 50%; }
   }
+}
+
+/* Cifras de caja alta y tabulares en rótulos y códigos (P01, 01–04, A·B·C, contadores). */
+.kicker, .route__num, .hero__pid, .peek__head, .peek__signals, .stack, .legend, .hero__meta, .hero__eyebrow, .footer__legal, .drop__caption {
+  font-variant-numeric: lining-nums tabular-nums;
 }

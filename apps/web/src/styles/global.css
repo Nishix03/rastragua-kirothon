@@ -8,10 +8,16 @@ body {
   font-family: var(--font-sans);
   font-size: var(--text-base);
   line-height: 1.55;
+  font-variant-numeric: lining-nums;
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
   color: var(--color-ink);
   background: var(--color-paper);
 }
 h1, h2, h3, p, ol, ul { margin: 0; }
+/* Cifras de caja alta en títulos y monoespaciada (Parcela 01, P01, contadores); tabulares donde se alinean. */
+h1, h2, h3, h4 { font-variant-numeric: lining-nums; font-optical-sizing: auto; }
+code, kbd, samp { font-family: var(--font-mono); }
 ol, ul { padding: 0; list-style: none; }
 img, picture { display: block; max-width: 100%; }
 a { color: var(--color-earth-dark); text-decoration: underline; text-underline-offset: 0.18em; }
