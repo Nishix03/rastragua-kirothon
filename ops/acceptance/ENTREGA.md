@@ -16,7 +16,7 @@ Comando exacto. `$amplifyUrl` es el dominio de la rama `main` de Amplify (`.loca
 pwsh -NoProfile -File ops/acceptance/verify-public-release.ps1 -AmplifyUrl $amplifyUrl -ApiBaseUrl $apiBaseUrl
 ```
 
-Resultado observado el 2026-12-11 a las 17:58 UTC, con la publicación del SHA `5ac471847806f0668189bc2feabe1b7e97e9cb95` (job 3 de Amplify en `SUCCEED`):
+Resultado observado el 2026-12-11 a las 17:58 UTC, con la publicación del SHA `5ac471847806f0668189bc2feabe1b7e97e9cb95` (job 3 de Amplify en `SUCCEED`). Se repitió a las 18:11 UTC tras publicar el SHA `26815921ecfd058507338a04848bee9456d13dba` (API de Piero `c99f712`, job 4) con el mismo resultado 8 de 8 y el `X-Request-Id` `IO5sNi5PCYcEMdg=`.
 
 | Comprobación | Resultado |
 | --- | --- |
