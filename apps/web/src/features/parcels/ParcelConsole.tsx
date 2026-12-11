@@ -71,6 +71,8 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const [layers, setLayers] = useState<Record<SignalKey, boolean>>({ standingWater: true, recentHeavyRain: true, drainageLimited: true });
   // Hoja inferior de la ficha (solo móvil): abierta o recogida.
   const [sheetOpen, setSheetOpen] = useState(false);
+  // Razones plegables (solo se pliegan en el modo compacto de la ficha).
+  const [reasonsOpen, setReasonsOpen] = useState(false);
   const focusSheetOnOpen = useRef(false);
   const swipe = useRef<{ y: number; moved: boolean } | null>(null);
   const submitting = useRef(false);
@@ -127,7 +129,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     if (sheetOpen && focusSheetOnOpen.current) { focusSheetOnOpen.current = false; sheetRef.current?.focus({ preventScroll: true }); }
   }, [sheetOpen]);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const ids = { queue: `${uid}-cola`, map: `${uid}-plano`, help: `${uid}-ayuda`, detail: `${uid}-detalle`, sheet: `${uid}-ficha` };
+  const ids = { reasons: `${uid}-razones`, queue: `${uid}-cola`, map: `${uid}-plano`, help: `${uid}-ayuda`, detail: `${uid}-detalle`, sheet: `${uid}-ficha` };
 
   useEffect(() => {
     let active = true;
@@ -263,7 +265,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       const dockW = raw.endsWith('rem') ? parseFloat(raw) * rem() : parseFloat(raw) || 28 * rem();
       const limit = window.innerWidth - dockW - 2.25 * rem();
       const needed = Math.max(0, right - limit);
-      const pull = Math.min(Math.max(0, left - rem()), needed);
+      const pull = Math.min(Math.max(0, left - 0.5 * rem()), needed);
       root.style.setProperty('--pc-dock-push', `${Math.round(needed)}px`);
       root.style.setProperty('--pc-dock-pull', `${Math.round(pull)}px`);
       setDocked(needed > 0);
@@ -348,6 +350,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
             </button>;
           })}
         </div>
+        <span className="pc-anchor pc-anchor--map" data-anchor="map" data-assistant-anchor="map" data-anchor-side="right" aria-hidden="true" />
         <FieldMap parcels={parcels} selectedId={selectedId} linkedId={linkedId} scheduledIds={scheduledIds} freshId={freshId} layers={layers}
           labelledBy={ids.map} describedBy={ids.help} onSelect={choose} onLink={setLinkedId} />
         <ul className="pc-legend" aria-label="Leyenda del plano">
@@ -362,6 +365,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
         <div className="pc-section-head">
           <span className="pc-section-head__num" aria-hidden="true">02</span>
           <h3 id={ids.queue} className="pc-section-head__title">Cola de parcelas</h3>
+          <span className="pc-anchor pc-anchor--queue" data-anchor="queue" data-assistant-anchor="queue" data-anchor-side="right" aria-hidden="true" />
           <p className="pc-counter">
           <span className="pc-counter__num" data-counter>{scheduledCount}</span> <span className="pc-counter__text">{inspectionsLabel(scheduledCount).replace(/^\d+ /, '')} <span className="pc-counter__scope">en esta sesión</span></span>
           </p>
@@ -395,9 +399,9 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
 
       <div ref={sideRef} className={`pc-side${sheetOpen ? ' is-open' : ''}${hasCta ? '' : ' no-cta'}`}>
       <div className="pc-side__handle" aria-hidden="true" {...swipeHandlers} />
-      <section ref={sheetRef} id={ids.sheet} tabIndex={-1} className={`pc-sheet${isScheduled ? ' has-stamp' : ''}${freshId === selected.id ? ' is-stamped' : ''}`} aria-labelledby={ids.detail}>
+      <section ref={sheetRef} id={ids.sheet} tabIndex={-1} className={`pc-sheet${isScheduled ? ' has-stamp' : ''}${reasonsOpen ? ' reasons-open' : ''}${freshId === selected.id ? ' is-stamped' : ''}`} aria-labelledby={ids.detail}>
         <div key={selected.id} className="pc-sheet__body">
-          <p className="pc-sheet__eyebrow">Ficha de campo · {plotCode(selected, selectedIndex)}</p>
+          <p className="pc-sheet__eyebrow"><span className="pc-sheet__eyebrow-long">Ficha de campo · </span>{plotCode(selected, selectedIndex)}</p>
           <h3 id={ids.detail} className="pc-sheet__title">{selected.name}</h3>
           <p className="pc-sheet__crop">Cultivo <strong>{selected.crop}</strong></p>
           <p className={`pc-badge pc-badge--lg pc-badge--${selected.priority.toLowerCase()}`}>{priorityLabel[selected.priority]}</p>
@@ -407,7 +411,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
             {signalDefs.map(s => {
               const on = selected.observations[s.key];
               return <div key={s.key} className={`pc-signal pc-signal--${s.key}${on ? ' is-on' : ''}`}>
-                <dt><span className="pc-signal__icon"><SignalIcon kind={s.key} /></span><span className="pc-signal__label">{s.label}</span></dt>
+                <dt><span className="pc-signal__icon"><SignalIcon kind={s.key} /></span><span className="pc-signal__label"><span className="pc-signal__full">{s.label}</span><span className="pc-signal__tiny" aria-hidden="true">{s.tiny}</span></span></dt>
                 <dd><span className="pc-signal__lamp" aria-hidden="true" />{on ? 'Sí' : 'No'}</dd>
               </div>;
             })}
@@ -421,10 +425,17 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
             </p>;
           })()}
 
-          <h4 className="pc-sheet__label">Por qué esta prioridad</h4>
-          <ul className="pc-reasons">{selected.reasons.map(reason => <li key={reason}>{reasonLabel[reason]}</li>)}</ul>
+          <div className="pc-reasons-head">
+            <h4 className="pc-sheet__label">Por qué esta prioridad</h4>
+            <button type="button" className="pc-reasons-toggle" aria-expanded={reasonsOpen} aria-controls={ids.reasons} onClick={() => setReasonsOpen(open => !open)}>
+              {reasonsOpen ? 'Ocultar' : `Ver ${selected.reasons.length === 1 ? 'la razón' : `las ${selected.reasons.length} razones`}`}
+            </button>
+          </div>
+          <ul id={ids.reasons} className="pc-reasons">{selected.reasons.map(reason => <li key={reason}>{reasonLabel[reason]}</li>)}</ul>
           <p className="pc-note">Reglas ilustrativas con datos ficticios. Las inspecciones se conservan durante 24 horas.</p>
         </div>
+        {/* Punto de anclaje sin texto para el rayo de Surco: borde exterior derecho, en el margen libre. */}
+        <span className="pc-anchor pc-anchor--detail" data-anchor="detail" data-assistant-anchor="detail" data-anchor-side="right" aria-hidden="true" />
         {isScheduled ? <Stamp key={`stamp-${selected.id}`} time={timeOf(selected.id)} fresh={freshId === selected.id} /> : null}
       </section>
 
@@ -442,7 +453,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
             {pendingId ? <span className="pc-status__wait">Esperando confirmación de la inspección…</span>
               : confirmedParcel ? <span className={`pc-achieve${freshId === confirmedParcel.id ? ' is-fresh' : ''}${isScheduled ? '' : ' pc-achieve--compact'}`}>
                 <PinIcon className="pc-achieve__seal" filled />
-                <span className="pc-achieve__text"><strong>Programada · {confirmedParcel.name}</strong>{confirmedTime ? <span className="pc-achieve__meta"> Registrada a las {confirmedTime}</span> : null}</span>
+                <span className="pc-achieve__text"><strong>Programada · <span className="pc-nowrap">{confirmedParcel.name}</span></strong>{confirmedTime ? <span className="pc-achieve__meta"> Registrada a las {confirmedTime}</span> : null}</span>
               </span> : null}
           </div>
           {hasCta ? <button ref={ctaRef} className={`pc-btn pc-cta${pendingId ? ' is-pending' : ''}`} type="button" disabled={pendingId !== null} onClick={() => void schedule(selected.id)}>
