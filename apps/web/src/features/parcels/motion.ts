@@ -25,7 +25,7 @@ export function firstOnScreen(candidates: (Element | null | undefined)[]): Eleme
  * Hace viajar una ficha («sello») desde la confirmación hasta la cola o el plano, en arco.
  * Al llegar, el destino da un pequeño golpe de tinta.
  */
-export function flyToken(from: Element | null, to: Element | null, host: HTMLElement | null, label: string): void {
+export function flyToken(from: Element | null, to: Element | null, host: HTMLElement | null): void {
   if (!from || !to || !host || !canAnimate(host)) return;
   const a = from.getBoundingClientRect();
   const b = to.getBoundingClientRect();
@@ -33,7 +33,21 @@ export function flyToken(from: Element | null, to: Element | null, host: HTMLEle
   const token = document.createElement('span');
   token.className = 'pc-token';
   token.setAttribute('aria-hidden', 'true');
-  token.textContent = label;
+  // Check propio en SVG (las fuentes de la marca no traen «✓»).
+  const svgNs = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(svgNs, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  const path = document.createElementNS(svgNs, 'path');
+  path.setAttribute('d', 'M5 12.5l4.5 4.5L19 7.5');
+  path.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor');
+  path.setAttribute('stroke-width', '2.6');
+  path.setAttribute('stroke-linecap', 'round');
+  path.setAttribute('stroke-linejoin', 'round');
+  svg.append(path);
+  token.append(svg);
   const startX = a.left + Math.min(a.width, 64) / 2 + 8;
   const startY = a.top + a.height / 2;
   token.style.left = `${startX}px`;

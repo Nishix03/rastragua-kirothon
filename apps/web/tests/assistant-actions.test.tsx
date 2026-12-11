@@ -19,7 +19,7 @@ it('expone una instantánea y acciones estables que usan la lógica real de la c
   render(<ParcelConsole mode="fixture" apiBaseUrl="" />);
   await screen.findByRole('heading', { name: scenario.name });
   const first = dock.props!;
-  expect(first.snapshot).toMatchObject({ mode: 'fixture', scenarioName: scenario.name, selectedId: 'p01', scheduledIds: [], pending: false, layers: { water: true, rain: true, drainage: true } });
+  expect(first.snapshot).toMatchObject({ mode: 'fixture', scenarioName: scenario.name, selectedId: 'p01', scheduledIds: [], inspections: [], pending: false, layers: { water: true, rain: true, drainage: true } });
   expect(first.snapshot!.parcels.map(p => p.id)).toEqual(['p01', 'p02', 'p03']);
   act(() => first.actions.selectParcel('p02'));
   expect(screen.getByRole('region', { name: /^Parcela/ })).toHaveAccessibleName('Parcela 02');
@@ -56,7 +56,9 @@ it('scheduleInspection sigue el flujo del botón y respeta el bloqueo de doble e
   await act(async () => resolve(json(inspection, 201)));
   await expect(firstCall).resolves.toEqual({ ok: true });
   expect(screen.getByRole('status')).toHaveTextContent('Programada · Parcela 01');
-  expect(dock.props!.snapshot).toMatchObject({ pending: false, scheduledIds: ['p01'] });
+  expect(dock.props!.snapshot).toMatchObject({ pending: false, scheduledIds: ['p01'], inspections: [{ parcelId: 'p01', createdAt: inspection.createdAt }] });
+  // Con un envío en curso, la segunda llamada nunca queda colgada: resuelve en el acto.
+
 });
 
 it('devuelve el mensaje y el identificador cuando la API falla', async () => {
@@ -71,4 +73,24 @@ it('devuelve el mensaje y el identificador cuando la API falla', async () => {
   await act(async () => { outcome = await dock.props!.actions.scheduleInspection('p01'); });
   expect(outcome).toMatchObject({ ok: false, requestId: 'body-id' });
   expect(screen.getByRole('alert')).toHaveTextContent('body-id');
+});
+
+it('scheduleInspection siempre resuelve, también con un envío en curso o una parcela desconocida', async () => {
+  let resolve!: (response: Response) => void;
+  vi.stubGlobal('fetch', vi.fn<typeof fetch>().mockImplementation(async (url, init) => {
+    if (init?.method === 'PUT') return new Promise<Response>(done => { resolve = done; });
+    return String(url).endsWith('/scenario') ? json(scenario) : json({ inspections: [] });
+  }));
+  render(<ParcelConsole mode="live" apiBaseUrl="https://api.example" />);
+  await screen.findByRole('heading', { name: scenario.name });
+  const { actions } = dock.props!;
+  const unknown = await actions.scheduleInspection('no-existe');
+  expect(unknown).toMatchObject({ ok: false, message: expect.any(String) });
+  let first!: Promise<unknown>;
+  act(() => { first = actions.scheduleInspection('p01'); });
+  const timeout = new Promise(done => setTimeout(() => done('colgada'), 50));
+  // p02 mientras p01 está en curso: resuelve de inmediato con ok:false y un mensaje.
+  await expect(Promise.race([actions.scheduleInspection('p02'), timeout])).resolves.toMatchObject({ ok: false, message: expect.stringMatching(/en envío/) });
+  await act(async () => resolve(json(inspection, 201)));
+  await expect(first).resolves.toEqual({ ok: true });
 });

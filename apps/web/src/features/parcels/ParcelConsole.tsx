@@ -203,7 +203,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       if (top < safe) window.scrollBy({ top: top - safe - 12, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
     }
     const origin = statusRef.current?.querySelector('.pc-achieve__seal') ?? statusRef.current;
-    const launch = window.setTimeout(() => flyToken(origin, target, root, '✓'), 240);
+    const launch = window.setTimeout(() => flyToken(origin, target, root), 240);
     const settle = window.setTimeout(() => setFreshId(null), 2600);
     return () => { window.clearTimeout(launch); window.clearTimeout(settle); };
   }, [freshId]);
@@ -242,10 +242,44 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   };
   const scheduledCount2 = scheduledIds.size;
 
+  // Dock de Surco (≥ 1280 px): la consola cede sitio a la derecha en lugar de quedar tapada.
+  const [docked, setDocked] = useState(false);
+  useEffect(() => {
+    const root = rootRef.current;
+    const html = document.documentElement;
+    if (!root) return;
+    const rem = () => parseFloat(getComputedStyle(html).fontSize) || 16;
+    const update = () => {
+      // Primer antepasado con caja propia (el <astro-island> que envuelve la isla usa display: contents).
+      let parent = root.parentElement;
+      while (parent && getComputedStyle(parent).display === 'contents') parent = parent.parentElement;
+      const dock = html.dataset.surco === 'dock' && window.innerWidth >= 1280 && parent;
+      if (!dock) { root.style.setProperty('--pc-dock-push', '0px'); root.style.setProperty('--pc-dock-pull', '0px'); setDocked(false); return; }
+      const styles = getComputedStyle(parent!);
+      const box = parent!.getBoundingClientRect();
+      const left = box.left + parseFloat(styles.paddingLeft);
+      const right = box.right - parseFloat(styles.paddingRight);
+      const raw = getComputedStyle(html).getPropertyValue('--surco-dock-w').trim();
+      const dockW = raw.endsWith('rem') ? parseFloat(raw) * rem() : parseFloat(raw) || 28 * rem();
+      const limit = window.innerWidth - dockW - 2.25 * rem();
+      const needed = Math.max(0, right - limit);
+      const pull = Math.min(Math.max(0, left - rem()), needed);
+      root.style.setProperty('--pc-dock-push', `${Math.round(needed)}px`);
+      root.style.setProperty('--pc-dock-pull', `${Math.round(pull)}px`);
+      setDocked(needed > 0);
+    };
+    update();
+    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(update);
+    observer?.observe(html, { attributes: true, attributeFilter: ['data-surco', 'style'] });
+    window.addEventListener('resize', update);
+    return () => { observer?.disconnect(); window.removeEventListener('resize', update); };
+  }, []);
+
   // ── Contrato con el asistente (src/features/assistant/types.ts) ──
   const snapshot = useMemo<ConsoleSnapshot | null>(() => loaded ? {
     mode, scenarioName: loaded.scenario.name, parcels: loaded.scenario.parcels,
     selectedId: selectedId || null, scheduledIds: loaded.inspections.map(i => i.parcelId),
+    inspections: loaded.inspections.map(({ parcelId, createdAt }) => ({ parcelId, createdAt })),
     layers: { water: layers.standingWater, rain: layers.recentHeavyRain, drainage: layers.drainageLimited },
     pending: pendingId !== null,
   } : null, [loaded, mode, selectedId, layers, pendingId]);
@@ -265,7 +299,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     },
   }), []);
 
-  return <section ref={rootRef} className="parcel-console" aria-labelledby="consola-titulo" data-mode={mode}>
+  return <section ref={rootRef} className={`parcel-console${docked ? ' is-docked' : ''}`} aria-labelledby="consola-titulo" data-mode={mode}>
     <header className="pc-head">
       <div className="pc-head__eyebrow">
         <BrandMark className="pc-head__mark" />
@@ -383,7 +417,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
             const rule = ruleFor(selected);
             return <p className={`pc-rule pc-rule--${selected.priority.toLowerCase()}`}>
               <span className="pc-rule__pips" aria-hidden="true">{Array.from({ length: rule.total }, (_, k) => <span key={k} className={k < rule.active ? 'is-on' : ''} />)}</span>
-              <span className="pc-rule__text"><span>{rule.lead}</span> <span className="pc-rule__arrow" aria-hidden="true">→</span><span className="pc-sr">, por eso</span> <strong>{rule.outcome}</strong></span>
+              <span className="pc-rule__text"><span>{rule.lead}</span> <ArrowIcon className="pc-rule__arrow" /><span className="pc-sr">, por eso</span> <strong>{rule.outcome}</strong></span>
             </p>;
           })()}
 

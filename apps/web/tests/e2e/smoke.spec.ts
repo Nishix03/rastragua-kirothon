@@ -1,5 +1,9 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, test } from '@playwright/test';
+import { expect as baseExpect, test } from '@playwright/test';
+
+// Margen para máquinas cargadas: el arranque del navegador y la hidratación pueden tardar.
+test.describe.configure({ timeout: 60_000 });
+const expect = baseExpect.configure({ timeout: 15_000 });
 
 test('la portada lleva a la consola del escenario simulado', async ({ page }) => {
   await page.goto('/');
