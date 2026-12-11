@@ -6,10 +6,8 @@
     "strict": true,
     "esModuleInterop": true,
     "skipLibCheck": true,
-    "outDir": "dist",
+    "noEmit": true,
     "rootDir": "src",
-    "declaration": true,
-    "sourceMap": true,
     "resolveJsonModule": true
   },
   "include": ["src/**/*"],
