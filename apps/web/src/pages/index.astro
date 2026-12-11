@@ -4,6 +4,8 @@ import BrandMark from '../layouts/BrandMark.astro';
 import scenario from '@contracts/scenario.example.json';
 import ParcelConsole from '../features/parcels/ParcelConsole';
 import '../styles/landing.css';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 const mode = import.meta.env.PUBLIC_DATA_MODE === 'fixture' ? 'fixture' : 'live';
 const apiBaseUrl = (import.meta.env.PUBLIC_API_BASE_URL ?? '').replace(/\/+$/, '');
@@ -25,6 +27,19 @@ const preview = {
   on: firstSignals.filter(Boolean).length,
   total: firstSignals.length,
 };
+// Equipo (roles según la tabla de responsables de AGENTS.md).
+const team = [
+  { name: 'Álvaro Mendoza Marín', role: 'Infraestructura y operación AWS', text: 'Despliegue con CDK, Amplify Hosting y CloudWatch.' },
+  { name: 'Iván Gabriel Rodas Nishio', alias: 'Nishix', role: 'Producto y experiencia web', text: 'Producto, experiencia web, evidencia de Kiro e integración.', url: 'https://nishix.dev/es/' },
+  { name: 'Piero André Vélez Suárez', role: 'Contrato y API', text: 'Contrato HTTP, reglas de prioridad, persistencia y pruebas de la API.' },
+];
+// Surco: usa el estado «saludo» en cuanto exista el archivo; mientras, «exito».
+const surcoGreeting = existsSync(join(process.cwd(), 'public', 'assistant', 'surco-saludo-256.webp')) ? 'saludo' : 'exito';
+const surcoStates = [
+  { id: 'reposo', file: 'reposo' },
+  { id: 'saludo', file: surcoGreeting },
+  { id: 'atento', file: 'explicando' },
+];
 const urgency = [
   { level: 'alta', label: 'Alta', from: 2, on: [true, true, true] },
   { level: 'media', label: 'Media', from: 0, on: [false, true, false] },
@@ -334,6 +349,44 @@ const parcels = [0, 1].flatMap((r) =>
         <ParcelConsole client:load mode={mode} apiBaseUrl={apiBaseUrl} />
       </div>
     </section>
+
+    <section class="team surface--paper surface--textured" aria-labelledby="equipo" data-team>
+      <div class="team__inner">
+        <div class="team__portrait">
+          <figure class="team__avatar">
+            <img src="/team/kirolab-usat.jpg" width="640" height="640" loading="lazy" decoding="async" alt="Avatar del equipo KiroLab USAT" />
+          </figure>
+          <div class="surco" data-surco data-state="saludo" aria-hidden="true">
+            <p class="surco__bubble">¡Hola! Somos KiroLab USAT</p>
+            <div class="surco__body">
+              {surcoStates.map((st) => (
+                <img class={`surco__img surco__img--${st.id}`} src={`/assistant/surco-${st.file}-256.webp`} srcset={`/assistant/surco-${st.file}-256.webp 256w, /assistant/surco-${st.file}-512.webp 512w`} sizes="128px" width="256" height="256" loading="lazy" decoding="async" alt="" />
+              ))}
+            </div>
+          </div>
+        </div>
+        <div class="team__head">
+          <p class="kicker team__kicker"><span class="team__dot" aria-hidden="true"></span>Equipo</p>
+          <h2 id="equipo" class="team__title">KiroLab USAT</h2>
+          <p class="team__intro">Equipo de Kirothon 2026 detrás de este prototipo. El nombre del equipo no implica ninguna alianza institucional.</p>
+        </div>
+        <ul class="team__list">
+          {team.map((m, i) => (
+            <li class="member" data-member={i}>
+              <p class="member__role">{m.role}</p>
+              <h3 class="member__name">
+                {m.url ? (
+                  <a href={m.url} rel="noopener" target="_blank">{m.name} <span class="member__alias">«{m.alias}»</span><span class="visually-hidden"> (se abre en otra pestaña)</span><span class="member__ext" aria-hidden="true">↗</span></a>
+                ) : (
+                  m.name
+                )}
+              </h3>
+              <p class="member__text">{m.text}</p>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </section>
   </main>
 
   <section class="farewell surface--ink surface--textured" aria-labelledby="despedida">
@@ -480,5 +533,47 @@ const parcels = [0, 1].flatMap((r) =>
         window.setTimeout(() => hero.classList.remove('is-diving'), 1400);
       }),
     );
+  }
+
+  // Equipo: Surco saluda al entrar en vista y mira hacia la ficha que se señala o enfoca.
+  const teamSection = document.querySelector<HTMLElement>('[data-team]');
+  const surco = teamSection?.querySelector<HTMLElement>('[data-surco]');
+  if (teamSection && surco && !reduce.matches) {
+    let rest = 0;
+    const setState = (state: string, look = 0) => {
+      surco.dataset.state = state;
+      surco.style.setProperty('--look', String(look));
+    };
+    surco.classList.add('is-armed');
+    setState('reposo');
+    const greet = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry.isIntersecting) return;
+        greet.disconnect();
+        surco.classList.remove('is-armed');
+        surco.classList.add('is-greeting');
+        setState('saludo');
+        rest = window.setTimeout(() => {
+          surco.classList.remove('is-greeting');
+          setState('reposo');
+        }, 2600);
+      },
+      { threshold: 0.35 },
+    );
+    greet.observe(teamSection);
+    const cards = teamSection.querySelectorAll<HTMLElement>('[data-member]');
+    const look = (i: number) => (i - (cards.length - 1) / 2) / ((cards.length - 1) / 2 || 1);
+    cards.forEach((card, i) => {
+      const on = () => {
+        window.clearTimeout(rest);
+        surco.classList.remove('is-greeting');
+        setState('atento', look(i));
+      };
+      const off = () => setState('reposo');
+      card.addEventListener('pointerenter', on);
+      card.addEventListener('pointerleave', off);
+      card.addEventListener('focusin', on);
+      card.addEventListener('focusout', off);
+    });
   }
 </script>
