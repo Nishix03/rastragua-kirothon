@@ -10,3 +10,5 @@ cdk.out/
 *.pem
 *.key
 .local/
+playwright-report/
+test-results/

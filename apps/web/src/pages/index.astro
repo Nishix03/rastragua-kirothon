@@ -1,3 +1,9 @@
+---
+import ParcelConsole from '../features/parcels/ParcelConsole';
+
+const mode = import.meta.env.PUBLIC_DATA_MODE === 'fixture' ? 'fixture' : 'live';
+const apiBaseUrl = (import.meta.env.PUBLIC_API_BASE_URL ?? '').replace(/\/+$/, '');
+---
 <!doctype html>
 <html lang="es">
   <head>
@@ -9,6 +15,10 @@
     <main>
       <h1>Rastragua</h1>
       <p>Prioriza inspecciones agrícolas después de lluvias intensas.</p>
+      <a href="#consola">Abrir escenario</a>
+      <div id="consola">
+        <ParcelConsole client:load mode={mode} apiBaseUrl={apiBaseUrl} />
+      </div>
     </main>
   </body>
 </html>
