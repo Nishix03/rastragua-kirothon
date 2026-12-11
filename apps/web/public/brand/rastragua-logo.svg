@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 160" fill="none" role="img" aria-labelledby="titulo descripcion">
+  <title id="titulo">RASTRAGUA</title>
+  <desc id="descripcion">Identidad horizontal: parcela con surcos e inspección, junto a RASTRAGUA en serif editorial.</desc>
+  <g transform="translate(14 26) scale(1.7)" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path id="parcela" pathLength="1" d="M 17 13 H 47 L 59 51 H 5 Z"/>
+    <path id="surco-1" pathLength="1" d="M 14.16 22 C 23 19.8 29 24.8 37 23.2 C 42 22.2 45 21.7 49.84 22"/>
+    <path id="surco-2" pathLength="1" d="M 11.32 31 C 21.7 28.7 28.9 33.4 37.6 32 C 44.1 30.8 47.4 29.5 52.68 31"/>
+    <path id="surco-3" pathLength="1" d="M 7.21 44 C 19.7 39.8 27.4 46.8 35.5 44.1 Q 36.15 43.89 36.8 43.64"/>
+    <path id="pin" pathLength="1" d="M 46 50.2 C 44.6 48.4 40.2 45 40.2 41.7 A 5.8 5.8 0 0 1 51.8 41.7 C 51.8 45 47.4 48.4 46 50.2 Z"/>
+    <path id="pin-punto" pathLength="1" d="M 48.1 41.7 A 2.1 2.1 0 1 1 43.9 41.7 A 2.1 2.1 0 1 1 48.1 41.7 Z"/>
+  </g>
+  <!-- Texto editable: Fraunces si está instalada; después Iowan, Georgia y serif. -->
+  <text id="wordmark" x="138" y="96" fill="currentColor" font-family="Fraunces, 'Iowan Old Style', Georgia, serif" font-size="46" font-weight="600" letter-spacing="1.15">RASTRAGUA</text>
+</svg>

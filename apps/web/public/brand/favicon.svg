@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="titulo">
+  <title id="titulo">RASTRAGUA</title>
+  <style>
+    :root { color: #1d2a24; --paper: #f4efe4; color-scheme: light dark; }
+    .fondo, #pin-punto { fill: var(--paper); }
+    #pin { fill: currentColor; }
+    #pin-punto { stroke: var(--paper); }
+    @media (prefers-color-scheme: dark) {
+      :root { color: #f4efe4; --paper: #1d2a24; }
+    }
+  </style>
+  <rect class="fondo" width="64" height="64"/>
+  <!-- Dos surcos y pin sólido: trazo de 0,9 px a 16 px. -->
+  <g stroke="currentColor" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round">
+    <path id="parcela" pathLength="1" d="M 17 13 H 47 L 59 51 H 5 Z"/>
+    <path id="surco-1" pathLength="1" d="M 13.21 25 C 23 22.5 29.5 27.7 38 26 C 43 25 46 24.5 50.79 25"/>
+    <path id="surco-2" pathLength="1" d="M 8.79 39.5 C 20 35.9 27 41.7 34.5 40.1 Q 35.3 39.9 36 39.6"/>
+    <path id="pin" pathLength="1" d="M 46 50.2 C 44.6 48.4 40.2 45 40.2 41.7 A 5.8 5.8 0 0 1 51.8 41.7 C 51.8 45 47.4 48.4 46 50.2 Z"/>
+    <path id="pin-punto" pathLength="1" stroke-width="2.2" d="M 47.5 41.7 A 1.5 1.5 0 1 1 44.5 41.7 A 1.5 1.5 0 1 1 47.5 41.7 Z"/>
+  </g>
+</svg>
