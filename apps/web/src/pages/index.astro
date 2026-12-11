@@ -27,11 +27,24 @@ const preview = {
   on: firstSignals.filter(Boolean).length,
   total: firstSignals.length,
 };
-// Equipo (roles según la tabla de responsables de AGENTS.md).
 const team = [
-  { name: 'Álvaro Mendoza Marín', role: 'Infraestructura y operación AWS', text: 'Despliegue con CDK, Amplify Hosting y CloudWatch.' },
-  { name: 'Iván Gabriel Rodas Nishio', alias: 'Nishix', role: 'Producto y experiencia web', text: 'Producto, experiencia web, evidencia de Kiro e integración.', url: 'https://nishix.dev/es/' },
-  { name: 'Piero André Vélez Suárez', role: 'Contrato y API', text: 'Contrato HTTP, reglas de prioridad, persistencia y pruebas de la API.' },
+  {
+    name: 'Álvaro Mendoza Marín',
+    label: 'LinkedIn',
+    url: 'https://www.linkedin.com/in/alvaro-mendoza-mar%C3%ADn-4202a5327/',
+  },
+  {
+    name: 'Iván Gabriel Rodas Nishio',
+    alias: 'Nishix',
+    label: 'Portafolio personal',
+    url: 'https://nishix.dev/es/',
+  },
+  {
+    name: 'Piero André Vélez Suárez',
+    alias: 'pierovelezzz',
+    label: 'LinkedIn',
+    url: 'https://www.linkedin.com/in/piero-velez/',
+  },
 ];
 // Surco: usa el estado «saludo» en cuanto exista el archivo; mientras, «exito».
 const surcoGreeting = existsSync(join(process.cwd(), 'public', 'assistant', 'surco-saludo-256.webp')) ? 'saludo' : 'exito';
@@ -373,15 +386,23 @@ const parcels = [0, 1].flatMap((r) =>
         <ul class="team__list">
           {team.map((m, i) => (
             <li class="member" data-member={i}>
-              <p class="member__role">{m.role}</p>
               <h3 class="member__name">
-                {m.url ? (
-                  <a href={m.url} rel="noopener" target="_blank">{m.name} <span class="member__alias">«{m.alias}»</span><span class="visually-hidden"> (se abre en otra pestaña)</span><span class="member__ext" aria-hidden="true">↗</span></a>
-                ) : (
-                  m.name
-                )}
+                {m.name}{m.alias && <span class="member__alias">{' '}«{m.alias}»</span>}
               </h3>
-              <p class="member__text">{m.text}</p>
+              <a class="member__link" href={m.url} rel="noopener" target="_blank">
+                {m.label === 'LinkedIn' ? (
+                  <svg viewBox="0 0 24 24" fill="#0a66c2" aria-hidden="true" focusable="false">
+                    <path fill-rule="evenodd" d="M3 2h18a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm5.3 7.5H5.5v9h2.8v-9ZM6.9 5a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm3.4 4.5v9h2.8v-4.6c0-1.2.4-2 1.6-2s1.4 1.1 1.4 2.1v4.5H19v-5.1c0-2.5-.5-4.1-3.1-4.1a3.1 3.1 0 0 0-2.8 1.5H13V9.5h-2.7Z" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false">
+                    <rect x="3" y="7" width="18" height="14" rx="2" />
+                    <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  </svg>
+                )}
+                <span>{m.label}</span>
+                <span class="visually-hidden"> de {m.name} (se abre en otra pestaña)</span>
+              </a>
             </li>
           ))}
         </ul>
