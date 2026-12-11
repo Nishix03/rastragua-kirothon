@@ -70,7 +70,7 @@ it('deshabilita durante el envío, evita el doble clic y confirma solo tras la r
   expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1);
   await act(async () => resolve(json(inspection, 201)));
   expect(screen.getByRole('status')).toHaveTextContent('Programada · Parcela 01');
-  expect(screen.getByRole('button', { name: 'Programada' })).toBeDisabled();
+  expect(screen.queryByRole('button', { name: /Programar inspección|Programando/ })).not.toBeInTheDocument();
   expect(parcelButton('Parcela 01')).toHaveTextContent('Programada');
 });
 
@@ -136,7 +136,102 @@ it('muestra el estado vacío', async () => {
 it('recupera las inspecciones existentes al montar', async () => {
   await createFixtureApi().scheduleInspection(getSessionId(), 'p01');
   render(<ParcelConsole mode="fixture" apiBaseUrl="" />);
-  expect(await screen.findByRole('button', { name: 'Programada' })).toBeDisabled();
+  expect(await screen.findByText('Programada · Parcela 01')).toBeVisible();
   expect(screen.getByRole('status')).toHaveTextContent('Programada · Parcela 01');
+  expect(screen.queryByRole('button', { name: 'Programar inspección' })).not.toBeInTheDocument();
+  expect(queue()).toHaveTextContent('1 inspección programada');
   expect(parcelButton('Parcela 01')).toHaveTextContent('Programada');
+});
+
+const map = () => screen.getByRole('group', { name: 'Plano de parcelas' });
+const plot = (name: string) => within(map()).getByRole('button', { name: new RegExp(`^${name}`) });
+
+it('recorre el plano con flechas, Inicio y Fin (tabindex itinerante) y elige con Intro', async () => {
+  const user = userEvent.setup();
+  render(<ParcelConsole mode="fixture" apiBaseUrl="" />);
+  await screen.findByRole('heading', { name: scenario.name });
+  expect(plot('Parcela 01')).toHaveAttribute('tabindex', '0');
+  expect(plot('Parcela 02')).toHaveAttribute('tabindex', '-1');
+  expect(plot('Parcela 03')).toHaveAttribute('tabindex', '-1');
+  plot('Parcela 01').focus();
+  await user.keyboard('{ArrowRight}');
+  expect(plot('Parcela 02')).toHaveFocus();
+  expect(plot('Parcela 02')).toHaveAttribute('tabindex', '0');
+  expect(plot('Parcela 01')).toHaveAttribute('tabindex', '-1');
+  // Las flechas mueven el foco, no la selección.
+  expect(plot('Parcela 01')).toHaveAttribute('aria-pressed', 'true');
+  await user.keyboard('{End}');
+  expect(plot('Parcela 03')).toHaveFocus();
+  await user.keyboard('{Home}');
+  expect(plot('Parcela 01')).toHaveFocus();
+  await user.keyboard('{ArrowDown}');
+  expect(plot('Parcela 03')).toHaveFocus();
+  await user.keyboard('{ArrowUp}{ArrowRight}{Enter}');
+  expect(plot('Parcela 02')).toHaveAttribute('aria-pressed', 'true');
+  expect(parcelButton('Parcela 02')).toHaveAttribute('aria-pressed', 'true');
+  expect(detail()).toHaveAccessibleName('Parcela 02');
+});
+
+it('sincroniza el resaltado entre plano y cola al pasar el puntero', async () => {
+  render(<ParcelConsole mode="fixture" apiBaseUrl="" />);
+  await screen.findByRole('heading', { name: scenario.name });
+  fireEvent.pointerEnter(plot('Parcela 03'));
+  expect(parcelButton('Parcela 03')).toHaveClass('is-linked');
+  fireEvent.pointerLeave(plot('Parcela 03'));
+  expect(parcelButton('Parcela 03')).not.toHaveClass('is-linked');
+  fireEvent.pointerEnter(parcelButton('Parcela 02'));
+  expect(plot('Parcela 02').closest('[data-plot-id]')).toHaveClass('is-linked');
+});
+
+it('explica la prioridad con la regla en lenguaje natural derivada de las razones', async () => {
+  const user = userEvent.setup();
+  render(<ParcelConsole mode="fixture" apiBaseUrl="" />);
+  await screen.findByRole('heading', { name: scenario.name });
+  expect(detail()).toHaveTextContent(/3 de 3 señales activas.*prioridad alta/);
+  await user.click(parcelButton('Parcela 02'));
+  expect(detail()).toHaveTextContent('1 señal activa de 3');
+  expect(detail()).toHaveTextContent('prioridad media');
+  await user.click(parcelButton('Parcela 03'));
+  expect(detail()).toHaveTextContent('Sin señales activas');
+  expect(detail()).toHaveTextContent('prioridad baja');
+  expect(within(detail()).getAllByText('No')).toHaveLength(3);
+});
+
+it('usa un único botón de acción, concuerda el contador y sella solo tras la respuesta', async () => {
+  const user = userEvent.setup();
+  let resolve!: (response: Response) => void;
+  liveFetch(() => new Promise<Response>(done => { resolve = done; }));
+  const { container } = render(<ParcelConsole mode="live" apiBaseUrl="https://api.example" />);
+  await screen.findByRole('heading', { name: scenario.name });
+  expect(screen.getAllByRole('button', { name: 'Programar inspección' })).toHaveLength(1);
+  expect(queue()).toHaveTextContent('0 inspecciones programadas');
+  const cta = screen.getByRole('button', { name: 'Programar inspección' });
+  await user.click(cta);
+  expect(screen.getByRole('button', { name: 'Programando…' })).toBeDisabled();
+  expect(screen.getByRole('status')).toHaveTextContent('Esperando confirmación');
+  expect(container.querySelector('.pc-stamp')).toBeNull();
+  expect(container.querySelector('.pc-pin.is-filled')).toBeNull();
+  expect(plot('Parcela 01')).not.toHaveAccessibleName(/programada/i);
+  await act(async () => resolve(json(inspection, 201)));
+  expect(container.querySelector('.pc-stamp')).not.toBeNull();
+  expect(container.querySelector('[data-plot-id="p01"] .pc-pin.is-filled')).not.toBeNull();
+  expect(plot('Parcela 01')).toHaveAccessibleName(/Inspección programada$/);
+  expect(queue()).toHaveTextContent('1 inspección programada');
+  // El foco no se pierde: pasa a la confirmación.
+  expect(screen.getByRole('status')).toHaveFocus();
+  await user.click(parcelButton('Parcela 02'));
+  expect(screen.getAllByRole('button', { name: 'Programar inspección' })).toHaveLength(1);
+});
+
+it('mueve el foco a Reintentar cuando falla el envío', async () => {
+  const user = userEvent.setup();
+  liveFetch(async () => json({ code: 'INTERNAL_ERROR', message: 'Error' }, 500));
+  render(<ParcelConsole mode="live" apiBaseUrl="https://api.example" />);
+  await user.click(await screen.findByRole('button', { name: 'Programar inspección' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('No se confirmó la inspección de Parcela 01');
+  expect(screen.getByRole('button', { name: 'Reintentar' })).toHaveFocus();
+  // Una sola acción a la vista: mientras el error es de esta parcela, «Reintentar» sustituye al botón principal.
+  expect(screen.queryByRole('button', { name: 'Programar inspección' })).not.toBeInTheDocument();
+  await user.click(parcelButton('Parcela 02'));
+  expect(screen.getByRole('button', { name: 'Programar inspección' })).toBeEnabled();
 });
