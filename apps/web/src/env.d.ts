@@ -7,6 +7,12 @@ interface ImportMetaEnv {
   readonly PUBLIC_API_BASE_URL?: string;
   /** URL pública del sitio (Amplify) para la URL canónica y las vistas previas del enlace. */
   readonly PUBLIC_SITE_URL?: string;
+  /** Voz de Surco: `api` usa las rutas de voz de AWS; cualquier otro valor, el modo simulado del navegador. */
+  readonly PUBLIC_VOICE_MODE?: 'fixture' | 'api';
+  /** Base de las rutas de voz sin `/v1`. Por defecto, PUBLIC_API_BASE_URL. */
+  readonly PUBLIC_VOICE_BASE_URL?: string;
+  /** Modo voz de Surco: `elevenlabs` usa el agente real vía /v1/assistant/voice-session; cualquier otro valor, el modo simulado local. */
+  readonly PUBLIC_VOICE_AGENT?: string;
 }
 
 interface ImportMeta {

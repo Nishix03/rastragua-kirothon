@@ -1,0 +1,44 @@
+/* Velo de la guía de Surco. Tinta al 72 % en claro y al 82 % en oscuro. */
+.tour-overlay {
+  --tour-veil: rgb(20 28 23 / .72);
+  --tour-move: 450ms var(--ease-out-expo, cubic-bezier(.16, 1, .3, 1));
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  /* El contenedor no captura: solo las bandas de bloqueo y los hijos. */
+  pointer-events: none;
+}
+[data-theme='dark'] .tour-overlay { --tour-veil: rgb(20 28 23 / .82); }
+
+.tour-overlay__veil {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.tour-overlay__shade { fill: var(--tour-veil); }
+.tour-overlay__hole {
+  transition: x var(--tour-move), y var(--tour-move), width var(--tour-move), height var(--tour-move);
+}
+
+/* Bandas alrededor del hueco: bloquean los clics fuera de la región del paso. */
+.tour-overlay__block {
+  position: absolute;
+  pointer-events: auto;
+  transition: left var(--tour-move), top var(--tour-move), width var(--tour-move), height var(--tour-move);
+}
+
+/* Capa del avatar y el bocadillo: cada hijo decide si captura el puntero. */
+.tour-overlay__layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.tour-overlay__layer > * { pointer-events: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-overlay__hole,
+  .tour-overlay__block { transition: none; }
+}

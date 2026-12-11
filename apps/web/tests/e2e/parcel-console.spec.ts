@@ -1,14 +1,20 @@
 import { expect as baseExpect, test } from '@playwright/test';
 
+// La guía de bienvenida se prueba en surco-welcome.spec.ts; aquí se da por vista para no tapar la consola.
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('rastragua.surco.tour', 'done'); } catch { /* sin almacenamiento */ } }); });
+
 // Margen para máquinas cargadas: el arranque del navegador y la hidratación pueden tardar.
 test.describe.configure({ timeout: 60_000 });
 const expect = baseExpect.configure({ timeout: 15_000 });
 
-test('fixture: abrir, seleccionar, programar, recargar y aislar una sesión nueva', async ({ page, browser, baseURL }) => {
+test('fixture: abrir, seleccionar, programar, recargar y aislar una sesión nueva', async ({ page, browser, baseURL, isMobile }) => {
   test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL) && !process.env.PLAYWRIGHT_FIXTURE, 'Recorrido de persistencia local exclusivo del build fixture (PLAYWRIGHT_FIXTURE=1 lo activa contra un preview fixture externo).');
   await page.goto('/');
-  await page.getByRole('link', { name: 'Abrir escenario' }).click();
-  await expect(page).toHaveURL(/#consola$/);
+  // En pantalla pequeña no hay portada: la página ya abre en la consola, sin pasar por «Abrir escenario».
+  if (!isMobile) {
+    await page.getByRole('link', { name: 'Abrir escenario' }).click();
+    await expect(page).toHaveURL(/#consola$/);
+  }
   await expect(page.getByText('Escenario simulado · datos locales')).toBeVisible();
   const queue = page.getByRole('region', { name: 'Cola de parcelas' });
   const parcel = queue.getByRole('button', { name: /^Parcela 01/ });
@@ -167,6 +173,8 @@ test('con el dock de Surco abierto (≥ 1280 px) la consola cede sitio sin solap
   await page.goto('/#consola');
   const consoleBox = page.locator('.parcel-console');
   await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
+  // El dock se monta en diferido y publica su modo al montarse: se espera a que esté listo antes de forzarlo.
+  await expect(page.locator('[data-ready="true"]').first()).toBeAttached();
   await page.evaluate(() => { document.documentElement.dataset.surco = 'dock'; });
   await expect(consoleBox).toHaveClass(/is-docked/);
   const reserve = 28 * 16;
@@ -177,4 +185,23 @@ test('con el dock de Surco abierto (≥ 1280 px) la consola cede sitio sin solap
   expect(sheet!.x).toBeGreaterThan(map!.x + map!.width - 1);
   await page.evaluate(() => { document.documentElement.dataset.surco = 'immersive'; });
   await expect(consoleBox).not.toHaveClass(/is-docked/);
+});
+
+test('las texturas del plano se cargan solo cuando el plano entra en vista', async ({ page, isMobile }) => {
+  const requested: string[] = [];
+  page.on('request', request => { if (request.url().includes('/field/')) requested.push(request.url()); });
+  await page.goto('/');
+  // En pantalla pequeña no hay portada: se espera a la cabecera de la consola en lugar de «Abrir escenario».
+  if (isMobile) await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
+  else await expect(page.getByRole('link', { name: /Abrir escenario/ }).first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  expect(requested).toEqual([]);
+  await page.locator('.pc-map').scrollIntoViewIfNeeded();
+  await expect.poll(() => requested.length).toBeGreaterThan(0);
+  const size = isMobile ? '-256.webp' : '-512.webp';
+  expect(requested.filter(url => url.includes('parcela-')).every(url => url.endsWith(size))).toBe(true);
+  await expect(page.locator('[data-plot-id="p01"] image')).toHaveAttribute('href', /parcela-maiz-anegada/);
+  await page.getByRole('group', { name: 'Capas de señales del plano' }).getByRole('button', { name: /^Agua/ }).click();
+  await expect(page.locator('[data-plot-id="p01"] image')).toHaveAttribute('href', /parcela-maiz-\d+\.webp/);
+  await expect(page.getByText('Esquema ilustrativo, sin escala geográfica', { exact: false })).toBeVisible();
 });

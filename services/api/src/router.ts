@@ -115,18 +115,18 @@ export async function route(
     if (!PARCEL_MAP.has(parcelId)) {
       return failure(404, "PARCEL_NOT_FOUND", `Parcela desconocida: ${parcelId}`, requestId);
     }
-    const observations = parseReportBody(body);
-    if (!observations) {
+    const input = parseReportBody(body);
+    if (!input) {
       return failure(
         400,
         "INVALID_REPORT",
-        "El reporte debe indicar standingWater, recentHeavyRain y drainageLimited como verdadero o falso",
+        "El reporte debe indicar standingWater, recentHeavyRain y drainageLimited como verdadero o falso, y un detalle coherente si se envía",
         requestId
       );
     }
     if (!reports) throw new Error("Repositorio de reportes no configurado");
 
-    const report = await reports.saveReport(sessionId.toLowerCase(), parcelId, observations);
+    const report = await reports.saveReport(sessionId.toLowerCase(), parcelId, input);
     const { priority, reasons } = calculatePriority(report.observations);
     return json(200, { ...report, priority, reasons }, requestId);
   }

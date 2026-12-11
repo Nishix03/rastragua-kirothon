@@ -8,7 +8,7 @@ import {
   PutCommand,
   GetCommand,
 } from "@aws-sdk/lib-dynamodb";
-import type { FieldReport, Inspection, InspectionRepository, Observations, ReportRepository } from "../domain/types";
+import type { FieldReport, Inspection, InspectionRepository, ReportDetails, ReportInput, ReportRepository } from "../domain/types";
 
 const TTL_SECONDS = 24 * 60 * 60; // 24 h
 
@@ -125,7 +125,7 @@ export class DynamoRepo implements InspectionRepository, ReportRepository {
       );
       for (const item of result.Items ?? []) {
         if ((item["expiresAt"] as number) > now) {
-          reports.push({
+          const report: FieldReport = {
             parcelId: item["parcelId"] as string,
             observations: {
               standingWater: item["standingWater"] === true,
@@ -133,7 +133,15 @@ export class DynamoRepo implements InspectionRepository, ReportRepository {
               drainageLimited: item["drainageLimited"] === true,
             },
             reportedAt: item["reportedAt"] as string,
-          });
+          };
+          if (typeof item["waterDays"] === "string" && typeof item["drainage"] === "string" && typeof item["affected"] === "string") {
+            report.details = {
+              waterDays: item["waterDays"] as ReportDetails["waterDays"],
+              drainage: item["drainage"] as ReportDetails["drainage"],
+              affected: item["affected"] as ReportDetails["affected"],
+            };
+          }
+          reports.push(report);
         }
       }
       lastKey = result.LastEvaluatedKey as Record<string, unknown> | undefined;
@@ -141,7 +149,7 @@ export class DynamoRepo implements InspectionRepository, ReportRepository {
     return reports;
   }
 
-  async saveReport(sessionId: string, parcelId: string, observations: Observations): Promise<FieldReport> {
+  async saveReport(sessionId: string, parcelId: string, input: ReportInput): Promise<FieldReport> {
     const now = Date.now();
     const reportedAt = new Date(now).toISOString();
     await this.doc.send(new PutCommand({
@@ -150,11 +158,14 @@ export class DynamoRepo implements InspectionRepository, ReportRepository {
         pk: `SESSION#${sessionId}`,
         sk: `REPORT#${parcelId}`,
         parcelId,
-        ...observations,
+        ...input.observations,
+        ...(input.details ?? {}),
         reportedAt,
         expiresAt: Math.floor(now / 1000) + TTL_SECONDS,
       },
     }));
-    return { parcelId, observations: { ...observations }, reportedAt };
+    const report: FieldReport = { parcelId, observations: { ...input.observations }, reportedAt };
+    if (input.details) report.details = { ...input.details };
+    return report;
   }
 }

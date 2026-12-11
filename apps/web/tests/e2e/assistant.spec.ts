@@ -1,14 +1,23 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
+// La guía de bienvenida se prueba en surco-welcome.spec.ts; aquí se da por vista para no tapar la consola.
+test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('rastragua.surco.tour', 'done'); } catch { /* sin almacenamiento */ } }); });
+
 // Surco sobre la consola real. Los recorridos que programan usan el build fixture (PLAYWRIGHT_FIXTURE=1 contra un preview externo).
 const programs = () => test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL) && !process.env.PLAYWRIGHT_FIXTURE, 'Programa una inspección local.');
 const LAUNCHER = 'Abrir Surco, asistente simulado';
 
+/** Surco se carga en diferido: el lanzador real lleva data-ready="true"; el estático, no. */
+function realLauncher(page: Page) {
+  return page.getByRole('button', { name: LAUNCHER }).and(page.locator('[data-ready="true"]'));
+}
+
 async function openSurco(page: Page) {
   await page.goto('/#consola');
   await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
-  await page.getByRole('button', { name: LAUNCHER }).click();
+  await expect(realLauncher(page)).toBeVisible();
+  await realLauncher(page).click();
   const dialog = page.getByRole('dialog', { name: 'Surco' });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -75,7 +84,8 @@ test('error de registro con «Reintentar»', async ({ page }) => {
 
 test('Escape devuelve el foco a quien abrió el panel', async ({ page }) => {
   await page.goto('/#consola');
-  const launcher = page.getByRole('button', { name: LAUNCHER });
+  const launcher = realLauncher(page);
+  await expect(launcher).toBeVisible();
   await launcher.click();
   await expect(page.getByRole('dialog', { name: 'Surco' })).toBeVisible();
   await page.keyboard.press('Escape');
@@ -89,6 +99,19 @@ test('Escape devuelve el foco a quien abrió el panel', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Surco' })).toHaveCount(0);
   await expect(pill).toBeFocused();
+});
+
+test('el lanzador estático abre el panel aunque su chunk aún no haya llegado', async ({ page }) => {
+  // Retrasa el chunk del asistente para tocar el lanzador estático antes de que el real esté listo.
+  await page.route(/\/_astro\/AssistantDock[^/]*\.js$/, async route => { await new Promise(r => setTimeout(r, 1200)); await route.continue(); });
+  await page.goto('/#consola');
+  const still = page.getByRole('button', { name: LAUNCHER }).and(page.locator(':not([data-ready])'));
+  await expect(still).toBeVisible();
+  await still.click();
+  await expect(page.getByRole('dialog', { name: 'Surco' })).toBeVisible();
+  await expect(page.getByRole('textbox', { name: 'Escribe a Surco' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(realLauncher(page)).toBeFocused();
 });
 
 test('html[data-surco] y --surco-dock-w reflejan el estado del panel', async ({ page, isMobile }) => {

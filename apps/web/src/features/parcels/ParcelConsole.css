@@ -258,8 +258,8 @@
 .pc-sig-water__wet { fill: rgb(63 95 110 / .2); }
 .pc-sig-water__pool { fill: #86adbb; stroke: var(--pc-water-deep); stroke-width: 1; opacity: .92; }
 .pc-sig-water__glint { fill: none; stroke: #fff; stroke-width: 1.6; stroke-linecap: round; opacity: .85; animation: pc-glint 3.2s ease-in-out infinite; }
-.pc-rain-streak { stroke: #2b6e8c; stroke-width: 1.9; stroke-linecap: round; fill: none; }
-.pc-rain-drop { fill: #2b6e8c; }
+.pc-rain-streak { stroke: #1d5670; stroke-width: 2; stroke-linecap: round; fill: none; }
+.pc-rain-drop { fill: #1d5670; }
 .pc-sig-rain { opacity: .85; }
 .pc-sig-rain rect { animation: pc-rain .7s linear infinite; }
 .pc-outlet__bed { fill: none; stroke: rgb(107 66 32 / .55); stroke-width: 7; stroke-linecap: round; }
@@ -635,3 +635,26 @@
 .pc-nowrap { white-space: nowrap; }
 /* Con el dock, margen interior más justo para no caer en la disposición móvil a 1280 px. */
 .parcel-console.is-docked { --pc-pad: 1.25rem; }
+
+/* ── Texturas cenitales en el plano (fotografía bajo el esquema) ──────────── */
+.pc-photo { pointer-events: none; }
+/* Velo de papel sobre la foto: el plano se sigue leyendo como esquema, no como mapa real. */
+.pc-plot__veil { fill: rgb(246 241 231 / .2); }
+.pc-plot__edge-halo { fill: none; stroke: rgb(251 248 240 / .82); stroke-width: 7.5; stroke-linejoin: round; }
+.pc-plot:not(.has-photo) .pc-plot__edge-halo { display: none; }
+.pc-plot--alta.has-photo .pc-plot__edge { stroke-width: 3.8; }
+.pc-plot--media.has-photo .pc-plot__edge { stroke-width: 3.2; }
+.pc-plot--baja.has-photo .pc-plot__edge { stroke-width: 3.2; }
+.pc-plot.has-photo .pc-plot__hatch { opacity: .85; }
+.pc-plot.has-photo .pc-sig-water__wet { fill: rgb(63 95 110 / .12); }
+.pc-plot.has-photo .pc-sig-water__pool { opacity: .78; stroke-width: 1.4; }
+.pc-plot.has-photo .pc-sig-rain { opacity: .9; }
+.pc-plot.has-photo .pc-plot__trace { stroke-width: 3; }
+.pc-plot.has-photo.is-selected .pc-plot__shadow { opacity: .34; }
+.pc-canal__photo { fill: none; stroke-width: 30; }
+.pc-canal__water.is-tint { stroke: rgb(79 138 160 / .38); stroke-width: 12; }
+.pc-reservoir__rim { fill: none; stroke: var(--pc-water-deep); stroke-width: 1.4; }
+.pc-reservoir__photo { opacity: .95; }
+.pc-fallow .pc-photo { opacity: .9; }
+.pc-plot__visual { pointer-events: none; }
+.pc-plot__hitarea { fill: transparent; stroke: none; }

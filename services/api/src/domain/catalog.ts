@@ -59,11 +59,36 @@ export function buildSessionScenario(reports: FieldReport[]): SessionScenario {
     const report = latest.get(raw.id);
     const observations = report ? { ...report.observations } : { ...raw.observations };
     const { priority, reasons } = calculatePriority(observations);
-    return report
-      ? { ...raw, observations, priority, reasons, reportedAt: report.reportedAt }
-      : { ...raw, observations, priority, reasons };
+    if (!report) return { ...raw, observations, priority, reasons };
+    const parcel: SessionParcel = { ...raw, observations, priority, reasons, reportedAt: report.reportedAt };
+    if (report.details) parcel.details = { ...report.details };
+    return parcel;
   });
-  return { ...SCENARIO_HEAD, parcels: parcels.sort(byPriority) };
+  // Misma prioridad: primero la parcela más grave según el detalle del reporte.
+  return {
+    ...SCENARIO_HEAD,
+    parcels: parcels.sort((a, b) =>
+      priorityRank(b.priority) - priorityRank(a.priority)
+      || severityScore(b) - severityScore(a)
+      || a.id.localeCompare(b.id)),
+  };
+}
+
+const WATER_WEIGHT = { none: 0, lt1: 1, "1to2": 2, gt2: 3 } as const;
+const DRAINAGE_WEIGHT = { ok: 0, slow: 1, broken: 2 } as const;
+const AFFECTED_WEIGHT = { none: 0, lt50: 1, gte50: 2, almostAll: 3 } as const;
+
+/**
+ * Gravedad para desempatar dentro de una prioridad. Pesa más el tiempo con agua
+ * (el oxígeno del suelo se agota entre 24 y 48 h), luego la parte afectada y el
+ * estado del canal o dren. Sin detalle se usa una estimación con los booleanos.
+ */
+export function severityScore(parcel: SessionParcel): number {
+  const { observations: o, details: d } = parcel;
+  const water = d ? WATER_WEIGHT[d.waterDays] : o.standingWater ? 2 : 0;
+  const drainage = d ? DRAINAGE_WEIGHT[d.drainage] : o.drainageLimited ? 1 : 0;
+  const affected = d ? AFFECTED_WEIGHT[d.affected] : 0;
+  return water * 3 + affected * 2 + drainage * 2 + (o.recentHeavyRain ? 1 : 0);
 }
 
 const SCENARIO_HEAD = {

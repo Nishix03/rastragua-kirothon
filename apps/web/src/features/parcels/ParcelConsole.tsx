@@ -3,10 +3,12 @@ import { asApiError, createFixtureApi, createLiveApi, getSessionId, type ParcelA
 import { type ApiError, type Inspection, type Parcel, type Scenario } from '../../lib/types';
 import { BRAND_MARK_READY, BrandMark, BrandSymbol } from './BrandMark';
 import { type SignalKey, formatTime, inspectionsLabel, plotCode, priorityLabel, priorityShort, reasonLabel, ruleFor, signalDefs } from './copy';
-import AssistantDock from '../assistant/AssistantDock';
+// Surco se carga en diferido (React.lazy en su propio chunk); hasta entonces pinta un lanzador estático equivalente.
+import LazyAssistantDock from '../assistant/LazyAssistantDock';
 import type { ConsoleActions, ConsoleSnapshot, SignalLayer } from '../assistant/types';
 import FieldMap from './FieldMap';
 import FieldReportInvite from './FieldReportInvite';
+import { describeDetails } from './field-report';
 import { prefersReducedMotion } from './motion';
 import { AlertIcon, ArrowIcon, PinIcon, SignalIcon } from './icons';
 import { firstOnScreen, flyToken } from './motion';
@@ -343,7 +345,13 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
           <span className="pc-progress__pins" aria-hidden="true">{parcels.map(p => <PinIcon key={p.id} filled={scheduledIds.has(p.id)} className={`pc-progress__pin${scheduledIds.has(p.id) ? ' is-on' : ''}`} />)}</span>
         </> : null}
         <p className={`pc-mode pc-mode--${mode}`}><span className="pc-mode__dot" aria-hidden="true" />{mode === 'fixture' ? 'Datos locales · se guardan en este navegador' : 'API conectada'}</p>
-        <div className="pc-header-aside__slot" data-assistant-slot />
+        <div className="pc-header-aside__tools">
+          <div className="pc-header-aside__slot" data-assistant-slot />
+          {/* Engranaje: abre el <dialog id="ajustes"> de BaseLayout por delegación (src/scripts/settings.ts). Icono: Lucide «settings», ISC. */}
+          <button type="button" className="settings-gear settings-gear--console" data-open-settings aria-label="Configuración" aria-haspopup="dialog" aria-controls="ajustes" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+          </button>
+        </div>
       </aside>
       {loaded && parcels.length ? <p className="pc-tally">
         <span className="pc-tally__total">{parcels.length} {parcels.length === 1 ? 'parcela' : 'parcelas'}</span>
@@ -358,7 +366,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       <button className="pc-btn pc-btn--ghost" type="button" onClick={() => setAttempt(v => v + 1)}>Reintentar</button>
     </div> : null}
 
-    {loaded && parcels.length ? <FieldReportInvite sessionId={loaded.sessionId} notice={reportNotice} /> : null}
+    {loaded && parcels.length ? <FieldReportInvite sessionId={loaded.sessionId} notice={reportNotice} parcels={parcels} /> : null}
 
     {loaded && selected ? <div className="pc-workspace">
       <section ref={mapRef} tabIndex={-1} className="pc-map" aria-labelledby={ids.map}>
@@ -397,7 +405,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
           <h3 id={ids.queue} className="pc-section-head__title">Cola de parcelas</h3>
           <span className="pc-anchor pc-anchor--queue" data-anchor="queue" data-assistant-anchor="queue" data-anchor-side="right" aria-hidden="true" />
           <p className="pc-counter">
-          <span className="pc-counter__num" data-counter>{scheduledCount}</span> <span className="pc-counter__text">{inspectionsLabel(scheduledCount).replace(/^\d+ /, '')} <span className="pc-counter__scope">en esta sesión</span></span>
+            <span className="pc-counter__num" data-counter>{scheduledCount}</span> <span className="pc-counter__text">{inspectionsLabel(scheduledCount).replace(/^\d+ /, '')} <span className="pc-counter__scope">en esta sesión</span></span>
           </p>
         </div>
         <div className="pc-counter__track" aria-hidden="true">
@@ -429,24 +437,29 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       </section>
 
       <div ref={sideRef} className={`pc-side${sheetOpen ? ' is-open' : ''}${hasCta ? '' : ' no-cta'}`}>
-      <div className="pc-side__handle" aria-hidden="true" {...swipeHandlers} />
-      <section ref={sheetRef} id={ids.sheet} tabIndex={-1} className={`pc-sheet${isScheduled ? ' has-stamp' : ''}${reasonsOpen ? ' reasons-open' : ''}${freshId === selected.id ? ' is-stamped' : ''}`} aria-labelledby={ids.detail}>
-        <div key={selected.id} className="pc-sheet__body">
-          <p className="pc-sheet__eyebrow"><span className="pc-sheet__eyebrow-long">Ficha de campo · </span>{plotCode(selected, selectedIndex)}</p>
-          <h3 id={ids.detail} className="pc-sheet__title">{selected.name}</h3>
-          <p className="pc-sheet__crop">Cultivo <strong>{selected.crop}</strong></p>
-          <p className={`pc-badge pc-badge--lg pc-badge--${selected.priority.toLowerCase()}`}>{priorityLabel[selected.priority]}</p>
+        <div className="pc-side__handle" aria-hidden="true" {...swipeHandlers} />
+        <section ref={sheetRef} id={ids.sheet} tabIndex={-1} className={`pc-sheet${isScheduled ? ' has-stamp' : ''}${reasonsOpen ? ' reasons-open' : ''}${freshId === selected.id ? ' is-stamped' : ''}`} aria-labelledby={ids.detail}>
+          <div key={selected.id} className="pc-sheet__body">
+            <p className="pc-sheet__eyebrow"><span className="pc-sheet__eyebrow-long">Ficha de campo · </span>{plotCode(selected, selectedIndex)}</p>
+            <h3 id={ids.detail} className="pc-sheet__title">{selected.name}</h3>
+            <p className="pc-sheet__crop">Cultivo <strong>{selected.crop}</strong></p>
+            <p className={`pc-badge pc-badge--lg pc-badge--${selected.priority.toLowerCase()}`}>{priorityLabel[selected.priority]}</p>
 
-          <h4 className="pc-sheet__label">Señales observadas</h4>
-          <dl className="pc-signals">
-            {signalDefs.map(s => {
-              const on = selected.observations[s.key];
-              return <div key={s.key} className={`pc-signal pc-signal--${s.key}${on ? ' is-on' : ''}`}>
-                <dt><span className="pc-signal__icon"><SignalIcon kind={s.key} /></span><span className="pc-signal__label"><span className="pc-signal__full">{s.label}</span><span className="pc-signal__tiny" aria-hidden="true">{s.tiny}</span></span></dt>
-                <dd><span className="pc-signal__lamp" aria-hidden="true" />{on ? 'Sí' : 'No'}</dd>
-              </div>;
-            })}
-          </dl>
+            <h4 className="pc-sheet__label">Señales observadas</h4>
+            <dl className="pc-signals">
+              {signalDefs.map(s => {
+                const on = selected.observations[s.key];
+                return <div key={s.key} className={`pc-signal pc-signal--${s.key}${on ? ' is-on' : ''}`}>
+                  <dt><span className="pc-signal__icon"><SignalIcon kind={s.key} /></span><span className="pc-signal__label"><span className="pc-signal__full">{s.label}</span><span className="pc-signal__tiny" aria-hidden="true">{s.tiny}</span></span></dt>
+                  <dd><span className="pc-signal__lamp" aria-hidden="true" />{on ? 'Sí' : 'No'}</dd>
+                </div>;
+              })}
+            </dl>
+
+          {selected.reportedAt ? <p className="pc-field-report">
+            <span className="pc-field-report__label">Reporte del agricultor · {formatTime(selected.reportedAt)}</span>
+            {selected.details ? <span className="pc-field-report__text">{describeDetails(selected.details)}</span> : null}
+          </p> : null}
 
           {(() => {
             const rule = ruleFor(selected);
@@ -456,46 +469,46 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
             </p>;
           })()}
 
-          <div className="pc-reasons-head">
-            <h4 className="pc-sheet__label">Por qué esta prioridad</h4>
-            <button type="button" className="pc-reasons-toggle" aria-expanded={reasonsOpen} aria-controls={ids.reasons} onClick={() => setReasonsOpen(open => !open)}>
-              {reasonsOpen ? 'Ocultar' : `Ver ${selected.reasons.length === 1 ? 'la razón' : `las ${selected.reasons.length} razones`}`}
-            </button>
+            <div className="pc-reasons-head">
+              <h4 className="pc-sheet__label">Por qué esta prioridad</h4>
+              <button type="button" className="pc-reasons-toggle" aria-expanded={reasonsOpen} aria-controls={ids.reasons} onClick={() => setReasonsOpen(open => !open)}>
+                {reasonsOpen ? 'Ocultar' : `Ver ${selected.reasons.length === 1 ? 'la razón' : `las ${selected.reasons.length} razones`}`}
+              </button>
+            </div>
+            <ul id={ids.reasons} className="pc-reasons">{selected.reasons.map(reason => <li key={reason}>{reasonLabel[reason]}</li>)}</ul>
+            <p className="pc-note">Reglas ilustrativas con datos ficticios. Las inspecciones se conservan durante 24 horas.</p>
           </div>
-          <ul id={ids.reasons} className="pc-reasons">{selected.reasons.map(reason => <li key={reason}>{reasonLabel[reason]}</li>)}</ul>
-          <p className="pc-note">Reglas ilustrativas con datos ficticios. Las inspecciones se conservan durante 24 horas.</p>
-        </div>
-        {/* Punto de anclaje sin texto para el rayo de Surco: borde exterior derecho, en el margen libre. */}
-        <span className="pc-anchor pc-anchor--detail" data-anchor="detail" data-assistant-anchor="detail" data-anchor-side="right" aria-hidden="true" />
-        {isScheduled ? <Stamp key={`stamp-${selected.id}`} time={timeOf(selected.id)} fresh={freshId === selected.id} /> : null}
-      </section>
+          {/* Punto de anclaje sin texto para el rayo de Surco: borde exterior derecho, en el margen libre. */}
+          <span className="pc-anchor pc-anchor--detail" data-anchor="detail" data-assistant-anchor="detail" data-anchor-side="right" aria-hidden="true" />
+          {isScheduled ? <Stamp key={`stamp-${selected.id}`} time={timeOf(selected.id)} fresh={freshId === selected.id} /> : null}
+        </section>
 
-      <div ref={actionRef} className={`pc-action${pendingId ? ' is-pending' : ''}${isScheduled ? ' is-done' : ''}`}>
-        {failure?.parcelId ? <ErrorNotice key={`${failure.error.requestId}-${failure.parcelId}`} failure={failure} retry={retry} retryRef={retryRef} /> : null}
-        <div className="pc-action__row">
-          <button ref={peekRef} type="button" className="pc-peek" aria-expanded={sheetOpen} aria-controls={ids.sheet}
-            onClick={() => { if (swipe.current?.moved) { swipe.current = null; return; } openSheet(!sheetOpen, !sheetOpen); }} {...swipeHandlers}>
-            <span className="pc-sr">Ficha: </span>
-            <span className="pc-peek__name">{pendingParcel && pendingParcel.id !== selected.id ? `Enviando ${pendingParcel.name}` : selected.name}</span>
-            <span className="pc-peek__meta"><span className={`pc-peek__prio pc-peek__prio--${selected.priority.toLowerCase()}`}>{priorityShort[selected.priority]}</span> · {peekSignals}</span>
-            <svg className="pc-peek__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6" /></svg>
-          </button>
-          <div ref={statusRef} role="status" tabIndex={-1} className={`pc-status${isScheduled ? ' pc-status--done' : ''}`}>
-            {pendingId ? <span className="pc-status__wait">Esperando confirmación de la inspección…</span>
-              : confirmedParcel ? <span className={`pc-achieve${freshId === confirmedParcel.id ? ' is-fresh' : ''}${isScheduled ? '' : ' pc-achieve--compact'}`}>
-                <PinIcon className="pc-achieve__seal" filled />
-                <span className="pc-achieve__text"><strong>Programada · <span className="pc-nowrap">{confirmedParcel.name}</span></strong>{confirmedTime ? <span className="pc-achieve__meta"> Registrada a las {confirmedTime}</span> : null}</span>
-              </span> : null}
+        <div ref={actionRef} className={`pc-action${pendingId ? ' is-pending' : ''}${isScheduled ? ' is-done' : ''}`}>
+          {failure?.parcelId ? <ErrorNotice key={`${failure.error.requestId}-${failure.parcelId}`} failure={failure} retry={retry} retryRef={retryRef} /> : null}
+          <div className="pc-action__row">
+            <button ref={peekRef} type="button" className="pc-peek" aria-expanded={sheetOpen} aria-controls={ids.sheet}
+              onClick={() => { if (swipe.current?.moved) { swipe.current = null; return; } openSheet(!sheetOpen, !sheetOpen); }} {...swipeHandlers}>
+              <span className="pc-sr">Ficha: </span>
+              <span className="pc-peek__name">{pendingParcel && pendingParcel.id !== selected.id ? `Enviando ${pendingParcel.name}` : selected.name}</span>
+              <span className="pc-peek__meta"><span className={`pc-peek__prio pc-peek__prio--${selected.priority.toLowerCase()}`}>{priorityShort[selected.priority]}</span> · {peekSignals}</span>
+              <svg className="pc-peek__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6" /></svg>
+            </button>
+            <div ref={statusRef} role="status" tabIndex={-1} className={`pc-status${isScheduled ? ' pc-status--done' : ''}`}>
+              {pendingId ? <span className="pc-status__wait">Esperando confirmación de la inspección…</span>
+                : confirmedParcel ? <span className={`pc-achieve${freshId === confirmedParcel.id ? ' is-fresh' : ''}${isScheduled ? '' : ' pc-achieve--compact'}`}>
+                  <PinIcon className="pc-achieve__seal" filled />
+                  <span className="pc-achieve__text"><strong>Programada · <span className="pc-nowrap">{confirmedParcel.name}</span></strong>{confirmedTime ? <span className="pc-achieve__meta"> Registrada a las {confirmedTime}</span> : null}</span>
+                </span> : null}
+            </div>
+            {hasCta ? <button ref={ctaRef} className={`pc-btn pc-cta${pendingId ? ' is-pending' : ''}`} type="button" disabled={pendingId !== null} onClick={() => void schedule(selected.id)}>
+              <span className="pc-cta__label">{pendingId !== null ? 'Programando…' : 'Programar inspección'}</span>
+              {pendingId === null ? <ArrowIcon className="pc-cta__arrow" /> : null}
+              <span className="pc-cta__progress" aria-hidden="true" />
+            </button> : null}
           </div>
-          {hasCta ? <button ref={ctaRef} className={`pc-btn pc-cta${pendingId ? ' is-pending' : ''}`} type="button" disabled={pendingId !== null} onClick={() => void schedule(selected.id)}>
-            <span className="pc-cta__label">{pendingId !== null ? 'Programando…' : 'Programar inspección'}</span>
-            {pendingId === null ? <ArrowIcon className="pc-cta__arrow" /> : null}
-            <span className="pc-cta__progress" aria-hidden="true" />
-          </button> : null}
         </div>
-      </div>
       </div>
     </div> : null}
-    <AssistantDock snapshot={snapshot} actions={actions} />
+    <LazyAssistantDock snapshot={snapshot} actions={actions} />
   </section>;
 }

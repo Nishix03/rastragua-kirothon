@@ -1,0 +1,171 @@
+/*
+  Configuración (Requirement 11): engranajes y <dialog id="ajustes">.
+  Estética de hoja de cuaderno: papel con grano, filete de surco bajo el título, tinta para el texto.
+  Solo variables de tokens.css y surfaces.css, para que el tema oscuro (15.3) las redefina sin tocar este archivo.
+  Excepción deliberada: las muestras de tema enseñan cómo se ve cada tema, así que fijan sus colores en
+  --swatch-light y --swatch-dark (los mismos de theme-color en src/lib/theme.ts).
+*/
+
+/* ── Engranaje ───────────────────────────────────── */
+.settings-gear {
+  display: inline-grid; place-items: center; flex: none;
+  width: 44px; height: 44px; padding: 0;
+  color: var(--color-ink);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 28%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background-color var(--dur-2) var(--ease-out-expo), color var(--dur-2) var(--ease-out-expo), border-color var(--dur-2) var(--ease-out-expo);
+}
+.settings-gear svg {
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+  transition: transform var(--dur-3) var(--ease-spring);
+}
+.settings-gear:hover { color: var(--color-paper-light); background: var(--color-ink); border-color: var(--color-ink); }
+.settings-gear:hover svg, .settings-gear[aria-expanded='true'] svg { transform: rotate(60deg); }
+.settings-gear:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+/* Barra de marca: la píldora y el engranaje van juntos a la derecha. */
+.brandbar__actions { display: inline-flex; align-items: center; gap: var(--space-2); }
+
+/* Sobre la foto del hero: discreto, papel sobre un velo de tinta. */
+.hero__tools { display: inline-flex; align-items: center; gap: var(--space-3); }
+.settings-gear--hero {
+  color: var(--color-paper-light);
+  background: color-mix(in srgb, var(--color-ink-deep) 32%, transparent);
+  border-color: color-mix(in srgb, var(--color-paper-light) 40%, transparent);
+  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.settings-gear--hero:hover { color: var(--color-ink); background: var(--color-paper-light); border-color: var(--color-paper-light); }
+.settings-gear--hero:focus-visible { outline-color: var(--color-paper-light); }
+
+/* Cabecera de la consola: el hueco de Surco ocupa el resto de la fila y el engranaje queda a la derecha. */
+.pc-header-aside__tools { display: flex; align-items: center; gap: var(--space-2); }
+.pc-header-aside__tools > .pc-header-aside__slot { flex: 1 1 auto; min-width: 0; }
+.pc-header-aside__tools > .settings-gear { margin-inline-start: auto; }
+
+/* ── Diálogo ─────────────────────────────────────── */
+.settings {
+  --swatch-light: #f6f1e7;
+  --swatch-dark: #141c17;
+  width: min(26rem, calc(100% - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-4));
+  margin: auto;
+  padding: 0; /* el fondo de la caja es la hoja: un clic con target === dialog solo puede venir del ::backdrop */
+  color: var(--color-ink);
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+.settings::backdrop {
+  background: color-mix(in srgb, var(--color-ink-deep) 55%, transparent);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+
+.settings__sheet {
+  position: relative;
+  max-height: inherit;
+  overflow: auto;
+  padding: var(--space-5) var(--space-5) var(--space-5);
+  font-family: var(--font-sans);
+  background: var(--grain), var(--color-paper-light);
+  border: 1px solid color-mix(in srgb, var(--color-ink) 14%, transparent);
+  border-radius: 20px;
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--color-paper-light) 80%, transparent) inset,
+    0 28px 60px -28px color-mix(in srgb, var(--color-ink-deep) 70%, transparent);
+}
+/* Margen de cuaderno: una línea vertical en tono tierra a la izquierda. */
+.settings__sheet::before {
+  content: ''; position: absolute; inset: var(--space-4) auto var(--space-4) calc(var(--space-5) - var(--space-3));
+  width: 1px; background: color-mix(in srgb, var(--color-earth) 35%, transparent);
+  pointer-events: none;
+}
+
+.settings__head { display: grid; grid-template-columns: 1fr auto; align-items: start; column-gap: var(--space-3); }
+.settings__kicker {
+  grid-column: 1; margin: 0;
+  font-family: var(--font-mono); font-size: .75rem; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+.settings__title {
+  grid-column: 1; margin: var(--space-1) 0 0;
+  font-family: var(--font-display); font-size: 1.625rem; font-weight: 700; line-height: 1.1;
+  color: var(--color-ink);
+}
+.settings__close {
+  grid-column: 2; grid-row: 1 / span 2;
+  display: inline-grid; place-items: center; width: 44px; height: 44px; margin: calc(-1 * var(--space-2)) calc(-1 * var(--space-2)) 0 0;
+  color: var(--color-ink); background: transparent; border: 0; border-radius: 999px; cursor: pointer;
+}
+.settings__close svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.settings__close:hover { background: color-mix(in srgb, var(--color-ink) 8%, transparent); }
+
+.settings__furrow { display: block; width: 100%; height: 10px; margin: var(--space-3) 0 var(--space-2); overflow: visible; }
+.settings__furrow path { fill: none; stroke: color-mix(in srgb, var(--color-earth) 55%, transparent); stroke-width: 1.4; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+
+.settings__group { margin: var(--space-4) 0 0; padding: 0; border: 0; min-inline-size: 0; }
+.settings__label {
+  padding: 0; margin-bottom: var(--space-2);
+  font-family: var(--font-mono); font-size: .75rem; font-weight: 700; letter-spacing: .12em; text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+.settings__themes { display: grid; gap: var(--space-2); }
+.settings__hint { display: block; font-size: var(--text-sm); color: var(--color-ink-soft); line-height: 1.35; }
+
+/* Cada tema es una fila de 44 px o más con el radio nativo, una muestra y el texto. */
+.settings__theme {
+  display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: var(--space-3);
+  min-height: 52px; padding: var(--space-2) var(--space-3);
+  background: color-mix(in srgb, var(--color-paper) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-ink) 14%, transparent);
+  border-radius: var(--radius-3);
+  cursor: pointer;
+  transition: border-color var(--dur-2) var(--ease-out-expo), background-color var(--dur-2) var(--ease-out-expo);
+}
+.settings__theme:hover { border-color: color-mix(in srgb, var(--color-ink) 35%, transparent); }
+.settings__theme:has(input:checked) {
+  background: var(--color-paper-light);
+  border-color: var(--color-ink);
+  box-shadow: inset 3px 0 0 var(--color-olive);
+}
+.settings__theme input { width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--color-ink); cursor: pointer; }
+.settings__theme input:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.settings__theme-name { display: block; font-weight: 700; color: var(--color-ink); }
+
+.settings__swatch {
+  width: 28px; height: 28px; border-radius: 50%;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 30%, transparent);
+  background: var(--swatch-light);
+}
+.settings__theme--dark .settings__swatch { background: var(--swatch-dark); }
+.settings__theme--system .settings__swatch { background: linear-gradient(135deg, var(--swatch-light) 0 50%, var(--swatch-dark) 50% 100%); }
+
+/* Acciones: fichas de cuaderno a todo el ancho. */
+.settings__links { display: grid; gap: var(--space-2); }
+.settings__action {
+  display: block; width: 100%; min-height: 52px; padding: var(--space-3) var(--space-4) var(--space-3) var(--space-3);
+  font: inherit; text-align: start; color: var(--color-ink);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 14%, transparent);
+  border-radius: var(--radius-3);
+  cursor: pointer;
+  transition: background-color var(--dur-2) var(--ease-out-expo), border-color var(--dur-2) var(--ease-out-expo);
+}
+.settings__action-name { display: block; font-weight: 700; }
+.settings__action-name::after { content: ' →'; color: var(--color-water); }
+.settings__action:hover { background: color-mix(in srgb, var(--color-paper-deep) 60%, transparent); border-color: color-mix(in srgb, var(--color-ink) 35%, transparent); }
+.settings__action:focus-visible, .settings__close:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+
+/* Entrada breve: la hoja sube y se asienta; el fondo aparece. */
+@media (prefers-reduced-motion: no-preference) {
+  .settings[open] .settings__sheet { animation: settings-in var(--dur-2) var(--ease-out-expo) both; }
+  .settings[open]::backdrop { animation: settings-fade var(--dur-2) ease-out both; }
+}
+@keyframes settings-in { from { opacity: 0; transform: translateY(10px) rotate(-.6deg) scale(.98); } }
+@keyframes settings-fade { from { opacity: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-gear, .settings-gear svg, .settings__theme, .settings__action { transition: none; }
+  .settings-gear:hover svg, .settings-gear[aria-expanded='true'] svg { transform: none; }
+}

@@ -54,7 +54,7 @@ export async function handler(
       },
       {
         listReports: (sessionId) => getRepo().listReports(sessionId),
-        saveReport: (sessionId, parcelId, observations) => getRepo().saveReport(sessionId, parcelId, observations),
+        saveReport: (sessionId, parcelId, input) => getRepo().saveReport(sessionId, parcelId, input),
       }
     );
 

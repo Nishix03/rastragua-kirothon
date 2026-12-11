@@ -1,19 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type Ref } from 'react';
 import { asApiError, createFixtureApi, createLiveApi, getSessionId, isSessionId, type ParcelApi } from '../../lib/parcel-api';
-import type { FieldReport, Observations, Parcel } from '../../lib/types';
+import type { FieldReport, Parcel, ReportInput } from '../../lib/types';
 import { priorityLabel } from './copy';
+import {
+  AFFECTED_QUESTION, DRAINAGE_QUESTION, EMPTY_ANSWERS, RAIN_QUESTION, WATER_QUESTION, adviceFor, describeDetails,
+  flushOutbox, isComplete, queueReport, readOutbox, reportCode, shareText, toReportInput, whatsappUrl,
+  type Answers, type Choice, type Question,
+} from './field-report';
 import type { DataMode } from './ParcelConsole';
 import './FieldReport.css';
-
-type Answers = { [K in keyof Observations]: boolean | null };
-const EMPTY: Answers = { standingWater: null, recentHeavyRain: null, drainageLimited: null };
-
-/** Las tres preguntas usan las mismas señales A, B y C de la consola. */
-export const QUESTIONS: Array<{ key: keyof Observations; text: string; hint: string }> = [
-  { key: 'standingWater', text: '¿Hay agua acumulada que no se retira?', hint: 'Charcos o suelo anegado entre los surcos.' },
-  { key: 'recentHeavyRain', text: '¿Llovió fuerte en los últimos días?', hint: 'Sobre tu parcela o muy cerca.' },
-  { key: 'drainageLimited', text: '¿El canal o el dren está tapado, roto o desbordado?', hint: 'El agua no logra salir de la parcela.' },
-];
 
 /** Sesión del coordinador: viene en ?s= desde el QR. Sin ella se usa la de este navegador. */
 export function sessionFromLocation(search: string): { sessionId: string; shared: boolean } {
@@ -22,6 +17,16 @@ export function sessionFromLocation(search: string): { sessionId: string; shared
   return { sessionId: getSessionId(), shared: false };
 }
 
+type AnyQuestion = Question<string> & { key: keyof Answers };
+const STEPS: AnyQuestion[] = [
+  { ...WATER_QUESTION, key: 'water' },
+  { ...AFFECTED_QUESTION, key: 'affected' },
+  { ...RAIN_QUESTION, key: 'rain' },
+  { ...DRAINAGE_QUESTION, key: 'drainage' },
+] as AnyQuestion[];
+const RETRY_MS = 15000;
+
+type Result = { report: FieldReport; input: ReportInput; parcel: Parcel };
 export interface FarmerReportProps { mode: DataMode; apiBaseUrl: string }
 
 export default function FarmerReport({ mode, apiBaseUrl }: FarmerReportProps) {
@@ -30,11 +35,17 @@ export default function FarmerReport({ mode, apiBaseUrl }: FarmerReportProps) {
   const [shared, setShared] = useState(true);
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [parcelId, setParcelId] = useState('');
-  const [answers, setAnswers] = useState<Answers>(EMPTY);
+  const [step, setStep] = useState(0); // 0 = parcela, 1..4 = preguntas, 5 = revisar
+  const [answers, setAnswers] = useState<Answers>(EMPTY_ANSWERS);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
-  const [done, setDone] = useState<FieldReport | null>(null);
+  const [queued, setQueued] = useState(0);
+  const [result, setResult] = useState<Result | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [editing, setEditing] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const stepRef = useRef(step);
+  stepRef.current = step;
 
   useEffect(() => {
     let active = true;
@@ -45,75 +56,160 @@ export default function FarmerReport({ mode, apiBaseUrl }: FarmerReportProps) {
       setSessionId(session.sessionId);
       setShared(session.shared);
       setError('');
+      setQueued(readOutbox(window.localStorage).length);
       client.getScenario(session.sessionId)
-        .then(result => { if (active) setParcels([...result.data.parcels].sort((a, b) => a.id.localeCompare(b.id))); })
+        .then(r => { if (active) setParcels([...r.data.parcels].sort((a, b) => a.id.localeCompare(b.id))); })
         .catch(e => { if (active) setError(asApiError(e).message); });
     } catch (e) { setError(asApiError(e).message); }
     return () => { active = false; };
   }, [mode, apiBaseUrl, attempt]);
 
-  const complete = Boolean(parcelId) && QUESTIONS.every(q => answers[q.key] !== null);
+  // Reportes guardados sin señal: se envían solos al volver la conexión.
+  useEffect(() => {
+    if (!api) return;
+    let busy = false;
+    const flush = async () => {
+      if (busy || !readOutbox(window.localStorage).length) return;
+      busy = true;
+      try {
+        const { sent, pending } = await flushOutbox(window.localStorage, item => api.submitReport(item.sessionId, item.parcelId, item.input).then(r => r.data));
+        setQueued(pending);
+        const last = sent.at(-1);
+        const parcel = last ? parcels.find(p => p.id === last.item.parcelId) : undefined;
+        // Solo se muestra el resultado si el agricultor no está llenando otro reporte.
+        if (last && parcel && (stepRef.current === 0 || stepRef.current === STEPS.length + 1)) {
+          setResult({ report: last.report, input: last.item.input, parcel });
+        }
+      } finally { busy = false; }
+    };
+    void flush();
+    window.addEventListener('online', flush);
+    const timer = window.setInterval(flush, RETRY_MS);
+    return () => { window.removeEventListener('online', flush); window.clearInterval(timer); };
+  }, [api, parcels]);
+
+  useEffect(() => { headingRef.current?.focus({ preventScroll: false }); }, [step, result]);
+
   const parcel = parcels.find(p => p.id === parcelId);
+  const question = step >= 1 && step <= STEPS.length ? STEPS[step - 1] : null;
+
+  function choose<K extends keyof Answers>(key: K, value: NonNullable<Answers[K]>) {
+    setAnswers(current => ({ ...current, [key]: value }));
+    // Si se corrige una respuesta desde la revisión, se vuelve a la revisión.
+    if (editing) { setEditing(false); setStep(STEPS.length + 1); return; }
+    setStep(s => Math.min(s + 1, STEPS.length + 1));
+  }
 
   async function send() {
-    if (!api || !complete || sending) return;
+    if (!api || !parcel || !isComplete(answers) || sending) return;
+    const input = toReportInput(answers);
     setSending(true);
     setError('');
     try {
-      const observations = Object.fromEntries(QUESTIONS.map(q => [q.key, answers[q.key] === true])) as unknown as Observations;
-      setDone((await api.submitReport(sessionId, parcelId, observations)).data);
+      const report = (await api.submitReport(sessionId, parcel.id, input)).data;
+      setResult({ report, input, parcel });
     } catch (e) {
       const apiError = asApiError(e);
-      setError(apiError.requestId ? `${apiError.message} Identificador: ${apiError.requestId}` : apiError.message);
+      if (apiError.code === 'NETWORK') {
+        queueReport(window.localStorage, { sessionId, parcelId: parcel.id, input, savedAt: new Date().toISOString() });
+        setQueued(readOutbox(window.localStorage).length);
+      } else {
+        setError(apiError.requestId ? `${apiError.message} Identificador: ${apiError.requestId}` : apiError.message);
+      }
     } finally { setSending(false); }
   }
 
-  function again() { setDone(null); setParcelId(''); setAnswers(EMPTY); }
+  function again() { setResult(null); setParcelId(''); setAnswers(EMPTY_ANSWERS); setEditing(false); setStep(0); }
 
-  if (done) {
-    return <div className="fr-done" role="status">
-      <p className="fr-kicker"><span className="fr-kicker__dot" aria-hidden="true" />Reporte recibido</p>
-      <h2 className="fr-title">Gracias, ya llegó al coordinador</h2>
-      <p className="fr-lead">{parcel?.name ?? done.parcelId} quedó con</p>
-      <p className={`fr-done__badge fr-done__badge--${done.priority.toLowerCase()}`}>{priorityLabel[done.priority]}</p>
-      <p className="fr-note">La cola de inspecciones se reordena con tu respuesta. Puedes volver a reportar si la situación cambia.</p>
-      <button type="button" className="fr-send" onClick={again}>Reportar otra parcela</button>
-    </div>;
-  }
+  if (result) return <ReportResult result={result} onAgain={again} headingRef={headingRef} />;
 
-  return <form className="fr-form" onSubmit={event => { event.preventDefault(); void send(); }} noValidate>
+  return <div className="fr-form">
     <p className="fr-kicker"><span className="fr-kicker__dot" aria-hidden="true" />Reporte desde el campo</p>
-    <h1 className="fr-title">¿Cómo está tu parcela después de la lluvia?</h1>
-    <p className="fr-lead">Tres respuestas ayudan al coordinador a decidir qué parcela visitar primero.</p>
     {!shared ? <p className="fr-note" role="note">Abriste el formulario sin el código del coordinador. El reporte se guarda en la sesión de este dispositivo.</p> : null}
+    {queued ? <p className="fr-offline" role="status">Sin señal: {queued === 1 ? 'tu reporte está guardado' : `${queued} reportes están guardados`} en este celular y se enviará solo cuando vuelva la conexión.</p> : null}
     {error ? <div className="fr-error" role="alert">
       <p>{error}</p>
       {!parcels.length ? <button type="button" className="fr-link fr-link--ghost" onClick={() => setAttempt(v => v + 1)}>Reintentar</button> : null}
     </div> : null}
 
-    <fieldset className="fr-step">
-      <legend>1. Elige tu parcela</legend>
+    {step > 0 ? <div className="fr-progress" aria-hidden="true">
+      {STEPS.map((s, i) => <span key={s.id} className={i < step ? 'is-on' : ''} />)}
+    </div> : null}
+
+    {step === 0 ? <section>
+      <h1 ref={headingRef} tabIndex={-1} className="fr-title">¿Cómo está tu parcela después de la lluvia?</h1>
+      <p className="fr-lead">Cuatro toques ayudan al coordinador a decidir qué parcela visitar primero.</p>
+      <h2 className="fr-step-title">Elige tu parcela</h2>
       {!parcels.length && !error ? <p className="fr-note" role="status">Cargando parcelas…</p> : null}
       <div className="fr-parcels">
-        {parcels.map(p => <button key={p.id} type="button" className="fr-choice" aria-pressed={parcelId === p.id} onClick={() => setParcelId(p.id)}>
+        {parcels.map(p => <button key={p.id} type="button" className="fr-choice" onClick={() => { setParcelId(p.id); setStep(1); }}>
           <span>{p.name}</span><small>{p.crop}</small>
         </button>)}
       </div>
-    </fieldset>
+    </section> : null}
 
-    {parcelId ? <fieldset className="fr-step">
-      <legend>2. Responde lo que ves hoy</legend>
-      {QUESTIONS.map((q, i) => <div key={q.key} className="fr-question" style={{ ['--i' as string]: i }} role="group" aria-labelledby={`fr-q-${q.key}`}>
-        <p id={`fr-q-${q.key}`}>{q.text}</p>
-        <small>{q.hint}</small>
-        <div className="fr-yn">
-          <button type="button" data-value="si" aria-pressed={answers[q.key] === true} onClick={() => setAnswers(a => ({ ...a, [q.key]: true }))}>Sí</button>
-          <button type="button" data-value="no" aria-pressed={answers[q.key] === false} onClick={() => setAnswers(a => ({ ...a, [q.key]: false }))}>No</button>
-        </div>
-      </div>)}
-    </fieldset> : null}
+    {question && parcel ? <section key={question.id} className="fr-question" aria-labelledby={`fr-q-${question.id}`}>
+      <p className="fr-step-count">{parcel.name} · pregunta {step} de {STEPS.length}</p>
+      <h1 ref={headingRef} tabIndex={-1} id={`fr-q-${question.id}`} className="fr-title">{question.title}</h1>
+      <p className="fr-lead">{question.hint}</p>
+      <div className="fr-options" role="group" aria-labelledby={`fr-q-${question.id}`}>
+        {question.choices.map((c: Choice<string>, i) => <button key={c.value} type="button" style={{ ['--i' as string]: i }}
+          className={`fr-option fr-option--${c.tone}`} aria-pressed={answers[question.key] === c.value}
+          onClick={() => choose(question.key, c.value as never)}>
+          <span className="fr-option__label">{c.label}</span>
+          {c.hint ? <small>{c.hint}</small> : null}
+        </button>)}
+      </div>
+      <button type="button" className="fr-back" onClick={() => { if (editing) { setEditing(false); setStep(STEPS.length + 1); } else setStep(s => s - 1); }}>← Volver</button>
+    </section> : null}
 
-    <button type="submit" className="fr-send" disabled={!complete || sending}>{sending ? 'Enviando…' : 'Enviar reporte'}</button>
+    {step === STEPS.length + 1 && parcel && isComplete(answers) ? <section className="fr-review">
+      <p className="fr-step-count">Revisa antes de enviar</p>
+      <h1 ref={headingRef} tabIndex={-1} className="fr-title">{parcel.name} · {parcel.crop}</h1>
+      <ul className="fr-summary">
+        {STEPS.map((s, i) => {
+          const choice = s.choices.find(c => c.value === answers[s.key]);
+          return <li key={s.id}><span>{s.title}</span><button type="button" className={`fr-summary__value fr-option--${choice?.tone}`} onClick={() => { setEditing(true); setStep(i + 1); }}>{choice?.label}<span className="pc-sr">, cambiar</span></button></li>;
+        })}
+      </ul>
+      <button type="button" className="fr-send" disabled={sending} onClick={() => void send()}>{sending ? 'Enviando…' : 'Enviar reporte'}</button>
+      <button type="button" className="fr-back" onClick={() => setStep(STEPS.length)}>← Volver</button>
+    </section> : null}
+
     <p className="fr-note">Prototipo de Kirothon. El reporte se guarda 24 horas y no pide datos personales.</p>
-  </form>;
+  </div>;
+}
+
+function ReportResult({ result, onAgain, headingRef }: { result: Result; onAgain: () => void; headingRef: Ref<HTMLHeadingElement> }) {
+  const { report, input, parcel } = result;
+  const advice = adviceFor(parcel.crop, input);
+  const text = shareText(parcel, report);
+  return <div className="fr-done">
+    <p className="fr-kicker"><span className="fr-kicker__dot" aria-hidden="true" />Reporte recibido</p>
+    <h1 ref={headingRef} tabIndex={-1} className="fr-title">Ya llegó al coordinador</h1>
+    <p className="fr-lead">{parcel.name} quedó con</p>
+    <p className={`fr-done__badge fr-done__badge--${report.priority.toLowerCase()}`}>{priorityLabel[report.priority]}</p>
+
+    <section className="fr-advice" aria-labelledby="fr-advice-title">
+      <h2 id="fr-advice-title" className="fr-step-title">Qué hacer ahora</h2>
+      <ol className="fr-advice__list">
+        {advice.map(a => <li key={a.id} className="fr-advice__item">
+          <p className="fr-advice__title">{a.title}</p>
+          <p className="fr-advice__text">{a.text}</p>
+          <a className="fr-advice__source" href={a.source.url} target="_blank" rel="noopener">Fuente: {a.source.label}<span className="pc-sr"> (se abre en otra pestaña)</span></a>
+        </li>)}
+      </ol>
+      <p className="fr-note">Consejos generales. No reemplazan la visita del técnico de tu agencia agraria.</p>
+    </section>
+
+    <section className="fr-receipt" aria-labelledby="fr-receipt-title">
+      <h2 id="fr-receipt-title" className="fr-step-title">Tu constancia</h2>
+      <p className="fr-receipt__code">{reportCode(parcel.name, report.reportedAt)}</p>
+      {report.details ? <p className="fr-receipt__detail">{describeDetails(report.details)}</p> : null}
+      <p className="fr-note">Guárdala o compártela con tu técnico o tu junta de usuarios. No es un documento oficial: para el seguro, el aviso se hace en la Agencia u Oficina Agraria.</p>
+      <a className="fr-send fr-send--whatsapp" href={whatsappUrl(text)} target="_blank" rel="noopener">Compartir por WhatsApp<span className="pc-sr"> (se abre en otra pestaña)</span></a>
+    </section>
+
+    <button type="button" className="fr-send fr-send--ghost" onClick={onAgain}>Reportar otra parcela</button>
+  </div>;
 }

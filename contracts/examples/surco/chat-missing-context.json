@@ -1,0 +1,28 @@
+{
+  "case": "Falta de contexto: la pregunta no se puede responder con el escenario autorizado",
+  "request": {
+    "method": "POST",
+    "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/assistant/messages",
+    "headers": { "Content-Type": "application/json" },
+    "body": {
+      "message": "¿Va a llover mañana en la Parcela 07?",
+      "conversationId": "0b7e4c2a-9f1d-4a3b-8c5e-6d7f8a9b0c1d"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCo2AbCdEfGhI=" },
+    "body": {
+      "conversationId": "0b7e4c2a-9f1d-4a3b-8c5e-6d7f8a9b0c1d",
+      "messageId": "msg-0002",
+      "reply": {
+        "text": "No tengo esa información. Solo conozco las tres parcelas del escenario simulado de esta sesión y no consulto pronósticos del clima. Puedo explicarte la prioridad de la Parcela 01, 02 o 03.",
+        "grounded": false,
+        "reason": "MISSING_CONTEXT",
+        "citations": []
+      },
+      "scenarioId": "lluvias-lambayeque",
+      "requestId": "SrCo2AbCdEfGhI="
+    }
+  }
+}
