@@ -18,7 +18,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
-$aws = (Get-Command aws -ErrorAction Stop).Source
+$aws = (Get-Command aws -CommandType Application -TotalCount 1 -ErrorAction Stop).Source
 $appOptions = @('--app-id', $AppId)
 $branchOptions = $appOptions + @('--branch-name', $Branch)
 $terminalStates = @('SUCCEED', 'FAILED', 'CANCELLED')
