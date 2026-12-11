@@ -90,6 +90,9 @@ test('con movimiento reducido la confirmación aparece sin animación', async ({
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/#consola');
   await page.getByRole('button', { name: 'Programar inspección' }).click();
+  // En móvil la ficha vive en la hoja inferior: se abre para ver el sello.
+  const peek = page.getByRole('button', { name: /^Ficha:/ });
+  if (await peek.isVisible()) await peek.click();
   await expect(page.getByRole('status')).toContainText('Programada · Parcela 01');
   const stamp = page.locator('.pc-stamp');
   await expect(stamp).toBeVisible();
@@ -121,8 +124,33 @@ test('en escritorio la acción y la confirmación no tapan la ficha', async ({ p
     const b = await page.locator(selector).first().boundingBox();
     return Boolean(a && b && b.y < a.y + a.height && b.y + b.height > a.y && b.x < a.x + a.width && b.x + b.width > a.x);
   };
-  expect(await overlap('.pc-cta')).toBe(false);
+  await page.evaluate(() => document.fonts.ready);
+  await expect.poll(() => overlap('.pc-cta')).toBe(false);
   await page.getByRole('button', { name: 'Programar inspección' }).click();
   await expect(page.getByRole('status')).toContainText('Programada · Parcela 01');
-  expect(await overlap('.pc-status')).toBe(false);
+  await expect.poll(() => overlap('.pc-status')).toBe(false);
+});
+
+test('en móvil la ficha se abre como hoja inferior sin salir del plano', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Hoja inferior solo en anchos estrechos.');
+  await page.goto('/#consola');
+  const peek = page.getByRole('button', { name: /^Ficha:/ });
+  await expect(peek).toHaveAttribute('aria-expanded', 'false');
+  await expect(peek).toBeInViewport();
+  await expect(page.getByRole('region', { name: 'Parcela 01', exact: true })).toBeHidden();
+  const plot = page.getByRole('group', { name: 'Plano de parcelas' }).getByRole('button', { name: /^Parcela 02/ });
+  await plot.click();
+  const detail = page.getByRole('region', { name: 'Parcela 02', exact: true });
+  await expect(detail).toBeVisible();
+  await expect(detail).toBeInViewport();
+  await expect(peek).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.getByRole('button', { name: 'Programar inspección' })).toHaveCount(1);
+  await peek.focus();
+  await page.keyboard.press('Escape');
+  await expect(detail).toBeHidden();
+  await expect(peek).toBeFocused();
+  await peek.click();
+  await expect(detail).toBeVisible();
+  await expect(detail).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
