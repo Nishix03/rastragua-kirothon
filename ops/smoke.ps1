@@ -68,10 +68,18 @@ if ((Get-Command Invoke-WebRequest).Parameters.ContainsKey('OperationTimeoutSeco
 
 function Invoke-SmokeRequest($Check, $Uri, $Method, $Statuses, $Headers = @{}) {
     $evidence.checks[$Check] = 'started'
-    try {
-        $response = Invoke-WebRequest -Uri $Uri -Method $Method -Headers $Headers @httpOptions
-    } catch {
-        throw "$Check did not return an HTTP response. Verify reachability, TLS, redirects and timeouts."
+    # Only reads and preflights are retried after a network failure; PUT stays single-shot here.
+    $attempts = if ($Method -in @('Get', 'Options')) { 3 } else { 1 }
+    for ($attempt = 1; ; $attempt++) {
+        try {
+            $response = Invoke-WebRequest -Uri $Uri -Method $Method -Headers $Headers @httpOptions
+            break
+        } catch {
+            if ($attempt -ge $attempts) {
+                throw "$Check did not return an HTTP response after $attempt attempt(s). Verify reachability, TLS, redirects and timeouts."
+            }
+            Start-Sleep -Seconds 2
+        }
     }
     $evidence.checks[$Check] = [int]$response.StatusCode
     if ($response.StatusCode -notin $Statuses) {
