@@ -8,7 +8,8 @@
     "build": "node esbuild.config.mjs",
     "test": "jest --runInBand",
     "test:unit": "jest --runInBand --testPathPattern=test/unit",
-    "test:acceptance": "jest --runInBand --testPathPattern=test/acceptance"
+    "test:acceptance": "jest --runInBand --testPathPattern=test/acceptance",
+    "typecheck": "tsc"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.750.0",
