@@ -1,5 +1,51 @@
 # Reporte de aceptación de la API · Rastragua
 
+## Fase 1b · Sincronización con `main`, gravedad por `details` y `X-Request-Id` en los ejemplos
+
+- **Fecha:** 2026-12-11
+- **SHA comprobado:** `831d82f`. Es el merge normal de `origin/main` (`02e7bf1`) en `piero/api` (`9728e24`), sin conflictos y sin reescribir historial. Sobre ese árbol se ejecutaron las pruebas. El SHA final del commit de pruebas figura en el PR.
+- **Modo:** handler Lambda real (`src/handler.ts`) con `InMemoryRepo` inyectado mediante `setRepoForTesting`. Sin AWS, sin DynamoDB, sin navegador y sin proveedores externos.
+
+### Comandos ejecutados desde la raíz (PowerShell)
+
+```powershell
+npm.cmd --prefix services/api ci
+npm.cmd --prefix services/api run typecheck
+npm.cmd --prefix services/api run test:acceptance
+npm.cmd --prefix services/api test
+```
+
+### Resultados reales
+
+| Paso | Tras el merge, antes de esta entrega | Con esta entrega |
+| --- | --- | --- |
+| `ci` | código de salida 0 | código de salida 0 |
+| `typecheck` | correcto | correcto (código de salida 0) |
+| `test:acceptance` | 41 aprobadas, 3 suites | **50 aprobadas, 3 suites** (código de salida 0) |
+| `test` | 110 aprobadas, 9 suites (`main` aportó 9 unitarias) | **119 aprobadas, 9 suites** (código de salida 0) |
+
+### Casos nuevos (9)
+
+| Archivo | Caso | Comprueba |
+| --- | --- | --- |
+| `field-reports-contract.test.ts` | Misma prioridad, distinta gravedad por `details` | En la sesión A, p02 y p03 se reportan solo con agua acumulada (ALTA, `["STANDING_WATER"]`). p02 lleva `{"waterDays":"lt1","drainage":"ok","affected":"lt50"}` y p03 `{"waterDays":"gt2","drainage":"ok","affected":"almostAll"}`, valores de `contracts/api-v1.md` coherentes con los booleanos. El PUT y `GET /v1/sessions/A/scenario` devuelven ambos `details`, y la más grave (p03) va primero aunque el id la pondría después. El orden es `p03, p01, p02`, y p01 sigue sin `details` |
+| `surco-examples.test.ts` | Una prueba por ejemplo (8): cada respuesta HTTP lleva `X-Request-Id` no vacío | Recorre la respuesta principal, la del reintento (`repeat.response`) y la de la consulta posterior al fallo (`afterFailure.response`). En errores y en rutas `/assistant/`, `requestId` del cuerpo es igual a la cabecera. En las respuestas de inspección de v1 se conserva su forma, sin `requestId` en el cuerpo |
+
+La prueba anterior «sesión UUID v4 y X-Request-Id coherente» pasa a llamarse «sesiones UUID v4 en todas sus peticiones» y ahora revisa también las peticiones anidadas. El total de esa suite cambia de 20 a 28.
+
+### Ejemplos corregidos
+
+- `whatsapp-inspection-scheduled.json`: `repeat.response` no tenía cabeceras. Se añadió `X-Request-Id`.
+- `whatsapp-delivery-failed.json`: `afterFailure.response` no tenía cabeceras. Se añadió `X-Request-Id`.
+
+Los cuerpos no cambian: son los de inspección del contrato v1.
+
+### Fallos del producto
+
+Ninguno. No se cambió código de `src/`.
+
+---
+
 ## Fase 1 · Reportes de campo en el handler y ejemplos de Surco
 
 - **Fecha:** 2026-12-11

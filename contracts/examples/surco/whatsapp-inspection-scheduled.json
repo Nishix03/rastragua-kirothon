@@ -22,6 +22,7 @@
     "request": { "method": "PUT", "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/inspections/p01" },
     "response": {
       "status": 200,
+      "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCo9AbCdEfGhI=" },
       "body": { "parcelId": "p01", "status": "PROGRAMADA", "createdAt": "2026-12-11T15:00:00.000Z" }
     },
     "eventsEmitted": 0

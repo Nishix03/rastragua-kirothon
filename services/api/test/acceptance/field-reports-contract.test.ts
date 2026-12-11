@@ -181,6 +181,36 @@ describe("Aceptación de reportes de campo · handler + InMemoryRepo", () => {
     expect(parcel((await call(SESSION_SCENARIO, { sessionId: SESSION_A })).json, "p03").priority).toBe("ALTA");
   });
 
+  it("misma prioridad, distinta gravedad por details: devuelve ambos detalles y ordena primero la más grave", async () => {
+    // Ambas quedan ALTA solo por agua acumulada. Los detalles usan valores de contracts/api-v1.md
+    // y son coherentes con los booleanos (waterDays ≠ none ⇔ standingWater, drainage = ok ⇔ !drainageLimited).
+    const observations = { standingWater: true, recentHeavyRain: false, drainageLimited: false };
+    const mild = { waterDays: "lt1", drainage: "ok", affected: "lt50" };
+    const severe = { waterDays: "gt2", drainage: "ok", affected: "almostAll" };
+
+    // La más grave es p03: si el orden fuera solo por id, p02 iría antes.
+    const r02 = await call(REPORT, { sessionId: SESSION_A, parcelId: "p02" }, { ...observations, details: mild });
+    const r03 = await call(REPORT, { sessionId: SESSION_A, parcelId: "p03" }, { ...observations, details: severe });
+    expect(r02.status).toBe(200);
+    expect(r03.status).toBe(200);
+    expect(r02.json).toMatchObject({ priority: "ALTA", reasons: ["STANDING_WATER"], details: mild });
+    expect(r03.json).toMatchObject({ priority: "ALTA", reasons: ["STANDING_WATER"], details: severe });
+
+    const res = await call(SESSION_SCENARIO, { sessionId: SESSION_A });
+    expect(res.status).toBe(200);
+    expect(res.headers["X-Request-Id"]).toBe(res.requestId);
+    const scenario = res.json;
+    expect(parcel(scenario, "p02")).toMatchObject({ priority: "ALTA", reasons: ["STANDING_WATER"], details: mild });
+    expect(parcel(scenario, "p03")).toMatchObject({ priority: "ALTA", reasons: ["STANDING_WATER"], details: severe });
+
+    const ids = scenario.parcels.map((p: { id: string }) => p.id);
+    expect(ids.indexOf("p03")).toBeLessThan(ids.indexOf("p02"));
+    expect(scenario.parcels.every((p: { priority: string }) => p.priority === "ALTA")).toBe(true);
+    // p01 (catálogo, sin detalle) también es ALTA y queda entre ambas por su gravedad estimada.
+    expect(ids).toEqual(["p03", "p01", "p02"]);
+    expect(parcel(scenario, "p01")).not.toHaveProperty("details");
+  });
+
   it.each([
     ["reporte con sesión inválida", REPORT, { sessionId: "no-es-uuid", parcelId: "p03" }, { standingWater: true, recentHeavyRain: true, drainageLimited: true }, 400, "INVALID_SESSION"],
     ["reporte de parcela desconocida", REPORT, { sessionId: SESSION_A, parcelId: "zz99" }, { standingWater: true, recentHeavyRain: true, drainageLimited: true }, 404, "PARCEL_NOT_FOUND"],

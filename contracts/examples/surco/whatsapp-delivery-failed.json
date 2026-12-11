@@ -17,6 +17,7 @@
     "request": { "method": "GET", "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/inspections" },
     "response": {
       "status": 200,
+      "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCoAAbCdEfGhI=" },
       "body": {
         "inspections": [{ "parcelId": "p03", "status": "PROGRAMADA", "createdAt": "2026-12-11T15:05:00.000Z" }]
       }

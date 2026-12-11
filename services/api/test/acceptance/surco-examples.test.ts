@@ -30,6 +30,17 @@ const ERROR_STATUS: Record<string, number> = {
 
 const sessionOf = (p: string) => p.split("/")[3];
 
+/** Todos los objetos bajo la clave `key` a cualquier profundidad (respuesta principal, reintento, consulta posterior). */
+function collect(node: any, key: "request" | "response", out: Array<{ value: any; parent: any }> = []) {
+  if (node && typeof node === "object") {
+    for (const [k, v] of Object.entries(node)) {
+      if (k === key && v && typeof v === "object") out.push({ value: v, parent: node });
+      collect(v, key, out);
+    }
+  }
+  return out;
+}
+
 describe("Ejemplos sintéticos de Surco v1 (propuesta)", () => {
   const files = fs.readdirSync(DIR).filter((f) => f.endsWith(".json")).sort();
 
@@ -46,13 +57,29 @@ describe("Ejemplos sintéticos de Surco v1 (propuesta)", () => {
     ]);
   });
 
-  it.each(files)("%s usa una sesión UUID v4 y X-Request-Id coherente", (file) => {
+  it.each(files)("%s usa sesiones UUID v4 en todas sus peticiones", (file) => {
+    const requests = collect(load(file), "request");
+    expect(requests.length).toBeGreaterThan(0);
+    for (const { value } of requests) expect(isValidUuidV4(sessionOf(value.path))).toBe(true);
+  });
+
+  it.each(files)("%s: cada respuesta HTTP lleva X-Request-Id no vacío y coherente con el cuerpo", (file) => {
     const ex = load(file);
-    const requestPath: string = ex.request?.path ?? ex.afterFailure.request.path;
-    expect(isValidUuidV4(sessionOf(requestPath))).toBe(true);
-    const res = ex.response ?? ex.afterFailure.response;
-    if (res.headers?.["X-Request-Id"] && res.body?.requestId) {
-      expect(res.body.requestId).toBe(res.headers["X-Request-Id"]);
+    const responses = collect(ex, "response");
+    expect(responses.length).toBeGreaterThan(0);
+    for (const { value: res, parent } of responses) {
+      const header = res.headers?.["X-Request-Id"];
+      expect(typeof header).toBe("string");
+      expect(header.trim().length).toBeGreaterThan(0);
+
+      const route: string = parent.request?.path ?? "";
+      const requiresBodyId = res.status >= 400 || route.includes("/assistant/");
+      if (requiresBodyId) {
+        expect(res.body.requestId).toBe(header);
+      } else {
+        // Respuestas del contrato v1 (inspecciones): se conserva su forma, sin requestId en el cuerpo.
+        expect(JSON.stringify(res.body)).not.toContain('"requestId"');
+      }
     }
   });
 
