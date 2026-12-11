@@ -1,0 +1,45 @@
+---
+/*
+  Símbolo de Rastragua incrustado en línea para poder animar sus trazos («icon reveal»).
+  Si existe public/brand/rastragua-simbolo.svg (paths #parcela, #surco-1..3, #pin, #pin-punto con pathLength=1),
+  se usa ese archivo; si no, un dibujo provisional con la misma estructura.
+  Los id del archivo pasan a data-part para poder repetir el símbolo en la página sin id duplicados.
+*/
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+interface Props {
+  size?: number;
+  class?: string;
+}
+const { size = 32, class: className = '' } = Astro.props;
+
+const file = join(process.cwd(), 'public', 'brand', 'rastragua-simbolo.svg');
+let inner: string | null = null;
+let viewBox = '0 0 48 48';
+if (existsSync(file)) {
+  const raw = readFileSync(file, 'utf8');
+  const vb = raw.match(/viewBox="([^"]+)"/);
+  if (vb) viewBox = vb[1];
+  const body = raw.match(/<svg[^>]*>([\s\S]*)<\/svg>/);
+  if (body) {
+    inner = body[1]
+      .replace(/<title[^>]*>[\s\S]*?<\/title>|<desc[^>]*>[\s\S]*?<\/desc>|<!--[\s\S]*?-->/g, '')
+      .replace(/\sid="([^"]+)"/g, ' data-part="$1"');
+  }
+}
+---
+<svg class={`brand-mark ${className}`} viewBox={viewBox} width={size} height={size} aria-hidden="true" focusable="false">
+  {inner ? (
+    <Fragment set:html={inner} />
+  ) : (
+    <>
+      <path data-part="parcela" pathLength="1" d="M11 13.5h26l6 24.5H5Z" />
+      <path data-part="surco-1" pathLength="1" d="M12.5 20Q24 23 35.5 20" />
+      <path data-part="surco-2" pathLength="1" d="M10.5 26Q24 29.5 37.5 26" />
+      <path data-part="surco-3" pathLength="1" d="M8.5 32Q20 35.5 31 32.5" />
+      <path data-part="pin" pathLength="1" d="M40 46c-3.6-4-6.2-7.2-6.2-10.4a6.2 6.2 0 0 1 12.4 0c0 3.2-2.6 6.4-6.2 10.4Z" />
+      <path data-part="pin-punto" pathLength="1" d="M42.2 35.6a2.2 2.2 0 1 1-4.4 0a2.2 2.2 0 1 1 4.4 0Z" />
+    </>
+  )}
+</svg>

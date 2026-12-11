@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import BrandMark from '../layouts/BrandMark.astro';
 import ParcelConsole from '../features/parcels/ParcelConsole';
 import '../styles/landing.css';
 
@@ -11,84 +12,169 @@ const route = [
   { title: 'Entiende las tres señales', text: 'Cada prioridad se explica con estas lecturas del escenario simulado.' },
   { title: 'Programa la inspección', text: 'Elige la parcela que va primero y programa su inspección en la consola.' },
 ];
-const cells = Array.from({ length: 8 }, (_, i) => `P${String(i + 1).padStart(2, '0')}`);
 const signals = [
   { id: 'agua', label: 'Señal A · agua acumulada', text: 'Charcos y suelo anegado que no se retiran tras la lluvia.', shape: 'a' },
   { id: 'lluvia', label: 'Señal B · lluvia fuerte reciente', text: 'Lluvia fuerte en los últimos días sobre la parcela.', shape: 'b' },
   { id: 'drenaje', label: 'Señal C · drenaje limitado', text: 'Cuando el canal o el desagüe no dan abasto, el agua se queda.', shape: 'c' },
 ];
+
+/*
+  Geometría de la escena en unidades de la foto (1600 × 900). La foto seca y la húmeda comparten encuadre,
+  así que la costura, el plano y las etiquetas se dibujan una vez y escalan con la escena.
+*/
+const W = 1600;
+const H = 900;
+const px = (x: number) => `${((x / W) * 100).toFixed(3)}%`;
+const py = (y: number) => `${((y / H) * 100).toFixed(3)}%`;
+
+// Orilla inferior del canal (de arriba hacia la derecha), prolongada fuera del encuadre para poder desplazarla.
+const seam: Array<[number, number]> = [
+  [-545, -1078], [555, 22], [655, 122], [738, 214], [805, 255], [855, 297], [921, 314],
+  [1055, 347], [1188, 397], [1321, 464], [1455, 539], [1555, 597], [1588, 614], [2800, 1300],
+];
+const dryClip = `polygon(${[...seam, [2800, 2800], [-2400, 2800], [-2400, -1078]]
+  .map(([x, y]) => `${px(x)} ${py(y)}`)
+  .join(', ')})`;
+const seamPath = `M${seam.map(([x, y]) => `${x} ${y}`).join(' L')}`;
+
+// Plano: 4 × 2 parcelas, cuadriláteros ligeramente irregulares con calle entre ellas.
+const V = [
+  [[70, 80], [440, 64], [812, 92], [1180, 70], [1530, 96]],
+  [[84, 470], [452, 452], [800, 488], [1196, 462], [1544, 482]],
+  [[60, 850], [430, 872], [822, 846], [1170, 868], [1520, 842]],
+];
+const inset = (pts: number[][], d: number) => {
+  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+  const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+  return pts.map(([x, y]) => {
+    const len = Math.hypot(cx - x, cy - y);
+    return [x + ((cx - x) / len) * d, y + ((cy - y) / len) * d];
+  });
+};
+const parcels = [0, 1].flatMap((r) =>
+  [0, 1, 2, 3].map((c) => {
+    const pts = inset([V[r][c], V[r][c + 1], V[r + 1][c + 1], V[r + 1][c]], 16);
+    return {
+      id: `P${String(r * 4 + c + 1).padStart(2, '0')}`,
+      points: pts.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' '),
+      left: px(pts[0][0] + 16),
+      top: py(pts[0][1] + 14),
+    };
+  }),
+);
+// Punto de la costura donde se anclan «Antes de la lluvia» y «Después», con el ángulo local del canal.
+const tagAngle = (Math.atan2(464 - 397, 1321 - 1188) * 180) / Math.PI;
 ---
 <BaseLayout
   title="Rastragua · Qué parcela revisar primero tras la lluvia"
   description="Prototipo que ayuda a un coordinador de campo de Lambayeque a decidir qué parcela inspeccionar primero tras lluvias asociadas a El Niño. Escenario simulado."
 >
-  <header class="hero">
-    <picture class="hero__media">
-      <source media="(max-width: 700px)" type="image/avif" srcset="/media/hero-surcos-mobile-540.avif 540w, /media/hero-surcos-mobile-828.avif 828w" sizes="100vw" />
-      <source media="(max-width: 700px)" type="image/webp" srcset="/media/hero-surcos-mobile-540.webp 540w, /media/hero-surcos-mobile-828.webp 828w" sizes="100vw" />
-      <source type="image/avif" srcset="/media/hero-surcos-desktop-960.avif 960w, /media/hero-surcos-desktop-1600.avif 1600w" sizes="100vw" />
-      <source type="image/webp" srcset="/media/hero-surcos-desktop-960.webp 960w, /media/hero-surcos-desktop-1600.webp 1600w" sizes="100vw" />
-      <img
-        class="hero__img"
-        src="/media/hero-surcos-desktop-1600.webp"
-        width="1600"
-        height="900"
-        fetchpriority="high"
-        decoding="async"
-        alt="Vista aérea de surcos de maíz ordenados; a la derecha, un canal diagonal con agua acumulada interrumpe el ritmo de los surcos."
-      />
-    </picture>
-    <picture class="hero__dry" aria-hidden="true">
-      <source media="(max-width: 700px)" type="image/avif" srcset="/media/hero-surcos-seco-960.avif" />
-      <source type="image/avif" srcset="/media/hero-surcos-seco-960.avif 960w, /media/hero-surcos-seco-1600.avif 1600w" sizes="100vw" />
-      <source type="image/webp" srcset="/media/hero-surcos-seco-960.webp 960w, /media/hero-surcos-seco-1600.webp 1600w" sizes="100vw" />
-      <img class="hero__img hero__img--dry" src="/media/hero-surcos-seco-1600.webp" width="1600" height="900" alt="" loading="lazy" decoding="async" />
-    </picture>
-    <div class="hero__veil" aria-hidden="true"></div>
-    <div class="hero__grid" aria-hidden="true">{cells.map((c) => <span class="hero__cell">{c}</span>)}</div>
-    <p class="hero__tag hero__tag--before" aria-hidden="true">Antes de la lluvia</p>
-    <p class="hero__tag hero__tag--after" aria-hidden="true">Después</p>
-    <div class="hero__inner">
-      <p class="hero__eyebrow">Rastragua · Seguridad en la agricultura</p>
-      <h1 class="hero__title"><span class="hero__row">Después de</span> <span class="hero__row">la lluvia, decide</span> <span class="hero__row">qué parcela revisar</span> <span class="hero__row">primero.</span></h1>
-      <p class="hero__lead">Ordena las parcelas por urgencia, ve por qué una va primero y programa la inspección.</p>
-      <div class="hero__actions">
-        <a class="button" href="#consola">Abrir escenario</a>
-      </div>
-      <p class="hero__notice">
-        Demostración con datos simulados: las parcelas y observaciones son ficticias.{' '}
-        <a href="https://www.senamhi.gob.pe/main.php?dp=lambayeque&p=fenomeno-el-nino" rel="noopener">Contexto: SENAMHI Lambayeque, fenómeno El Niño</a>.
-      </p>
-    </div>
-  </header>
-
   <main>
-    <section class="notebook" aria-labelledby="senales">
+    <section id="inicio" class="hero surface--field" data-hero aria-labelledby="titulo">
+      <div class="hero__bar">
+        <p class="hero__brand">
+          <BrandMark size={46} class="hero__mark" />
+          <span class="brand-word hero__word">Rastragua</span>
+        </p>
+        <p class="hero__meta">Prototipo · datos ficticios</p>
+      </div>
+
+      <div class="hero__scene" data-scene>
+        <div class="hero__stage">
+          <picture class="hero__layer hero__wet">
+            <source type="image/avif" srcset="/media/hero-surcos-desktop-960.avif 960w, /media/hero-surcos-desktop-1600.avif 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
+            <source type="image/webp" srcset="/media/hero-surcos-desktop-960.webp 960w, /media/hero-surcos-desktop-1600.webp 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
+            <img
+              class="hero__img"
+              src="/media/hero-surcos-desktop-1600.webp"
+              width="1600"
+              height="900"
+              fetchpriority="high"
+              decoding="async"
+              alt="Vista aérea de surcos de maíz cruzados por un canal en diagonal. A un lado de la costura, el campo antes de la lluvia; al otro, el mismo campo con agua acumulada entre los surcos."
+            />
+          </picture>
+          <div class="hero__layer hero__wet-tint" aria-hidden="true"></div>
+          <div class="hero__layer hero__dry" style={`clip-path: ${dryClip}`} aria-hidden="true">
+            <picture class="hero__layer hero__dry-photo">
+              <source type="image/avif" srcset="/media/hero-surcos-seco-960.avif 960w, /media/hero-surcos-seco-1600.avif 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
+              <source type="image/webp" srcset="/media/hero-surcos-seco-960.webp 960w, /media/hero-surcos-seco-1600.webp 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
+              <img class="hero__img" src="/media/hero-surcos-seco-1600.webp" width="1600" height="900" alt="" loading="lazy" decoding="async" />
+            </picture>
+          </div>
+          <div class="hero__layer hero__tone" aria-hidden="true"></div>
+          <div class="hero__layer hero__plan" aria-hidden="true">
+            <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" focusable="false">
+              {parcels.map((p) => <polygon points={p.points} pathLength="1" />)}
+            </svg>
+            {parcels.map((p) => <span class="hero__pid" style={`left:${p.left};top:${p.top}`}>{p.id}</span>)}
+          </div>
+          <div class="hero__layer hero__seam" aria-hidden="true">
+            <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" focusable="false">
+              <path class="hero__seam-glow" d={seamPath} />
+              <path class="hero__seam-core" d={seamPath} />
+              <path class="hero__seam-flow" d={seamPath} />
+            </svg>
+            <div class="hero__tags" style={`left:${px(1255)};top:${py(431)};--angle:${tagAngle.toFixed(2)}deg`}>
+              <span class="hero__tag hero__tag--after">Después</span>
+              <span class="hero__tag hero__tag--before">Antes de la lluvia</span>
+            </div>
+          </div>
+        </div>
+        <div class="hero__veil" aria-hidden="true"></div>
+      </div>
+
+      <div class="hero__copy">
+        <p class="hero__eyebrow">Seguridad en la agricultura · Lambayeque</p>
+        <h1 id="titulo" class="hero__title"><span class="hero__row">Después de</span> <span class="hero__row">la lluvia, decide</span> <span class="hero__row">qué parcela revisar</span> <span class="hero__row">primero.</span></h1>
+        <p class="hero__lead">Ordena las parcelas por urgencia, ve por qué una va primero y programa la inspección.</p>
+        <div class="hero__actions">
+          <a class="cta" href="#consola" data-dive>
+            <span class="cta__label">Abrir escenario</span>
+            <span class="cta__icon" aria-hidden="true">
+              <svg viewBox="0 0 16 16" width="16" height="16" focusable="false"><path d="M8 2.5v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </span>
+          </a>
+        </div>
+        <p class="hero__notice">
+          Demostración con datos simulados: las parcelas y observaciones son ficticias.{' '}
+          <a href="https://www.senamhi.gob.pe/main.php?dp=lambayeque&p=fenomeno-el-nino" rel="noopener">Contexto: SENAMHI Lambayeque, fenómeno El Niño</a>.
+        </p>
+      </div>
+
+      <p class="hero__cue" aria-hidden="true"><span class="hero__cue-line"></span>Desliza: el agua gana terreno</p>
+    </section>
+
+    <section class="notebook surface--paper surface--textured" aria-labelledby="senales">
+      <div class="tide" aria-hidden="true"></div>
       <div class="notebook__inner">
-        <h2 id="senales" class="notebook__heading">Cuaderno de campo</h2>
-        <p class="notebook__intro">El recorrido de una decisión, de la lista de parcelas a la inspección programada.</p>
+        <div class="notebook__head">
+          <p class="kicker">Recorrido</p>
+          <h2 id="senales" class="notebook__heading">Cuaderno de campo</h2>
+          <p class="notebook__intro">El recorrido de una decisión, de la lista de parcelas a la inspección programada.</p>
+        </div>
         <ol class="route">
           {route.map((r, i) => (
-            <li class="route__stop">
-              <span class="route__num" aria-hidden="true">{i + 1}</span>
+            <li class={`route__stop route__stop--${i + 1}`}>
+              <span class="route__num" aria-hidden="true"><span>{String(i + 1).padStart(2, '0')}</span></span>
               <h3 class="route__title">{r.title}</h3>
               <p class="route__text">{r.text}</p>
               {i === 1 && (
-        <ul class="notebook__list">
-          {signals.map((g, i) => (
-            <li class={`sheet sheet--${g.shape}`} style={`--i:${i}`}>
-              <figure class="sheet__fig">
-                <picture>
-                  <source type="image/avif" srcset={`/media/senal-${g.id}-480.avif`} />
-                  <source type="image/webp" srcset={`/media/senal-${g.id}-480.webp`} />
-                  <img class="sheet__img" src={`/media/senal-${g.id}-480.webp`} width="480" height="480" loading="lazy" decoding="async" alt={g.label} />
-                </picture>
-                <figcaption class="sheet__label">{g.label}</figcaption>
-              </figure>
-              <p class="sheet__text">{g.text}</p>
-            </li>
-          ))}
-        </ul>
+                <ul class="notebook__list">
+                  {signals.map((g, j) => (
+                    <li class={`sheet sheet--${g.shape}`} style={`--i:${j}`}>
+                      <figure class="sheet__fig">
+                        <picture>
+                          <source type="image/avif" srcset={`/media/senal-${g.id}-480.avif`} />
+                          <source type="image/webp" srcset={`/media/senal-${g.id}-480.webp`} />
+                          <img class="sheet__img" src={`/media/senal-${g.id}-480.webp`} width="480" height="480" loading="lazy" decoding="async" alt={g.label} />
+                        </picture>
+                        <figcaption class="sheet__label">{g.label}</figcaption>
+                      </figure>
+                      <p class="sheet__text">{g.text}</p>
+                    </li>
+                  ))}
+                </ul>
               )}
             </li>
           ))}
@@ -96,16 +182,119 @@ const signals = [
       </div>
     </section>
 
-    <section id="consola" class="console" aria-labelledby="consola-titulo">
+    <section id="consola" class="console surface--paper-deep" aria-label="Consola de inspección">
       <div class="console__inner">
-        <h2 id="consola-titulo" class="console__heading">Consola de inspección</h2>
-        <p class="console__sub">Recorre el escenario de ejemplo y programa una visita.</p>
+        <p class="kicker console__kicker"><span class="console__dot" aria-hidden="true"></span>03 · Consola</p>
         <ParcelConsole client:load mode={mode} apiBaseUrl={apiBaseUrl} />
       </div>
     </section>
   </main>
 
-  <footer class="footer">
-    <p>Prototipo de Kirothon 2026. Los datos son ficticios. Un uso operativo requiere validar las reglas con especialistas agrarios.</p>
+  <footer class="footer surface--ink surface--textured">
+    <div class="footer__inner">
+      <div class="footer__brand">
+        <BrandMark size={34} />
+        <p class="brand-word footer__word">Rastragua</p>
+        <p class="footer__claim">Qué parcela revisar primero después de la lluvia.</p>
+      </div>
+      <ul class="footer__notes">
+        <li><span class="footer__label">Datos</span>Escenario y parcelas ficticias, preparados para la demostración.</li>
+        <li><span class="footer__label">Reglas</span>Ilustrativas. Un uso operativo requiere validarlas con especialistas agrarios.</li>
+        <li><span class="footer__label">Contexto</span><a href="https://www.senamhi.gob.pe/main.php?dp=lambayeque&p=fenomeno-el-nino" rel="noopener">SENAMHI Lambayeque, fenómeno El Niño</a></li>
+      </ul>
+      <p class="footer__legal">Prototipo de Kirothon 2026.</p>
+    </div>
   </footer>
 </BaseLayout>
+
+<script>
+  const hero = document.querySelector<HTMLElement>('[data-hero]');
+  const scene = hero?.querySelector<HTMLElement>('[data-scene]');
+  const bar = document.querySelector<HTMLElement>('[data-brandbar]');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
+
+  // Barra de marca: visible solo cuando la portada ya quedó atrás.
+  if (hero && bar) {
+    new IntersectionObserver(([entry]) => bar.classList.toggle('is-shown', !entry.isIntersecting), {
+      rootMargin: '-72px 0px 0px 0px',
+    }).observe(hero);
+  } else {
+    bar?.classList.add('is-shown');
+  }
+
+  if (hero && scene) {
+    // Normal de la costura en unidades de la foto (hacia abajo a la izquierda) y recorrido total.
+    const NX = -0.496;
+    const NY = 0.868;
+    const TRAVEL = 1150;
+    const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+    const smooth = (a: number, b: number, v: number) => {
+      const t = clamp((v - a) / (b - a), 0, 1);
+      return t * t * (3 - 2 * t);
+    };
+    let s = 0;
+    let nudge = 0;
+    let nudgeTarget = 0;
+    let raf = 0;
+    let active = false;
+
+    const apply = () => {
+      const p = smooth(0, 1, s) + nudge * (1 - clamp(s * 4, 0, 1));
+      hero.style.setProperty('--p', p.toFixed(4));
+      hero.style.setProperty('--plan', smooth(0.4, 0.95, s).toFixed(4));
+    };
+    const frame = () => {
+      raf = 0;
+      if (!active) return;
+      const r = scene.getBoundingClientRect();
+      const vh = window.innerHeight;
+      s = clamp((vh - r.bottom) / (vh * 0.6), 0, 1);
+      nudge += (nudgeTarget - nudge) * 0.1;
+      if (Math.abs(nudgeTarget - nudge) > 0.0005) schedule();
+      apply();
+    };
+    function schedule() {
+      if (!raf) raf = requestAnimationFrame(frame);
+    }
+    // En reposo, con ratón, la costura se acerca suavemente al puntero; el scroll sigue mandando.
+    const onPointer = (e: PointerEvent) => {
+      if (e.pointerType !== 'mouse' || !finePointer.matches) return;
+      const r = (scene.firstElementChild as HTMLElement).getBoundingClientRect();
+      const x = ((e.clientX - r.left) / r.width) * 1600;
+      const y = ((e.clientY - r.top) / r.height) * 900;
+      const d = (x - 555) * NX + (y - 22) * NY;
+      nudgeTarget = clamp((d / TRAVEL) * 0.35, -0.08, 0.14);
+      schedule();
+    };
+    const release = () => {
+      nudgeTarget = 0;
+      schedule();
+    };
+    const sync = () => {
+      const next = !reduce.matches;
+      if (next === active) return;
+      active = next;
+      const method = active ? 'addEventListener' : 'removeEventListener';
+      window[method]('scroll', schedule, { passive: true } as AddEventListenerOptions);
+      window[method]('resize', schedule);
+      hero[method]('pointermove', onPointer as EventListener);
+      hero[method]('pointerleave', release);
+      hero.classList.toggle('is-live', active);
+      if (active) schedule();
+      else {
+        hero.style.removeProperty('--p');
+        hero.style.removeProperty('--plan');
+      }
+    };
+    sync();
+    reduce.addEventListener('change', sync);
+
+    // Transición hacia la consola: el campo se desatura y se cuadricula mientras la página se desplaza.
+    hero.querySelector('[data-dive]')?.addEventListener('click', () => {
+      if (reduce.matches) return;
+      hero.classList.add('is-diving');
+      window.setTimeout(() => hero.classList.remove('is-diving'), 1400);
+    });
+  }
+</script>
