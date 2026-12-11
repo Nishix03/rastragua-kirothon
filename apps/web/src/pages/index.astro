@@ -12,10 +12,11 @@ const route = [
   { title: 'Entiende las tres señales', text: 'Cada prioridad se explica con estas lecturas del escenario simulado.', link: 'Ver las señales en la consola' },
   { title: 'Programa la inspección', text: 'Elige la parcela que va primero y programa su inspección en la consola.', link: 'Programar en la consola' },
 ];
+// Señales A, B y C encendidas según el escenario de ejemplo del contrato (alta: las tres; media: B; baja: ninguna).
 const urgency = [
-  { level: 'alta', label: 'Alta', from: 2 },
-  { level: 'media', label: 'Media', from: 0 },
-  { level: 'baja', label: 'Baja', from: -2 },
+  { level: 'alta', label: 'Alta', from: 2, on: [true, true, true] },
+  { level: 'media', label: 'Media', from: 0, on: [false, true, false] },
+  { level: 'baja', label: 'Baja', from: -2, on: [false, false, false] },
 ];
 const signals = [
   { id: 'agua', label: 'Señal A · agua acumulada', text: 'Charcos y suelo anegado que no se retiran tras la lluvia.', shape: 'a' },
@@ -28,8 +29,9 @@ const signals = [
   así que la costura, el plano y las etiquetas se dibujan una vez y escalan con la escena.
 */
 const W = 1600;
-// Móvil en vertical: el panel solo enseña la franja derecha de la foto (x 37,5 %–100 %), servida como recorte ligero.
-const PANEL_MEDIA = '(max-aspect-ratio: 3/4)';
+// Móvil en vertical con altura suficiente: la escena solo enseña la mitad derecha de la foto (x 50 %–100 %),
+// servida como recorte ligero. Debe coincidir con la consulta del bloque «Móvil vertical» de landing.css.
+const PANEL_MEDIA = '(max-aspect-ratio: 3/5) and (min-height: 740px)';
 const H = 900;
 const px = (x: number) => `${((x / W) * 100).toFixed(3)}%`;
 const py = (y: number) => `${((y / H) * 100).toFixed(3)}%`;
@@ -126,7 +128,7 @@ const parcels = [0, 1].flatMap((r) =>
   title="Rastragua · Qué parcela revisar primero tras la lluvia"
   description="Prototipo que ayuda a un coordinador de campo de Lambayeque a decidir qué parcela inspeccionar primero tras lluvias asociadas a El Niño. Escenario simulado."
 >
-  <link slot="head" rel="preload" as="image" type="image/avif" media={PANEL_MEDIA} imagesrcset="/media/hero-surcos-desktop-panel-720.avif 720w" imagesizes="62vw" fetchpriority="high" />
+  <link slot="head" rel="preload" as="image" type="image/avif" media={PANEL_MEDIA} imagesrcset="/media/hero-surcos-desktop-panel-800.avif 800w" imagesizes="62vw" fetchpriority="high" />
   <main>
     <section id="inicio" class="hero surface--field" data-hero aria-labelledby="titulo">
       <div class="hero__bar">
@@ -140,8 +142,8 @@ const parcels = [0, 1].flatMap((r) =>
       <div class="hero__scene" data-scene>
         <div class="hero__stage">
           <picture class="hero__layer hero__wet">
-            <source media={PANEL_MEDIA} type="image/avif" srcset="/media/hero-surcos-desktop-panel-720.avif 720w" sizes="62vw" />
-            <source media={PANEL_MEDIA} type="image/webp" srcset="/media/hero-surcos-desktop-panel-720.webp 720w" sizes="62vw" />
+            <source media={PANEL_MEDIA} type="image/avif" srcset="/media/hero-surcos-desktop-panel-800.avif 800w" sizes="62vw" />
+            <source media={PANEL_MEDIA} type="image/webp" srcset="/media/hero-surcos-desktop-panel-800.webp 800w" sizes="62vw" />
             <source type="image/avif" srcset="/media/hero-surcos-desktop-960.avif 960w, /media/hero-surcos-desktop-1600.avif 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
             <source type="image/webp" srcset="/media/hero-surcos-desktop-960.webp 960w, /media/hero-surcos-desktop-1600.webp 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
             <img
@@ -157,8 +159,8 @@ const parcels = [0, 1].flatMap((r) =>
           <div class="hero__layer hero__wet-tint" aria-hidden="true"></div>
           <div class="hero__layer hero__dry" style={`clip-path: ${dryClip}`} aria-hidden="true">
             <picture class="hero__layer hero__dry-photo">
-              <source media={PANEL_MEDIA} type="image/avif" srcset="/media/hero-surcos-seco-panel-720.avif 720w" sizes="62vw" />
-              <source media={PANEL_MEDIA} type="image/webp" srcset="/media/hero-surcos-seco-panel-720.webp 720w" sizes="62vw" />
+              <source media={PANEL_MEDIA} type="image/avif" srcset="/media/hero-surcos-seco-panel-800.avif 800w" sizes="62vw" />
+              <source media={PANEL_MEDIA} type="image/webp" srcset="/media/hero-surcos-seco-panel-800.webp 800w" sizes="62vw" />
               <source type="image/avif" srcset="/media/hero-surcos-seco-960.avif 960w, /media/hero-surcos-seco-1600.avif 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
               <source type="image/webp" srcset="/media/hero-surcos-seco-960.webp 960w, /media/hero-surcos-seco-1600.webp 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
               <img class="hero__img" src="/media/hero-surcos-seco-1600.webp" width="1600" height="900" alt="" loading="lazy" fetchpriority="low" decoding="async" />
@@ -187,9 +189,12 @@ const parcels = [0, 1].flatMap((r) =>
       </div>
 
       <div class="hero__copy">
+        <div class="hero__intro">
         <p class="hero__eyebrow">Seguridad en la agricultura · Lambayeque</p>
         <h1 id="titulo" class="hero__title"><span class="hero__row">Después de</span> <span class="hero__row">la lluvia, decide</span> <span class="hero__row">qué parcela revisar</span> <span class="hero__row">primero.</span></h1>
         <p class="hero__lead">Ordena las parcelas por urgencia, ve por qué una va primero y programa la inspección.</p>
+        </div>
+        <div class="hero__act">
         <div class="hero__actions">
           <a class="cta" href="#consola" data-dive>
             <span class="cta__label">Abrir escenario</span>
@@ -202,6 +207,7 @@ const parcels = [0, 1].flatMap((r) =>
           Demostración con datos simulados: las parcelas y observaciones son ficticias.{' '}
           <a href="https://www.senamhi.gob.pe/main.php?dp=lambayeque&p=fenomeno-el-nino" rel="noopener">Contexto: SENAMHI Lambayeque, fenómeno El Niño</a>.
         </p>
+        </div>
       </div>
 
       <p class="hero__cue" aria-hidden="true"><span class="hero__cue-line"></span>Desliza: el agua gana terreno</p>
@@ -249,7 +255,9 @@ const parcels = [0, 1].flatMap((r) =>
                     <div class={`stack__card stack__card--${u.level}`} style={`--from:${u.from}`}>
                       <span class="stack__kicker">Urgencia</span>
                       <span class="stack__label">{u.label}</span>
-                      <span class="stack__furrows"></span>
+                      <span class="stack__signals">
+                        {['A', 'B', 'C'].map((l, k) => <span class={`stack__dot${u.on[k] ? ' is-on' : ''}`}>{l}</span>)}
+                      </span>
                     </div>
                   ))}
                 </div>
@@ -334,6 +342,21 @@ const parcels = [0, 1].flatMap((r) =>
     }).observe(hero);
   } else {
     bar?.classList.add('is-shown');
+  }
+  // Ya en la consola, la píldora deja de invitar a abrirla y se convierte en «Volver arriba» (cambia también su nombre).
+  const barCta = bar?.querySelector<HTMLAnchorElement>('[data-bar-cta]');
+  const barLabel = barCta?.querySelector<HTMLElement>('[data-bar-label]');
+  const consoleSection = document.getElementById('consola');
+  if (barCta && barLabel && consoleSection) {
+    new IntersectionObserver(
+      ([entry]) => {
+        const inConsole = entry.isIntersecting;
+        barCta.classList.toggle('is-up', inConsole);
+        barCta.setAttribute('href', inConsole ? '#inicio' : '#consola');
+        barLabel.textContent = inConsole ? 'Volver arriba' : 'Abrir escenario';
+      },
+      { rootMargin: '-40% 0px -40% 0px' },
+    ).observe(consoleSection);
   }
 
   if (hero && scene) {
