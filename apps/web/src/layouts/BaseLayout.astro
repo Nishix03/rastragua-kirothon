@@ -24,14 +24,14 @@ const { title, description } = Astro.props;
   </head>
   <body>
     <a class="skip-link" href="#consola">Saltar a la consola</a>
-    <!-- Barra de marca: oculta mientras se ve la portada; la página la muestra al dejarla atrás (data-brandbar). -->
-    <header class="brandbar" data-brandbar>
+    <!-- Barra de marca: oculta (e inerte) mientras se ve la portada; la página la muestra al dejarla atrás (data-brandbar). -->
+    <header class="brandbar" data-brandbar inert aria-hidden="true">
       <a class="brandbar__home" href="#inicio" aria-label="Rastragua, volver al inicio">
         <BrandMark size={30} />
         <span class="brand-word brandbar__word">Rastragua</span>
       </a>
       <a class="brandbar__cta" href="#consola" data-bar-cta>
-        <span data-bar-label>Abrir escenario</span>
+        <span data-bar-label>Ir a la consola</span>
         <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M8 2.5v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </a>
     </header>
