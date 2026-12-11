@@ -1,0 +1,132 @@
+/**
+ * Coherencia de los ejemplos sintéticos de contracts/surco-v1.propuesta.md.
+ *
+ * No prueba una implementación de Surco (todavía no existe): comprueba que los
+ * ejemplos que usarán frontend y backend respetan el escenario autorizado y las
+ * reglas de la propuesta. Sin red, sin AWS y sin proveedores.
+ */
+
+import fs from "fs";
+import path from "path";
+import { buildSessionScenario, PARCEL_MAP } from "../../src/domain/catalog";
+import { isValidUuidV4 } from "../../src/domain/validation";
+
+const DIR = path.resolve(__dirname, "../../../../contracts/examples/surco");
+const load = (name: string) => JSON.parse(fs.readFileSync(path.join(DIR, name), "utf8"));
+
+const ERROR_STATUS: Record<string, number> = {
+  INVALID_SESSION: 400,
+  INVALID_MESSAGE: 400,
+  INVALID_AUDIO: 400,
+  PARCEL_NOT_FOUND: 404,
+  AUDIO_TOO_LARGE: 413,
+  UNSUPPORTED_MEDIA_TYPE: 415,
+  QUOTA_EXCEEDED: 429,
+  PROVIDER_ERROR: 502,
+  TRANSCRIPTION_FAILED: 502,
+  PROVIDER_TIMEOUT: 504,
+  INTERNAL_ERROR: 500,
+};
+
+const sessionOf = (p: string) => p.split("/")[3];
+
+describe("Ejemplos sintéticos de Surco v1 (propuesta)", () => {
+  const files = fs.readdirSync(DIR).filter((f) => f.endsWith(".json")).sort();
+
+  it("están los ocho ejemplos de la propuesta", () => {
+    expect(files).toEqual([
+      "chat-missing-context.json",
+      "chat-parcel-question.json",
+      "chat-provider-error.json",
+      "chat-quota-exceeded.json",
+      "transcription-failed.json",
+      "transcription-invalid-audio.json",
+      "whatsapp-delivery-failed.json",
+      "whatsapp-inspection-scheduled.json",
+    ]);
+  });
+
+  it.each(files)("%s usa una sesión UUID v4 y X-Request-Id coherente", (file) => {
+    const ex = load(file);
+    const requestPath: string = ex.request?.path ?? ex.afterFailure.request.path;
+    expect(isValidUuidV4(sessionOf(requestPath))).toBe(true);
+    const res = ex.response ?? ex.afterFailure.response;
+    if (res.headers?.["X-Request-Id"] && res.body?.requestId) {
+      expect(res.body.requestId).toBe(res.headers["X-Request-Id"]);
+    }
+  });
+
+  it.each(files.filter((f) => load(f).response?.status >= 400))(
+    "%s usa el formato de error de v1 y el HTTP de la tabla",
+    (file) => {
+      const { response } = load(file);
+      expect(Object.keys(response.body).sort()).toEqual(["code", "message", "requestId"]);
+      expect(ERROR_STATUS[response.body.code]).toBe(response.status);
+      expect(response.body.message.length).toBeGreaterThan(0);
+    }
+  );
+
+  it("pregunta sobre parcela: cita solo parcelas del escenario y repite su prioridad real", () => {
+    const { request, response, agentContext } = load("chat-parcel-question.json");
+    const scenario = buildSessionScenario([]);
+    expect(agentContext.parcelIds.sort()).toEqual(scenario.parcels.map((p) => p.id).sort());
+    expect(response.body.scenarioId).toBe(scenario.scenarioId);
+    expect(request.body.message.trim().length).toBeGreaterThan(0);
+    expect(request.body.message.length).toBeLessThanOrEqual(500);
+
+    const { reply, grounding } = response.body;
+    expect(reply.grounded).toBe(true);
+    for (const id of reply.citations) {
+      expect(PARCEL_MAP.has(id)).toBe(true);
+      const real = scenario.parcels.find((p) => p.id === id)!;
+      expect(grounding[id]).toEqual({ priority: real.priority, reasons: real.reasons });
+    }
+  });
+
+  it("la inspección sugerida exige confirmación y usa el endpoint existente", () => {
+    const { response } = load("chat-parcel-question.json");
+    expect(response.body.suggestedAction).toEqual({
+      type: "SCHEDULE_INSPECTION",
+      parcelId: expect.any(String),
+      requiresConfirmation: true,
+      confirmWith: "PUT /v1/sessions/{sessionId}/inspections/{parcelId}",
+    });
+    expect(PARCEL_MAP.has(response.body.suggestedAction.parcelId)).toBe(true);
+  });
+
+  it("falta de contexto: 200 sin citas ni acción sugerida", () => {
+    const { response } = load("chat-missing-context.json");
+    expect(response.status).toBe(200);
+    expect(response.body.reply).toMatchObject({ grounded: false, reason: "MISSING_CONTEXT", citations: [] });
+    expect(response.body).not.toHaveProperty("suggestedAction");
+  });
+
+  it("límite de uso: 429 QUOTA_EXCEEDED con Retry-After en segundos", () => {
+    const { response } = load("chat-quota-exceeded.json");
+    expect(response.body.code).toBe("QUOTA_EXCEEDED");
+    expect(Number(response.headers["Retry-After"])).toBeGreaterThan(0);
+  });
+
+  it("fallo de transcripción: la continuidad es por la ruta de chat de texto", () => {
+    const { fallback } = load("transcription-failed.json");
+    expect(fallback.route).toBe("POST /v1/sessions/{sessionId}/assistant/messages");
+  });
+
+  it("WhatsApp: inspección nueva emite un evento y la repetición ninguno, con el mismo createdAt", () => {
+    const ex = load("whatsapp-inspection-scheduled.json");
+    expect(ex.response.status).toBe(201);
+    expect(ex.repeat.response.status).toBe(200);
+    expect(ex.repeat.response.body).toEqual(ex.response.body);
+    expect(ex.repeat.eventsEmitted).toBe(0);
+    const session = sessionOf(ex.request.path);
+    expect(ex.event.idempotencyKey).toBe(`${session}#${ex.response.body.parcelId}#${ex.response.body.createdAt}`);
+  });
+
+  it("WhatsApp: un fallo de entrega deja la inspección registrada", () => {
+    const ex = load("whatsapp-delivery-failed.json");
+    expect(ex.event.delivery.states.slice(-1)[0]).toBe("FALLIDO");
+    expect(ex.afterFailure.response.body.inspections).toEqual([
+      { parcelId: ex.event.parcelId, status: "PROGRAMADA", createdAt: ex.event.createdAt },
+    ]);
+  });
+});

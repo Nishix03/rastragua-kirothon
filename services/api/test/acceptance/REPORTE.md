@@ -1,4 +1,74 @@
-# Reporte de pruebas de aceptación del contrato HTTP v1
+# Reporte de aceptación de la API · Rastragua
+
+## Fase 1 · Reportes de campo en el handler y ejemplos de Surco
+
+- **Fecha:** 2026-12-11
+- **Base comprobada:** `origin/piero/api` en `8733fc6`, que es `main` en `b50e5aa` más `contracts/plan-piero.md`. El SHA del commit que añade estas pruebas figura en el PR.
+- **Modo:** handler Lambda real (`src/handler.ts`) con `InMemoryRepo` inyectado mediante `setRepoForTesting`. Sin AWS, sin DynamoDB, sin navegador y sin proveedores externos.
+- **Datos:** dos sesiones sintéticas (`3f2b8c1e-…` como A y `8a1d4f6e-…` como B) y el escenario de `contracts/scenario.example.json`.
+
+### Comandos ejecutados desde la raíz (PowerShell)
+
+```powershell
+npm.cmd --prefix services/api ci
+npm.cmd --prefix services/api run typecheck
+npm.cmd --prefix services/api run test:acceptance
+npm.cmd --prefix services/api test
+```
+
+### Resultados reales
+
+| Paso | Línea base `b50e5aa` | Con la fase 1 |
+| --- | --- | --- |
+| `ci` | — | código de salida 0 |
+| `typecheck` | correcto | correcto (código de salida 0) |
+| `test:acceptance` | 12 aprobadas, 1 suite | **41 aprobadas, 3 suites** (código de salida 0) |
+| `test` | 72 aprobadas, 7 suites | **101 aprobadas, 9 suites** (código de salida 0) |
+
+Las 29 pruebas nuevas son las de abajo. Las 72 de la línea base no cambiaron y siguen aprobadas.
+
+### Casos nuevos · `field-reports-contract.test.ts` (9)
+
+`test/unit/field-reports.test.ts` ya cubre estas reglas a nivel de router. Estos casos las repiten a través del handler Lambda real con eventos de API Gateway HTTP API v2.
+
+| Caso | Comprueba |
+| --- | --- |
+| Escenario sin reportes | `GET /v1/sessions/A/scenario` es igual al fixture del contrato: `p01:ALTA, p02:MEDIA, p03:BAJA` |
+| Dos reportes válidos de p03 en A | El primero (solo lluvia) deja p03 en MEDIA, detrás de p02 por id. El segundo (solo agua) deja p03 en ALTA con `["STANDING_WATER"]`. El orden pasa a `p01, p03, p02`, `reportedAt` es el del último y p02 no lleva `reportedAt` |
+| Reporte inválido posterior | `400 INVALID_REPORT`, `X-Request-Id` igual a `requestId` del cuerpo, y el escenario queda igual al del último reporte válido |
+| Sesión B aislada | Mientras A queda en `p03:ALTA, p02:MEDIA, p01:BAJA`, B sigue igual al fixture y sin `reportedAt` |
+| Inspección tras el reporte en A | Primer PUT `201`, reintento `200` con el mismo cuerpo y `createdAt`, `GET` con una sola fila, B con `{"inspections":[]}`, y el reporte sigue aplicado |
+| Errores con `X-Request-Id` (4) | Reporte con sesión inválida `400 INVALID_SESSION`, parcela desconocida `404 PARCEL_NOT_FOUND`, reporte sin cuerpo `400 INVALID_REPORT` y escenario de sesión inválida `400 INVALID_SESSION`. Cada cuerpo es `{code, message, requestId}` y coincide con la cabecera |
+
+### Casos nuevos · `surco-examples.test.ts` (20)
+
+Comprueban que los ejemplos sintéticos de `contracts/examples/surco/` son coherentes con el escenario real y con `contracts/surco-v1.propuesta.md`. **No prueban una implementación de Surco, que todavía no existe.**
+
+| Caso | Comprueba |
+| --- | --- |
+| Inventario | Están los 8 ejemplos de la propuesta |
+| Sesión y request ID (8) | Cada ejemplo usa una sesión UUID v4. Cuando hay cabecera y cuerpo, `X-Request-Id` coincide con `requestId` |
+| Formato de error (4) | Proveedor, cuota, audio inválido y transcripción usan `{code, message, requestId}` con el HTTP de la tabla de códigos |
+| Pregunta sobre parcela | El contexto del agente lista exactamente las parcelas del escenario. Las citas existen y su prioridad y razones coinciden con `buildSessionScenario` |
+| Inspección sugerida | `requiresConfirmation: true` y se confirma con `PUT /v1/sessions/{sessionId}/inspections/{parcelId}` |
+| Falta de contexto | HTTP 200 con `grounded: false`, `MISSING_CONTEXT`, sin citas ni acción |
+| Límite de uso | `429 QUOTA_EXCEEDED` con `Retry-After` positivo |
+| Fallo de transcripción | La continuidad apunta al chat por texto |
+| WhatsApp, inspección nueva | 201 con un evento, repetición 200 con el mismo `createdAt` y 0 eventos. La clave de idempotencia es `sesión#parcela#createdAt` |
+| WhatsApp, fallo de entrega | Estado final `FALLIDO` y la inspección sigue en `GET …/inspections` |
+
+### Fallos del producto
+
+Ninguno. Todos los casos pasaron sin cambiar código de `src/`.
+
+### Pendiente para otras fases
+
+- Prueba de reportes en dos navegadores y conexión de Surco a la interfaz, cuando Piero avise que el frontend está listo.
+- DynamoDB, CORS y API Gateway desplegados, con URL de un entorno autorizado y permiso explícito para datos sintéticos.
+- Pruebas reales de AgentCore, ElevenLabs y WhatsApp, cuando se acuerde el contrato y Álvaro entregue las rutas.
+
+---
+## Historial · Primera entrega del contrato HTTP v1
 
 **Fecha:** 2026-12-11  
 **Encargo:** Kiro IDE → Piero  
