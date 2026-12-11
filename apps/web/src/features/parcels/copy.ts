@@ -14,13 +14,13 @@ export const reasonLabel: Record<Reason, string> = {
 };
 
 export type SignalKey = 'standingWater' | 'recentHeavyRain' | 'drainageLimited';
-export interface SignalDef { key: SignalKey; code: 'A' | 'B' | 'C'; label: string; short: string }
+export interface SignalDef { key: SignalKey; code: 'A' | 'B' | 'C'; label: string; short: string; tiny: string }
 
 // Mismo orden y letras que el «Cuaderno de campo» de la portada (Señal A, B y C).
 export const signalDefs: SignalDef[] = [
-  { key: 'standingWater', code: 'A', label: 'Agua acumulada', short: 'Agua acumulada' },
-  { key: 'recentHeavyRain', code: 'B', label: 'Lluvia fuerte reciente', short: 'Lluvia fuerte' },
-  { key: 'drainageLimited', code: 'C', label: 'Drenaje limitado', short: 'Drenaje limitado' },
+  { key: 'standingWater', code: 'A', label: 'Agua acumulada', short: 'Agua acumulada', tiny: 'Agua' },
+  { key: 'recentHeavyRain', code: 'B', label: 'Lluvia fuerte reciente', short: 'Lluvia fuerte', tiny: 'Lluvia' },
+  { key: 'drainageLimited', code: 'C', label: 'Drenaje limitado', short: 'Drenaje limitado', tiny: 'Drenaje' },
 ];
 
 /** «1 inspección programada» / «N inspecciones programadas». */
