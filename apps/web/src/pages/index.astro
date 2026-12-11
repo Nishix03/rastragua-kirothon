@@ -141,6 +141,8 @@ const parcels = [0, 1].flatMap((r) =>
   description="Prototipo que ayuda a un coordinador de campo de Lambayeque a decidir qué parcela inspeccionar primero tras lluvias asociadas a El Niño. Escenario simulado."
 >
   <link slot="head" rel="preload" as="image" type="image/avif" media={PANEL_MEDIA} imagesrcset="/media/hero-surcos-desktop-panel-800.avif 800w" imagesizes="62vw" fetchpriority="high" />
+  <!-- Fuente del titular: precarga solo en escritorio; en móvil vertical la imagen LCP va primero y la fuente llega con swap sin mover nada. -->
+  <link slot="head" rel="preload" as="font" type="font/woff2" href="/fonts/fraunces-latin-wght-normal.woff2" crossorigin media="(min-width: 900px)" />
   <main>
     <section id="inicio" class="hero surface--field" data-hero aria-labelledby="titulo">
       <div class="hero__bar">
@@ -212,7 +214,7 @@ const parcels = [0, 1].flatMap((r) =>
       <div class="hero__copy">
         <div class="hero__intro">
         <p class="hero__eyebrow">Seguridad en la agricultura · Lambayeque</p>
-        <h1 id="titulo" class="hero__title"><span class="hero__row">Después de</span> <span class="hero__row">la lluvia, decide</span> <span class="hero__row">qué parcela revisar</span> <span class="hero__row">primero.</span></h1>
+        <h1 id="titulo" class="hero__title"><span class="hero__row">Después de</span> <span class="hero__row">la lluvia, decide</span> <span class="hero__row">qué parcela <span class="hero__brk">revisar</span></span> <span class="hero__row">primero.</span></h1>
         <p class="hero__lead">Ordena las parcelas por urgencia, ve por qué una va primero y programa la inspección.</p>
         </div>
         <div class="hero__act">
