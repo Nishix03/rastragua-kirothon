@@ -96,3 +96,33 @@ test('con movimiento reducido la confirmación aparece sin animación', async ({
   expect(await stamp.evaluate(el => getComputedStyle(el).animationName)).toBe('none');
   expect(await stamp.evaluate(el => getComputedStyle(el).opacity)).toBe('1');
 });
+
+test('las capas de señales se apagan y encienden sobre el plano', async ({ page }) => {
+  await page.goto('/#consola');
+  const layers = page.getByRole('group', { name: 'Capas de señales del plano' });
+  const water = layers.getByRole('button', { name: /^Agua acumulada/ });
+  await expect(water).toHaveAttribute('aria-pressed', 'true');
+  const pool = page.locator('[data-plot-id="p01"] .pc-sig-water');
+  await expect(pool).toHaveCSS('opacity', '1');
+  await water.click();
+  await expect(water).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => pool.evaluate(el => Number(getComputedStyle(el).opacity))).toBeLessThan(0.2);
+  await water.click();
+  await expect(water).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('en escritorio la acción y la confirmación no tapan la ficha', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Comprobación de solape del panel lateral.');
+  test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL) && !process.env.PLAYWRIGHT_FIXTURE, 'Programa una inspección local.');
+  await page.goto('/#consola');
+  const sheet = page.getByRole('region', { name: 'Parcela 01', exact: true });
+  const overlap = async (selector: string) => {
+    const a = await sheet.boundingBox();
+    const b = await page.locator(selector).first().boundingBox();
+    return Boolean(a && b && b.y < a.y + a.height && b.y + b.height > a.y && b.x < a.x + a.width && b.x + b.width > a.x);
+  };
+  expect(await overlap('.pc-cta')).toBe(false);
+  await page.getByRole('button', { name: 'Programar inspección' }).click();
+  await expect(page.getByRole('status')).toContainText('Programada · Parcela 01');
+  expect(await overlap('.pc-status')).toBe(false);
+});

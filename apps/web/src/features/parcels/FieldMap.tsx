@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Parcel, Priority } from '../../lib/types';
+import type { SignalKey } from './copy';
 import { plotCode, priorityLabel, priorityShort, signalDefs } from './copy';
 import { BRAND_PATHS, PIN_TIP } from './BrandMark';
 
@@ -13,6 +14,7 @@ export interface FieldMapProps {
   linkedId: string | null;
   scheduledIds: ReadonlySet<string>;
   freshId: string | null;
+  layers: Record<SignalKey, boolean>;
   labelledBy: string;
   describedBy: string;
   onSelect(id: string): void;
@@ -80,7 +82,7 @@ function useLayout(parcels: Parcel[], width: number) {
     const cols = Math.max(1, columnsFor(count, width));
     const rows = Math.max(1, Math.ceil(count / cols));
     const cw = (width - PAD * 2) / cols;
-    const ch = Math.round(Math.min(250, Math.max(138, cw * (cols <= 2 ? 0.92 : 0.8))));
+    const ch = Math.round(Math.min(280, Math.max(138, cw * (cols <= 2 ? 0.86 : 0.8))));
     const gap = Math.max(9, Math.min(15, cw * 0.06));
     const canalAfter = rows === 1 ? 1 : Math.ceil(rows / 2);
     const height = PAD * 2 + rows * ch + CANAL;
@@ -138,9 +140,23 @@ function useLayout(parcels: Parcel[], width: number) {
         bbox: { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) },
       };
     });
+    // Huecos de la cuadrícula: el primero es un reservorio conectado al canal; el resto, terreno sin cultivo rotulado.
     const fallow = Array.from({ length: cols * rows - count }, (_, k) => {
       const c = cell(count + k);
-      return poly([[c.x + gap + 3, c.y + gap - 2], [c.x + cw - gap - 2, c.y + gap + 4], [c.x + cw - gap + 1, c.y + ch - gap - 3], [c.x + gap - 2, c.y + ch - gap + 1]]);
+      const rnd = random(hash(`hueco-${k}`));
+      const d = poly([[c.x + gap + 3, c.y + gap - 2], [c.x + cw - gap - 2, c.y + gap + 4], [c.x + cw - gap + 1, c.y + ch - gap - 3], [c.x + gap - 2, c.y + ch - gap + 1]]);
+      const cx = c.x + cw * 0.5, cy = c.y + ch * 0.5;
+      const below = c.row >= canalAfter;
+      const pondR = { rx: Math.min(cw * 0.3, 120), ry: Math.min(ch * 0.26, 70) };
+      const edgeY = below ? cy - pondR.ry * 0.85 : cy + pondR.ry * 0.85;
+      return {
+        kind: k === 0 ? 'reservoir' as const : 'fallow' as const, d, cx, cy,
+        bank: blob(cx, cy, pondR.rx + 9, pondR.ry + 8, rnd), pond: blob(cx, cy, pondR.rx, pondR.ry, rnd),
+        ripples: [0.55, 0.3].map(f => `M${r1(cx - pondR.rx * f)} ${r1(cy + pondR.ry * (0.5 - f))} q${r1(pondR.rx * f * 0.5)} -5 ${r1(pondR.rx * f)} 0 t${r1(pondR.rx * f)} 0`),
+        channel: { x: cx + pondR.rx * 0.2, from: edgeY, to: canalY + (below ? 1 : -1) * CANAL * 0.2 },
+        label: { x: cx, y: below ? cy + pondR.ry + 24 : cy - pondR.ry - 14 },
+        toCanal: c.row === canalAfter - 1 || c.row === canalAfter,
+      };
     });
     let canal = `M0 ${canalY}`;
     const step = 110;
@@ -157,7 +173,7 @@ function useLayout(parcels: Parcel[], width: number) {
 
 const hatchFor: Record<Priority, string | null> = { ALTA: 'alta', MEDIA: 'media', BAJA: null };
 
-export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, freshId, labelledBy, describedBy, onSelect, onLink }: FieldMapProps) {
+export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, freshId, layers, labelledBy, describedBy, onSelect, onLink }: FieldMapProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const plotRefs = useRef(new Map<string, SVGGElement>());
   const [width, setWidth] = useState(FALLBACK_WIDTH);
@@ -206,7 +222,8 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
   const { width: W, height: H } = layout;
   const tabbable = parcels.some(p => p.id === focusId) ? focusId : parcels[0]?.id;
 
-  return <div className="pc-field" ref={wrapRef} data-live={live ? 'true' : 'false'}>
+  const off = signalDefs.filter(sig => !layers[sig.key]).map(sig => ` is-off-${sig.key}`).join('');
+  return <div className={`pc-field${off}`} ref={wrapRef} data-live={live ? 'true' : 'false'}>
     <svg className="pc-field__svg" viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="group" aria-labelledby={labelledBy} aria-describedby={describedBy}>
       <defs>
         <pattern id={`${uid}-rain`} width="26" height="34" patternUnits="userSpaceOnUse">
@@ -257,11 +274,20 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
         <text x={W - PAD - 6} y={layout.canalY + 4} className="pc-canal__label">Canal de riego</text>
       </g>
 
-      {layout.fallow.map((d, k) => <g key={`f${k}`} className="pc-fallow" aria-hidden="true">
-        <path d={d} className="pc-fallow__soil" />
-        <path d={d} fill={`url(#${uid}-fallow)`} />
-        <path d={d} className="pc-fallow__edge" />
-      </g>)}
+      {layout.fallow.map((f, k) => f.kind === 'reservoir'
+        ? <g key={`f${k}`} className="pc-reservoir" aria-hidden="true">
+          {f.toCanal ? <path d={`M${r1(f.channel.x)} ${r1(f.channel.from)} L${r1(f.channel.x)} ${r1(f.channel.to)}`} className="pc-reservoir__channel" /> : null}
+          <path d={f.bank} className="pc-reservoir__bank" />
+          <path d={f.pond} className="pc-reservoir__water" />
+          {f.ripples.map((d, i) => <path key={i} d={d} className="pc-reservoir__ripple" />)}
+          <text x={f.cx} y={f.label.y} className="pc-terrain-label">Reservorio</text>
+        </g>
+        : <g key={`f${k}`} className="pc-fallow" aria-hidden="true">
+          <path d={f.d} className="pc-fallow__soil" />
+          <path d={f.d} fill={`url(#${uid}-fallow)`} />
+          <path d={f.d} className="pc-fallow__edge" />
+          <text x={f.cx} y={f.cy + 4} className="pc-terrain-label">Sin cultivo</text>
+        </g>)}
 
       {layout.plots.map(plot => {
         const { parcel } = plot;
