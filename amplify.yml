@@ -3,7 +3,9 @@ frontend:
   phases:
     preBuild:
       commands:
-        - nvm use 24
+        - nvm use 24 || nvm install 24
+        - 'case "${PUBLIC_API_BASE_URL:-}" in https://?*) ;; *) echo "Configure PUBLIC_API_BASE_URL with an HTTPS URL" >&2; exit 1 ;; esac'
+        - 'test "${PUBLIC_DATA_MODE:-}" = live || { echo "Set PUBLIC_DATA_MODE=live" >&2; exit 1; }'
         - npm --prefix apps/web ci
     build:
       commands:
