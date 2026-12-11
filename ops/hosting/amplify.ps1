@@ -286,7 +286,8 @@ try {
         $null = Invoke-Amplify start-deployment ($branchOptions + @('--job-id', $JobId, '--query', 'jobSummary.jobId'))
     }
     $job = Wait-ForJob -Id $JobId -Deadline ([datetimeoffset]::UtcNow.AddSeconds($TimeoutSeconds))
-    if ($job.jobType -ne 'MANUAL') { throw "Amplify job $JobId is not a manual ZIP deployment." }
+    # Amplify returns an empty jobType for ZIP deployments; the app has no Git connection (checked above).
+    if ($job.jobType -and $job.jobType -ne 'MANUAL') { throw "Amplify job $JobId is not a manual ZIP deployment." }
     return Write-JobResult -Job $job
 } finally {
     $lock.Dispose()
