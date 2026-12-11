@@ -25,6 +25,7 @@ function json(statusCode: number, payload: unknown, requestId: string): RouterRe
     statusCode,
     headers: {
       "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
       "X-Request-Id": requestId,
     },
     body: JSON.stringify(payload),
