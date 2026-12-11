@@ -387,7 +387,8 @@ const parcels = [0, 1].flatMap((r) =>
           {team.map((m, i) => (
             <li class="member" data-member={i}>
               <h3 class="member__name">
-                {m.name}{m.alias && <span class="member__alias">{' '}«{m.alias}»</span>}
+                {m.name}
+                {m.alias && <span class="member__alias">«{m.alias}»</span>}
               </h3>
               <a class="member__link" href={m.url} rel="noopener" target="_blank">
                 {m.label === 'LinkedIn' ? (
