@@ -294,7 +294,7 @@
 }
 .pc-sheet__body { display: grid; gap: .5rem; animation: pc-sheet-in .45s var(--pc-ease) both; }
 .pc-sheet__eyebrow { font-family: var(--pc-mono); font-size: .72rem; letter-spacing: .14em; text-transform: uppercase; color: var(--pc-earth-dark); }
-.pc-sheet__title { font-family: var(--pc-display); font-size: clamp(1.6rem, 1.2rem + 1.2cqi, 2rem); font-weight: 700; line-height: 1.1; white-space: nowrap; }
+.pc-sheet__title { font-family: var(--pc-display); font-size: clamp(1.4rem, 9cqi, 2rem); font-weight: 700; line-height: 1.1; white-space: nowrap; }
 
 .pc-sheet__crop { color: var(--pc-ink-soft); }
 .pc-sheet__crop strong { font-family: var(--pc-display); font-style: italic; font-weight: 400; font-size: 1.08rem; color: var(--pc-ink); }
@@ -338,7 +338,7 @@
 .pc-note { margin-top: 1.1rem !important; padding-top: .8rem; border-top: 1px dashed rgb(107 66 32 / .3); font-size: .82rem; line-height: 1.5; color: var(--pc-ink-soft); }
 
 /* Sello de cuaderno */
-.pc-stamp { position: absolute; top: .45rem; right: .45rem; z-index: 2; width: 7.25rem; pointer-events: none; color: var(--pc-water-deep); transform: rotate(-12deg); mix-blend-mode: multiply; filter: drop-shadow(0 1px 0 rgb(255 255 255 / .4));
+.pc-stamp { position: absolute; top: .45rem; right: .45rem; z-index: 2; width: var(--pc-stamp-w); pointer-events: none; color: var(--pc-water-deep); transform: rotate(-12deg); mix-blend-mode: multiply; filter: drop-shadow(0 1px 0 rgb(255 255 255 / .4));
   -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.4 0 0 0 2.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
   mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.4 0 0 0 2.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E"); }
 .pc-stamp__svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -352,7 +352,7 @@
 .pc-stamp.is-fresh::after, .pc-stamp.is-fresh::before { content: ''; position: absolute; inset: 6%; border-radius: 50%; border: 3px solid currentColor; animation: pc-ring .8s .52s ease-out both; }
 .pc-stamp.is-fresh::before { border-width: 1.5px; animation-delay: .62s; animation-duration: 1s; }
 .pc-sheet.is-stamped { animation: pc-thump .4s .5s ease-out both; }
-.pc-sheet.has-stamp .pc-sheet__eyebrow, .pc-sheet.has-stamp .pc-sheet__crop { padding-right: 6.25rem; }
+
 
 /* ── Acción ───────────────────────────────────────────── */
 .pc-action { display: grid; gap: .75rem; }
@@ -379,7 +379,7 @@
 .pc-achieve { display: flex; align-items: center; gap: .75rem; }
 .pc-achieve__seal { flex: none; width: 2.6rem; height: 2.6rem; color: var(--pc-water-bright); filter: drop-shadow(0 4px 6px rgb(47 95 115 / .35)); }
 .pc-achieve__text { display: grid; min-width: 0; }
-.pc-achieve__text strong { font-family: var(--pc-display); font-size: 1.05rem; color: var(--pc-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-achieve__text strong { font-family: var(--pc-display); font-size: 1.05rem; color: var(--pc-ink); line-height: 1.2; }
 .pc-pinicon__drop { stroke: currentColor; }
 .pc-pinicon__dot { stroke: currentColor; }
 .pc-achieve__meta { font-family: var(--pc-mono); font-size: .72rem; letter-spacing: .08em; color: var(--pc-ink-soft); }
@@ -414,7 +414,8 @@
 }
 /* Tableta y escritorio: el plano manda (map-first); la cola va debajo en fila y la ficha, con su acción en el flujo, acompaña fija al lado. */
 @container pc (min-width: 44rem) {
-  .pc-workspace { grid-template-columns: minmax(0, 1fr) minmax(18rem, 21.5rem); grid-template-areas: 'map side' 'queue side'; grid-template-rows: auto 1fr; column-gap: 1.75rem; row-gap: 1.75rem; }
+  /* Una sola plantilla con columna lateral fluida (cqi): abrir el dock no cambia de plantilla, solo encoge con continuidad. */
+  .pc-workspace { grid-template-columns: minmax(0, 1fr) clamp(16rem, 32cqi, 21.5rem); grid-template-areas: 'map side' 'queue side'; grid-template-rows: auto 1fr; column-gap: clamp(1rem, 2.6cqi, 1.75rem); row-gap: 1.75rem; transition: grid-template-columns .36s var(--pc-ease), column-gap .36s var(--pc-ease); }
   .pc-side { display: grid; grid-area: side; gap: 1.5rem; align-self: start; position: sticky; top: var(--pc-safe-top); padding-top: .4rem; }
   .pc-item__signals { display: none; }
   .pc-side > .pc-sheet, .pc-side > .pc-action { grid-area: auto; }
@@ -533,8 +534,8 @@
   .pc-status--done { padding: .55rem .75rem; }
   .pc-achieve__seal { width: 2rem; height: 2rem; }
   .pc-sheet { padding: 1.1rem 1rem 1.1rem 2.1rem; box-shadow: none; }
-  .pc-stamp { width: 7rem; top: .4rem; right: .4rem; }
-  .pc-sheet.has-stamp .pc-sheet__eyebrow, .pc-sheet.has-stamp .pc-sheet__crop { padding-right: 6.5rem; }
+  .pc-stamp { top: .4rem; right: .4rem; }
+  .pc-sheet { --pc-stamp-w: 7rem; }
   /* Capas: una fila de pastillas compactas (44 px de alto) con icono, nombre corto y recuento. */
   .pc-layers { flex-wrap: nowrap; gap: .35rem; overflow-x: auto; scrollbar-width: none; }
   .pc-layers__title { display: none; }
@@ -549,7 +550,7 @@
 
 /* ── Dock de Surco que empuja (≥ 1280 px): plano y ficha lado a lado, ficha fija y botón a la vista ── */
 @container pc (min-width: 40rem) {
-  .parcel-console.is-docked .pc-workspace { grid-template-columns: minmax(0, 1fr) minmax(16.5rem, 19.5rem); grid-template-areas: 'map side' 'queue side'; grid-template-rows: auto 1fr; column-gap: 1.25rem; }
+  .parcel-console.is-docked .pc-workspace { grid-template-columns: minmax(0, 1fr) clamp(16rem, 32cqi, 21.5rem); grid-template-areas: 'map side' 'queue side'; grid-template-rows: auto 1fr; column-gap: clamp(1rem, 2.6cqi, 1.75rem); }
   .parcel-console.is-docked .pc-side { position: sticky; top: var(--pc-safe-top); }
   .parcel-console.is-docked .pc-list { grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr)); }
   .parcel-console.is-docked .pc-layer__label { font-size: .8125rem; }
@@ -565,3 +566,72 @@
 /* El cero de JetBrains Mono lleva un punto interior propio del diseño (no lo quita la característica «zero»):
    los números grandes usan la display con cifras de caja alta; en la mono se fuerza también «zero» desactivado. */
 .pc-counter__num, .pc-progress__num { font-variant-numeric: lining-nums tabular-nums; }
+
+/* ── Densidad por contenedor (ficha, cola y resumen) ───────────────────── */
+.pc-sheet { container: sheet / inline-size; --pc-stamp-w: 7.25rem; }
+.pc-queue { position: relative; container: queue / inline-size; }
+.pc-item { container: item / inline-size; }
+.pc-header-aside { container: aside / inline-size; }
+.pc-signal__tiny, .pc-sheet .pc-reasons-toggle { display: none; }
+.pc-reasons-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .35rem .5rem; margin-top: .9rem; }
+.pc-reasons-head .pc-sheet__label { white-space: nowrap; }
+.pc-reasons-head .pc-sheet__label { margin-top: 0 !important; }
+.pc-sheet .pc-reasons-toggle { align-items: center; min-height: 32px; padding: .1rem .55rem; border-radius: 999px; border: 1px solid rgb(29 42 36 / .25); background: rgb(255 255 255 / .5); font-family: var(--pc-mono); font-size: .7rem; font-weight: 700; letter-spacing: .04em; color: var(--pc-ink-soft); white-space: nowrap; }
+
+/* Sello: reserva su sitio en la rejilla de la ficha; el rótulo baja bajo el título y no se parte. */
+.pc-sheet.has-stamp .pc-sheet__body { grid-template-columns: minmax(0, 1fr) calc(var(--pc-stamp-w) - .5rem); }
+.pc-sheet.has-stamp .pc-sheet__body > * { grid-column: 1 / -1; }
+.pc-sheet.has-stamp .pc-sheet__title { grid-column: 1; grid-row: 1; }
+.pc-sheet.has-stamp .pc-sheet__eyebrow { grid-column: 1; grid-row: 2; letter-spacing: .07em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pc-sheet.has-stamp .pc-sheet__crop { grid-column: 1; grid-row: 3; }
+
+@container sheet (max-width: 17rem) {
+  .pc-sheet__body { gap: .3rem; }
+  .pc-sheet__label { margin-top: .6rem !important; }
+  .pc-signals { gap: .3rem; }
+  .pc-signal { padding: .22rem .45rem .22rem .25rem; }
+  .pc-signal dt { gap: .45rem; font-size: clamp(.82rem, 5.4cqi, .95rem); white-space: nowrap; }
+  .pc-signal__icon { width: 1.7rem; height: 1.7rem; }
+  .pc-signal__icon svg { width: 1rem; height: 1rem; }
+  .pc-signal__full { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .pc-signal__tiny { display: inline; }
+  .pc-rule { gap: .55rem; padding: .55rem .65rem; }
+  .pc-rule__text { font-size: clamp(.9rem, 6cqi, 1.05rem); }
+  .pc-rule__pips span { width: .45rem; height: 1.15rem; }
+  .pc-sheet .pc-reasons-toggle { display: inline-flex; }
+  .pc-reasons-head .pc-sheet__label { margin-top: 0 !important; }
+  .pc-stamp { width: 5.6rem; }
+  .pc-sheet.has-stamp .pc-sheet__body { grid-template-columns: minmax(0, 1fr) 4.9rem; }
+  .pc-sheet__eyebrow-long { display: none; }
+  .pc-sheet__title { font-size: clamp(1.3rem, 10cqi, 1.7rem); }
+  .pc-sheet:not(.reasons-open) .pc-reasons { display: none; }
+  .pc-reasons li { font-size: .875rem; }
+  .pc-note { margin-top: .7rem !important; padding-top: .55rem; font-size: .75rem; }
+  .pc-sheet__body .pc-badge--lg { font-size: .72rem; padding: .22rem .55rem; }
+  .pc-sheet__crop strong { font-size: 1rem; }
+}
+@container item (max-width: 12.5rem) {
+  .pc-item { column-gap: .5rem; padding: .7rem .65rem .7rem .55rem; }
+  .pc-item__rank { font-size: 1.05rem; }
+  .pc-item__name { font-size: 1rem; }
+  .pc-item__crop { font-size: .8rem; }
+  .pc-item .pc-badge { font-size: .62rem; padding: .1rem .4rem; letter-spacing: .05em; }
+}
+@container aside (max-width: 17rem) {
+  .pc-progress { font-size: .82rem; }
+  .pc-progress__num { font-size: 1.45rem; }
+  .pc-mode { font-size: .66rem; letter-spacing: 0; }
+  .pc-progress__pin { width: 1.15rem; height: 1.15rem; }
+}
+
+/* ── Anclajes sin texto para el rayo de Surco (borde exterior derecho, en margen libre) ── */
+/* Franjas verticales de 1 px en el hueco libre junto al borde derecho de cada región: el rayo apunta
+   a la mitad de su parte visible y nunca cae sobre texto. */
+.pc-anchor { position: absolute; width: 1px; pointer-events: none; }
+.pc-anchor--detail { right: calc(-1 * var(--pc-pad) / 2); top: .75rem; bottom: .75rem; }
+.pc-anchor--queue { right: -.6rem; top: 0; bottom: 0; }
+.pc-anchor--map { right: -.6rem; top: 0; bottom: 0; }
+.pc-map { position: relative; }
+.pc-nowrap { white-space: nowrap; }
+/* Con el dock, margen interior más justo para no caer en la disposición móvil a 1280 px. */
+.parcel-console.is-docked { --pc-pad: 1.25rem; }

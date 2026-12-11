@@ -136,7 +136,7 @@ it('muestra el estado vacío', async () => {
 it('recupera las inspecciones existentes al montar', async () => {
   await createFixtureApi().scheduleInspection(getSessionId(), 'p01');
   render(<ParcelConsole mode="fixture" apiBaseUrl="" />);
-  expect(await screen.findByText('Programada · Parcela 01')).toBeVisible();
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Programada · Parcela 01'));
   expect(screen.getByRole('status')).toHaveTextContent('Programada · Parcela 01');
   expect(screen.queryByRole('button', { name: 'Programar inspección' })).not.toBeInTheDocument();
   expect(queue()).toHaveTextContent('1 inspección programada');
