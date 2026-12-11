@@ -1,7 +1,625 @@
-// Stub del integrador. El agente del asistente lo sustituye conservando export default y props.
-// ParcelConsole lo monta una sola vez: <AssistantDock snapshot={snapshot} actions={actions} />
-import type { AssistantDockProps } from './types';
+// Surco: asistente simulado de la consola de Rastragua. Sin IA ni red: un motor de reglas locales (engine.ts)
+// que responde con piezas de un catálogo fijo y ejecuta procedimientos mediante las ConsoleActions.
+// Cualquier acción con efecto (programar) se propone y solo se ejecuta tras la confirmación de la persona.
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
+import { BlockView, ConfirmCard, PlanCard, RunOutcome, type BlockEnv } from './blocks';
+import { respond, suggestionsFor, type Procedure, type RevealTarget } from './engine';
+import { ASSISTANT_NAME, layerLabel, plotCode, priorityShort, ruleClause, signals } from './knowledge';
+import { latencyFor, sleep, type Message, type Run, type ScheduleResult, type Step } from './run';
+import { SurcoAvatar, type AvatarMood } from './SurcoAvatar';
+import type { AssistantDockProps, ConsoleSnapshot, SignalLayer } from './types';
+import './AssistantDock.css';
 
-export default function AssistantDock(_props: AssistantDockProps) {
-  return null;
+const DROP_KEY = 'rastragua.surco.dropped';
+const EASE_OUT_EXPO = 'cubic-bezier(.16, 1, .3, 1)';
+const targetLabel: Record<RevealTarget, string> = { map: 'Plano', detail: 'Ficha', queue: 'Cola' };
+
+function useMedia(query: string) {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia(query);
+    const update = () => setMatches(mq.matches);
+    update();
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, [query]);
+  return matches;
+}
+
+function isEditable(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
+}
+
+const canAnimate = (el: Element | null): el is HTMLElement => !!el && typeof (el as HTMLElement).animate === 'function';
+
+export default function AssistantDock({ snapshot, actions }: AssistantDockProps) {
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const ids = { panel: `${uid}-surco`, title: `${uid}-surco-titulo`, input: `${uid}-surco-entrada`, hint: `${uid}-surco-pista` };
+  const reduced = useMedia('(prefers-reduced-motion: reduce)');
+  const compact = useMedia('(max-width: 47.99rem)');
+
+  const [mounted, setMounted] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [immersive, setImmersive] = useState(false);
+  const [peek, setPeek] = useState(false);
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [runs, setRuns] = useState<Record<string, Run>>({});
+  const [thinking, setThinking] = useState(false);
+  const [pulse, setPulse] = useState<{ mood: AvatarMood; key: number } | null>(null);
+  const [draft, setDraft] = useState('');
+  const [beam, setBeam] = useState<{ target: RevealTarget; label: string; key: number } | null>(null);
+  const [inView, setInView] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  const [actionbar, setActionbar] = useState('0px');
+  const [announce, setAnnounce] = useState('');
+
+  const anchorRef = useRef<HTMLSpanElement>(null);
+  const launcherRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const logRef = useRef<HTMLDivElement>(null);
+  const snapRef = useRef<ConsoleSnapshot | null>(snapshot);
+  const actionsRef = useRef(actions);
+  const runsRef = useRef<Record<string, Run>>({});
+  const executing = useRef(new Set<string>());
+  const alive = useRef(true);
+  const seq = useRef(0);
+  const launcherRect = useRef<DOMRect | null>(null);
+  const animateOpen = useRef(false);
+  const closing = useRef(false);
+  const returnFocus = useRef(false);
+  const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
+
+  snapRef.current = snapshot;
+  actionsRef.current = actions;
+  const nextId = (prefix: string) => `${prefix}-${++seq.current}`;
+
+  useEffect(() => { setMounted(true); alive.current = true; return () => { alive.current = false; }; }, []);
+
+  // Visibilidad de la consola: el lanzador solo aparece con la consola en vista y cae con rebote la primera vez por sesión.
+  useEffect(() => {
+    if (!mounted) return;
+    const host = anchorRef.current?.closest<HTMLElement>('.parcel-console') ?? null;
+    const readBar = () => {
+      if (!host) return;
+      const v = getComputedStyle(host).getPropertyValue('--pc-actionbar-h').trim();
+      setActionbar(v || '0px');
+    };
+    readBar();
+    const markSeen = () => {
+      let seen = true;
+      try { seen = sessionStorage.getItem(DROP_KEY) === '1'; if (!seen) sessionStorage.setItem(DROP_KEY, '1'); } catch { seen = true; }
+      if (!seen) { setDropping(true); window.setTimeout(() => { if (alive.current) setDropping(false); }, 1400); }
+    };
+    if (!host || typeof IntersectionObserver === 'undefined') { setInView(true); markSeen(); return; }
+    let first = true;
+    const io = new IntersectionObserver(entries => {
+      const visible = entries.some(e => e.isIntersecting);
+      setInView(visible);
+      if (visible && first) { first = false; markSeen(); }
+      readBar();
+    }, { threshold: [0, 0.12] });
+    io.observe(host);
+    let frame = 0;
+    const onChange = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(readBar); };
+    window.addEventListener('resize', onChange);
+    window.addEventListener('scroll', onChange, { passive: true });
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onChange) : null;
+    ro?.observe(host);
+    return () => { io.disconnect(); ro?.disconnect(); window.removeEventListener('resize', onChange); window.removeEventListener('scroll', onChange); cancelAnimationFrame(frame); };
+  }, [mounted]);
+
+  // La consola puede reservar sitio para el dock leyendo este atributo (propuesta aditiva; no toca su DOM).
+  useEffect(() => {
+    if (!mounted) return;
+    const root = document.documentElement;
+    root.dataset.surco = open ? (immersive && !compact ? 'immersive' : compact ? 'sheet' : 'dock') : 'closed';
+    return () => { delete root.dataset.surco; };
+  }, [mounted, open, immersive, compact]);
+
+  /* ── Apertura y cierre ─────────────────────────────────────────── */
+
+  const openPanel = useCallback(() => {
+    setPeek(false);
+    if (open) { inputRef.current?.focus(); return; }
+    launcherRect.current = launcherRef.current?.getBoundingClientRect() ?? null;
+    animateOpen.current = true;
+    setOpen(true);
+  }, [open]);
+
+  const finishClose = useCallback(() => {
+    closing.current = false;
+    returnFocus.current = true;
+    setOpen(false);
+    setImmersive(false);
+    setPeek(false);
+  }, []);
+
+  const closePanel = useCallback(() => {
+    if (!open || closing.current) return;
+    closing.current = true;
+    const panel = panelRef.current;
+    const from = launcherRef.current?.getBoundingClientRect();
+    if (reduced || !canAnimate(panel) || !from || from.width === 0) { finishClose(); return; }
+    const pr = panel.getBoundingClientRect();
+    const cx = from.left + from.width / 2 - pr.left;
+    const cy = from.top + from.height / 2 - pr.top;
+    const r1 = Math.hypot(Math.max(cx, pr.width - cx), Math.max(cy, pr.height - cy));
+    const anim = panel.animate([
+      { clipPath: `circle(${r1}px at ${cx}px ${cy}px)`, opacity: 1 },
+      { clipPath: `circle(${from.width / 2}px at ${cx}px ${cy}px)`, opacity: .5 },
+    ], { duration: 300, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
+    anim.onfinish = finishClose;
+    anim.oncancel = finishClose;
+  }, [open, reduced, finishClose]);
+
+  // El pin se expande en el panel: recorte circular desde el lanzador y FLIP del avatar hasta la cabecera.
+  useLayoutEffect(() => {
+    if (!open || !animateOpen.current) return;
+    animateOpen.current = false;
+    const panel = panelRef.current;
+    const from = launcherRect.current;
+    if (!reduced && canAnimate(panel) && from && from.width > 0) {
+      const pr = panel.getBoundingClientRect();
+      const cx = from.left + from.width / 2 - pr.left;
+      const cy = from.top + from.height / 2 - pr.top;
+      const r1 = Math.hypot(Math.max(cx, pr.width - cx), Math.max(cy, pr.height - cy));
+      panel.animate([
+        { clipPath: `circle(${from.width / 2}px at ${cx}px ${cy}px)` },
+        { clipPath: `circle(${r1}px at ${cx}px ${cy}px)` },
+      ], { duration: 440, easing: EASE_OUT_EXPO });
+      const inner = panel.querySelector('.sv-panel__inner');
+      if (canAnimate(inner)) inner.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 140, easing: EASE_OUT_EXPO, fill: 'backwards' });
+      const avatar = panel.querySelector('.sv-head .sv-avatar');
+      if (canAnimate(avatar)) {
+        const ar = avatar.getBoundingClientRect();
+        const dx = from.left + from.width / 2 - (ar.left + ar.width / 2);
+        const dy = from.top + from.height / 2 - (ar.top + ar.height / 2);
+        const sc = from.width / Math.max(ar.width, 1);
+        avatar.animate([{ transform: `translate(${dx}px, ${dy}px) scale(${sc})` }, { transform: 'none' }], { duration: 440, easing: EASE_OUT_EXPO });
+      }
+    }
+    inputRef.current?.focus({ preventScroll: true });
+  }, [open, reduced]);
+
+  useEffect(() => {
+    if (!open && returnFocus.current) { returnFocus.current = false; launcherRef.current?.focus(); }
+  }, [open]);
+
+  // Atajos: «/» o Ctrl/Cmd+K cuando el foco no está en un campo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey;
+      const cmdK = (e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k';
+      if (!slash && !cmdK) return;
+      if (isEditable(e.target)) return;
+      e.preventDefault();
+      openPanel();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [openPanel]);
+
+  const onPanelKey = (e: ReactKeyboardEvent) => {
+    if (e.key === 'Escape') { e.stopPropagation(); closePanel(); }
+  };
+
+  /* ── Arrastre de la hoja inferior (móvil) ─────────────────────── */
+
+  const onDragStart = (e: ReactPointerEvent) => {
+    if (!compact || peek || (e.target as HTMLElement).closest('button')) return;
+    drag.current = { y: e.clientY, t: performance.now(), dy: 0 };
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+  };
+  const onDragMove = (e: ReactPointerEvent) => {
+    if (!drag.current || !panelRef.current) return;
+    const dy = Math.max(0, e.clientY - drag.current.y);
+    drag.current.dy = dy;
+    panelRef.current.style.transform = `translateY(${dy}px)`;
+  };
+  const onDragEnd = () => {
+    const d = drag.current;
+    drag.current = null;
+    const panel = panelRef.current;
+    if (!d || !panel) return;
+    const velocity = d.dy / Math.max(1, performance.now() - d.t);
+    if (d.dy > 110 || (d.dy > 24 && velocity > 0.7)) {
+      if (reduced || !canAnimate(panel)) { panel.style.transform = ''; finishClose(); return; }
+      const anim = panel.animate([{ transform: `translateY(${d.dy}px)` }, { transform: 'translateY(105%)' }], { duration: 220, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
+      anim.onfinish = () => { panel.style.transform = ''; finishClose(); };
+    } else {
+      if (canAnimate(panel) && !reduced && d.dy > 0) panel.animate([{ transform: `translateY(${d.dy}px)` }, { transform: 'none' }], { duration: 260, easing: EASE_OUT_EXPO });
+      panel.style.transform = '';
+    }
+  };
+
+  /* ── Procedimientos ─────────────────────────────────────────────── */
+
+  const commit = (id: string, fn: (run: Run) => Run) => {
+    const current = runsRef.current[id];
+    if (!current || !alive.current) return;
+    runsRef.current = { ...runsRef.current, [id]: fn(current) };
+    setRuns(runsRef.current);
+  };
+  const setStep = (runId: string, stepId: string, state: Step['state'], detail?: string) =>
+    commit(runId, run => ({ ...run, steps: run.steps.map(s => s.id === stepId ? { ...s, state, detail: detail ?? s.detail } : s) }));
+
+  const pace = (ms: number) => sleep(reduced ? Math.min(ms, 120) : ms);
+
+  const fireBeam = (target: RevealTarget, label: string) => setBeam({ target, label, key: Date.now() });
+  useEffect(() => {
+    if (!beam) return;
+    const t = window.setTimeout(() => setBeam(null), 2400);
+    return () => window.clearTimeout(t);
+  }, [beam]);
+
+  const codeOf = (id: string) => {
+    const s = snapRef.current;
+    const i = s?.parcels.findIndex(p => p.id === id) ?? -1;
+    return s && i >= 0 ? plotCode(s.parcels[i], i) : id;
+  };
+
+  function planFor(procedure: Procedure): Step[] {
+    const s = snapRef.current;
+    if (procedure.kind === 'show') {
+      const out: Step[] = [];
+      if (procedure.parcelId) out.push({ id: 'select', label: `Seleccionar ${codeOf(procedure.parcelId)} en la consola`, state: 'pending' });
+      out.push({ id: 'reveal', label: procedure.target === 'detail' ? 'Abrir su ficha de campo' : procedure.target === 'map' ? 'Llevarte al plano' : 'Llevarte a la cola', state: 'pending' });
+      return out;
+    }
+    if (procedure.kind === 'layers') {
+      return [
+        ...(Object.entries(procedure.changes) as [SignalLayer, boolean][]).map(([layer, v]) => ({ id: `layer-${layer}`, label: `${v ? 'Mostrar' : 'Ocultar'} la capa de ${layerLabel[layer]}`, state: 'pending' as const })),
+        { id: 'reveal', label: 'Llevarte al plano', state: 'pending' },
+      ];
+    }
+    const targets = procedure.parcelIds;
+    if (!procedure.batch) {
+      const p = s?.parcels.find(x => x.id === targets[0]);
+      const pos = (s?.parcels.findIndex(x => x.id === targets[0]) ?? 0) + 1;
+      return [
+        { id: 'select', label: `Seleccionar ${codeOf(targets[0])} en la consola`, state: 'pending' },
+        { id: 'explain', label: `Explicar su prioridad${p ? ` (${priorityShort[p.priority].toLowerCase()}, puesto ${pos} de ${s?.parcels.length})` : ''}`, detail: p ? `«${ruleClause(p)}»` : undefined, state: 'pending' },
+        { id: 'propose', label: 'Proponer la inspección y esperar tu confirmación', state: 'pending' },
+        { id: `send-${targets[0]}`, label: `Programar ${codeOf(targets[0])}`, parcelId: targets[0], state: 'pending' },
+      ];
+    }
+    return [
+      { id: 'review', label: 'Revisar la cola de la API', detail: `${targets.length} sin programar: ${targets.map(codeOf).join(', ')}`, state: 'pending' },
+      { id: 'propose', label: 'Proponer el lote y esperar tu confirmación', state: 'pending' },
+      ...targets.map(id => ({ id: `send-${id}`, label: `Programar ${codeOf(id)}`, parcelId: id, state: 'pending' as const })),
+    ];
+  }
+
+  async function startRun(runId: string, procedure: Procedure) {
+    const act = () => actionsRef.current;
+    if (procedure.kind === 'show') {
+      if (procedure.parcelId) {
+        setStep(runId, 'select', 'active'); await pace(280);
+        act().selectParcel(procedure.parcelId); setStep(runId, 'select', 'done');
+      }
+      setStep(runId, 'reveal', 'active'); await pace(280);
+      act().reveal(procedure.target);
+      fireBeam(procedure.target, procedure.parcelId ? `${targetLabel[procedure.target]} · ${codeOf(procedure.parcelId)}` : targetLabel[procedure.target]);
+      setStep(runId, 'reveal', 'done');
+      commit(runId, r => ({ ...r, phase: 'done' }));
+      if (compact) window.setTimeout(() => { if (alive.current) setPeek(true); }, 650);
+      return;
+    }
+    if (procedure.kind === 'layers') {
+      for (const [layer, v] of Object.entries(procedure.changes) as [SignalLayer, boolean][]) {
+        setStep(runId, `layer-${layer}`, 'active'); await pace(240);
+        act().setLayer(layer, v); setStep(runId, `layer-${layer}`, 'done');
+      }
+      setStep(runId, 'reveal', 'active'); await pace(200);
+      act().reveal('map'); fireBeam('map', 'Plano · capas');
+      setStep(runId, 'reveal', 'done');
+      commit(runId, r => ({ ...r, phase: 'done' }));
+      if (compact) window.setTimeout(() => { if (alive.current) setPeek(true); }, 650);
+      return;
+    }
+    if (!procedure.batch) {
+      const id = procedure.parcelIds[0];
+      setStep(runId, 'select', 'active'); await pace(320);
+      act().selectParcel(id); act().reveal('detail'); fireBeam('detail', `Ficha · ${codeOf(id)}`);
+      setStep(runId, 'select', 'done');
+      setStep(runId, 'explain', 'active'); await pace(420);
+      setStep(runId, 'explain', 'done');
+    } else {
+      setStep(runId, 'review', 'active'); await pace(360);
+      setStep(runId, 'review', 'done');
+    }
+    setStep(runId, 'propose', 'active', 'Esperando tu respuesta en la tarjeta');
+    commit(runId, r => ({ ...r, phase: 'awaiting' }));
+    setAnnounce('Surco propone programar. Revisa la tarjeta y confirma o cancela.');
+  }
+
+  async function executeSchedule(runId: string, targets: string[]) {
+    const batch = targets.length > 1;
+    for (const id of targets) {
+      if (!alive.current) return;
+      const stepId = `send-${id}`;
+      setStep(runId, stepId, 'active', 'Enviando a la API…');
+      if (snapRef.current?.scheduledIds.includes(id)) {
+        commit(runId, r => ({ ...r, results: { ...r.results, [id]: 'skipped' } }));
+        setStep(runId, stepId, 'skipped', 'Ya estaba programada; no se reenvía');
+        continue;
+      }
+      if (batch) { actionsRef.current.selectParcel(id); await pace(160); }
+      let result: ScheduleResult;
+      try {
+        const r = await actionsRef.current.scheduleInspection(id);
+        result = r && typeof r === 'object' && 'ok' in r ? r : { ok: false, message: 'La consola no devolvió respuesta. Vuelve a intentar.' };
+      } catch (error) {
+        result = { ok: false, message: error instanceof Error && error.message ? error.message : 'No se pudo completar la solicitud. Vuelve a intentar.' };
+      }
+      commit(runId, r => ({ ...r, results: { ...r.results, [id]: result } }));
+      setStep(runId, stepId, result.ok ? 'done' : 'error', result.ok ? 'Registrada en esta sesión' : result.message);
+      if (result.ok) fireBeam('queue', `Cola · ${codeOf(id)} programada`);
+      if (batch) await pace(220);
+    }
+    const final = runsRef.current[runId];
+    const okCount = targets.filter(id => { const r = final?.results[id]; return r && r !== 'skipped' && r.ok; }).length;
+    const failCount = targets.filter(id => { const r = final?.results[id]; return r && r !== 'skipped' && !r.ok; }).length;
+    commit(runId, r => ({ ...r, phase: 'done' }));
+    setAnnounce(failCount ? `${failCount === 1 ? 'Una inspección no se confirmó' : `${failCount} inspecciones no se confirmaron`}. Puedes reintentar.` : `${okCount === 1 ? 'Inspección programada' : `${okCount} inspecciones programadas`}.`);
+    express(failCount ? 'warning' : okCount ? 'success' : 'explaining');
+  }
+
+  async function confirmRun(runId: string) {
+    const run = runsRef.current[runId];
+    if (!run || run.phase !== 'awaiting' || executing.current.has(runId) || snapRef.current?.pending) return;
+    if (run.procedure.kind !== 'schedule') return;
+    executing.current.add(runId);
+    const targets = run.procedure.parcelIds;
+    commit(runId, r => ({ ...r, phase: 'executing', parcelIds: targets }));
+    setStep(runId, 'propose', 'done', 'Aprobada por ti');
+    try { await executeSchedule(runId, targets); } finally { executing.current.delete(runId); }
+  }
+
+  async function retryRun(runId: string) {
+    const run = runsRef.current[runId];
+    if (!run || run.phase !== 'done' || executing.current.has(runId) || snapRef.current?.pending) return;
+    const failed = run.parcelIds.filter(id => { const r = run.results[id]; return r && r !== 'skipped' && !r.ok; });
+    if (!failed.length) return;
+    executing.current.add(runId);
+    commit(runId, r => {
+      const results = { ...r.results };
+      failed.forEach(id => { delete results[id]; });
+      return { ...r, phase: 'executing', results };
+    });
+    try { await executeSchedule(runId, failed); } finally { executing.current.delete(runId); }
+  }
+
+  function cancelRun(runId: string) {
+    const run = runsRef.current[runId];
+    if (!run || run.phase !== 'awaiting') return;
+    commit(runId, r => ({
+      ...r, phase: 'cancelled',
+      steps: r.steps.map(s => s.id === 'propose' ? { ...s, state: 'skipped', detail: 'Cancelada por ti' } : s.state === 'pending' ? { ...s, state: 'skipped' } : s),
+    }));
+    setAnnounce('Propuesta cancelada. No se envió nada.');
+  }
+
+  /* ── Conversación ─────────────────────────────────────────────── */
+
+  /** Estado pasajero del avatar: explicando al responder, éxito tras programar, aviso ante error o límite. */
+  function express(mood: AvatarMood) {
+    setPulse({ mood, key: Date.now() });
+  }
+  useEffect(() => {
+    if (!pulse) return;
+    const t = window.setTimeout(() => setPulse(null), pulse.mood === 'explaining' ? 1800 : 2800);
+    return () => window.clearTimeout(t);
+  }, [pulse]);
+
+  async function ask(raw: string) {
+    const text = raw.trim();
+    if (!text || thinking) return;
+    setDraft('');
+    setPeek(false);
+    setMessages(m => [...m, { id: nextId('u'), role: 'user', text }]);
+    setThinking(true);
+    await sleep(latencyFor(text));
+    if (!alive.current) return;
+    const reply = respond(text, snapRef.current);
+    let runId: string | undefined;
+    if (reply.procedure) {
+      runId = nextId('run');
+      const run: Run = { id: runId, procedure: reply.procedure, steps: planFor(reply.procedure), phase: 'running', parcelIds: [], results: {} };
+      runsRef.current = { ...runsRef.current, [runId]: run };
+      setRuns(runsRef.current);
+    }
+    setMessages(m => [...m, { id: nextId('a'), role: 'assistant', blocks: reply.blocks, runId, suggestions: reply.suggestions }]);
+    setThinking(false);
+    express(reply.intent === 'out-of-scope' || reply.intent === 'dates' || reply.intent === 'fallback' ? 'warning' : 'explaining');
+    if (runId && reply.procedure) void startRun(runId, reply.procedure);
+  }
+
+  const onSubmit = (e: SyntheticEvent) => { e.preventDefault(); void ask(draft); };
+
+  // Mantiene a la vista lo último que dice Surco.
+  useEffect(() => {
+    const log = logRef.current;
+    if (!log || typeof log.scrollTo !== 'function') return;
+    const near = log.scrollHeight - log.scrollTop - log.clientHeight < 260;
+    if (near || thinking) log.scrollTo({ top: log.scrollHeight, behavior: reduced ? 'auto' : 'smooth' });
+  }, [messages, thinking, runs, reduced]);
+
+  const env: BlockEnv = {
+    snapshot,
+    onShowParcel: (parcelId: string) => {
+      actionsRef.current.selectParcel(parcelId);
+      actionsRef.current.reveal('detail');
+      fireBeam('detail', `Ficha · ${codeOf(parcelId)}`);
+      if (compact) setPeek(true);
+    },
+  };
+
+  /* ── Render ─────────────────────────────────────────────────── */
+
+  const lastAssistant = [...messages].reverse().find((m): m is Extract<Message, { role: 'assistant' }> => m.role === 'assistant');
+  const chips = (lastAssistant?.suggestions ?? suggestionsFor(snapshot)).slice(0, 4);
+  const selected = snapshot?.parcels.find(p => p.id === snapshot.selectedId);
+  const selectedIndex = selected && snapshot ? snapshot.parcels.indexOf(selected) : -1;
+  const scheduledCount = snapshot?.scheduledIds.length ?? 0;
+  const mood: AvatarMood = thinking ? 'thinking' : pulse?.mood ?? 'idle';
+  const busy = snapshot?.pending ?? false;
+  const lastLine = (() => {
+    const t = lastAssistant?.blocks.find(b => b.type === 'text');
+    return t && t.type === 'text' ? t.text : 'Te sigo desde aquí.';
+  })();
+
+  const welcome = <div className="sv-welcome">
+    <div className="sv-welcome__hero">
+      <SurcoAvatar mood={mood} size={112} interactive />
+      <div>
+        <p className="sv-welcome__hello">Soy {ASSISTANT_NAME}.</p>
+        <p className="sv-welcome__lead">Leo el escenario que ves en la consola y puedo guiarte o moverla por ti. Antes de programar nada, te pido confirmación.</p>
+      </div>
+    </div>
+    <p className="sv-welcome__honest"><strong>Asistente simulado.</strong> Respondo con reglas locales sobre datos ficticios. No uso IA ni consulto fuentes reales.</p>
+    <p className="sv-eyebrow sv-welcome__label">Empieza por aquí</p>
+    <ul className="sv-tasks">
+      {suggestionsFor(snapshot).slice(0, 4).map((s, i) => <li key={s}>
+        <button type="button" className="sv-task" onClick={() => void ask(s)} disabled={thinking}>
+          <span className="sv-task__num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+          <span className="sv-task__text">{s}</span>
+          <span className="sv-task__arrow" aria-hidden="true">→</span>
+        </button>
+      </li>)}
+    </ul>
+  </div>;
+
+  const contextPane = snapshot ? <aside className="sv-context" aria-label="Consola en vivo">
+    <p className="sv-eyebrow">Consola en vivo</p>
+    <p className="sv-context__name">{snapshot.scenarioName}</p>
+    <p className="sv-context__mode">Escenario simulado · {snapshot.mode === 'fixture' ? 'datos locales' : 'conectado a la API'}</p>
+    <p className="sv-context__count"><strong>{scheduledCount}</strong> de {snapshot.parcels.length} programadas</p>
+    <BlockView block={{ type: 'ranking', parcelIds: snapshot.parcels.map(p => p.id), caption: 'Cola de la API' }} env={env} />
+    <p className="sv-eyebrow">Capas del plano</p>
+    <div className="sv-layers">
+      {signals.map(s => {
+        const on = snapshot.layers[s.layer];
+        return <button key={s.layer} type="button" className={`sv-layer sv-layer--${s.layer}${on ? ' is-on' : ''}`} aria-pressed={on}
+          onClick={() => { actionsRef.current.setLayer(s.layer, !on); fireBeam('map', `Plano · ${layerLabel[s.layer]}`); }}>
+          <span className="sv-layer__code" aria-hidden="true">{s.code}</span>{s.label}
+        </button>;
+      })}
+    </div>
+  </aside> : null;
+
+  const floating = <div className={`sv-root${compact ? ' is-compact' : ''}${reduced ? ' is-reduced' : ''}`} style={{ '--sv-actionbar-h': actionbar } as CSSProperties}>
+    <button ref={launcherRef} type="button"
+      className={`sv-launcher${open ? ' is-open' : ''}${inView || open ? '' : ' is-away'}${dropping ? ' is-dropping' : ''}`}
+      aria-label={`Abrir ${ASSISTANT_NAME}, asistente simulado`} aria-expanded={open} aria-controls={open ? ids.panel : undefined}
+      aria-keyshortcuts="/ Control+K Meta+K" tabIndex={inView || open ? 0 : -1} aria-hidden={!inView && !open ? true : undefined}
+      onClick={openPanel}>
+      <span className="sv-launcher__ring" aria-hidden="true" />
+      <span className="sv-launcher__pin" aria-hidden="true"><SurcoAvatar mood="idle" size={compact ? 70 : 76} /></span>
+      <span className="sv-launcher__tag" aria-hidden="true">
+        <span className="sv-launcher__name">Pregunta a {ASSISTANT_NAME}</span>
+        <kbd className="sv-kbd">/</kbd>
+      </span>
+    </button>
+
+    {open && immersive && !compact ? <div className="sv-scrim" aria-hidden="true" onClick={() => setImmersive(false)} /> : null}
+
+    {open ? <div ref={panelRef} id={ids.panel} role="dialog" aria-modal="false" aria-labelledby={ids.title}
+      className={`sv-panel${immersive && !compact ? ' is-immersive' : ''}${compact ? ' is-sheet' : ''}${peek ? ' is-peek' : ''}`}
+      onKeyDown={onPanelKey}>
+      <span className="sv-shore" aria-hidden="true" />
+      {beam ? <span key={beam.key} className={`sv-beam sv-beam--${beam.target}`} aria-hidden="true"><span className="sv-beam__line" /><span className="sv-beam__tag">{beam.label}</span></span> : null}
+      <div className="sv-panel__inner">
+        <header className="sv-head" onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
+          {compact ? <span className="sv-handle" aria-hidden="true" /> : null}
+          <SurcoAvatar mood={mood} size={56} interactive={!compact} />
+          <div className="sv-head__id">
+            <h2 id={ids.title} className="sv-head__name">{ASSISTANT_NAME}</h2>
+            <p className="sv-badge">Asistente simulado</p>
+          </div>
+          <div className="sv-head__tools">
+            {!compact ? <button type="button" className="sv-icon-btn" aria-pressed={immersive} onClick={() => setImmersive(v => !v)}
+              aria-label={immersive ? 'Volver al panel lateral' : 'Ampliar el asistente'} title={immersive ? 'Volver al panel lateral' : 'Ampliar'}>
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
+                {immersive
+                  ? <path d="M8 3v5H3M12 17v-5h5M8 8 3 3M12 12l5 5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                  : <path d="M12 3h5v5M8 17H3v-5M17 3l-6 6M3 17l6-6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />}
+              </svg>
+            </button> : null}
+            <button type="button" className="sv-icon-btn" onClick={closePanel} aria-label={`Cerrar ${ASSISTANT_NAME}`} title="Cerrar (Esc)">
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M5 5l10 10M15 5 5 15" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" /></svg>
+            </button>
+          </div>
+        </header>
+
+        {peek ? <div className="sv-peekbar">
+          <p className="sv-peekbar__text">{lastLine}</p>
+          <button type="button" className="sv-btn sv-btn--ghost sv-btn--small" onClick={() => { setPeek(false); window.setTimeout(() => inputRef.current?.focus(), 0); }}>Volver a la conversación</button>
+        </div> : null}
+
+        <div className="sv-strip">
+          <span className="sv-sr">Lo que {ASSISTANT_NAME} ve en la consola: </span>
+          {selected ? <span className="sv-strip__item"><span className="sv-strip__k">Seleccionada</span> {plotCode(selected, selectedIndex)} <span className={`sv-strip__prio sv-strip__prio--${selected.priority.toLowerCase()}`}>{priorityShort[selected.priority]}</span></span>
+            : <span className="sv-strip__item">{snapshot ? 'Sin parcela seleccionada' : 'Esperando el escenario…'}</span>}
+          {snapshot ? <span className="sv-strip__item"><span className="sv-strip__k">Programadas</span> {scheduledCount}/{snapshot.parcels.length}</span> : null}
+          {snapshot ? <span className="sv-strip__item sv-strip__layers"><span className="sv-strip__k">Capas</span>
+            {signals.map(s => <span key={s.layer} className={`sv-strip__layer sv-strip__layer--${s.layer}${snapshot.layers[s.layer] ? ' is-on' : ''}`} title={`${s.label}: ${snapshot.layers[s.layer] ? 'visible' : 'oculta'}`}><span aria-hidden="true">{s.code}</span><span className="sv-sr">{s.label} {snapshot.layers[s.layer] ? 'visible' : 'oculta'}, </span></span>)}
+          </span> : null}
+          {busy ? <span className="sv-strip__item sv-strip__busy">Enviando…</span> : null}
+        </div>
+
+        <div className="sv-body">
+          <div ref={logRef} className="sv-log" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Conversación con ${ASSISTANT_NAME}`} tabIndex={0}>
+            {messages.length === 0 ? welcome : null}
+            {messages.map(m => m.role === 'user'
+              ? <div key={m.id} className="sv-msg sv-msg--user"><p className="sv-tag"><span className="sv-tag__hole" aria-hidden="true" /><span className="sv-sr">Tú: </span>{m.text}</p></div>
+              : <article key={m.id} className="sv-msg sv-msg--assistant" aria-label={`${ASSISTANT_NAME} responde`}>
+                <p className="sv-note__by" aria-hidden="true"><SurcoAvatar size={30} blink={false} />{ASSISTANT_NAME}</p>
+                <div className="sv-note">
+                  {m.blocks.map((b, i) => <BlockView key={i} block={b} env={env} />)}
+                  {m.runId && runs[m.runId] ? <>
+                    <PlanCard run={runs[m.runId]} />
+                    {runs[m.runId].procedure.kind === 'schedule' && runs[m.runId].phase !== 'running'
+                      ? <ConfirmCard run={runs[m.runId]} env={env} busy={busy} onConfirm={() => void confirmRun(m.runId!)} onCancel={() => cancelRun(m.runId!)} />
+                      : null}
+                    <RunOutcome run={runs[m.runId]} env={env} onRetry={() => void retryRun(m.runId!)} />
+                  </> : null}
+                </div>
+              </article>)}
+            {thinking ? <div className="sv-thinking" aria-hidden="true">
+              <SurcoAvatar mood="thinking" size={40} blink={false} />
+              <span className="sv-thinking__text">{ASSISTANT_NAME} está leyendo el escenario</span>
+              <span className="sv-thinking__dots"><i /><i /><i /></span>
+            </div> : null}
+          </div>
+          {immersive && !compact ? contextPane : null}
+        </div>
+        <p className="sv-sr" role="status">{thinking ? `${ASSISTANT_NAME} está pensando…` : announce}</p>
+
+        <div className="sv-composer">
+          {messages.length > 0 ? <div className="sv-chips" role="group" aria-label="Sugerencias">
+            {chips.map(c => <button key={c} type="button" className="sv-chip" onClick={() => void ask(c)} disabled={thinking}>{c}</button>)}
+          </div> : null}
+          <form className="sv-form" onSubmit={onSubmit}>
+            <label htmlFor={ids.input} className="sv-sr">Escribe a {ASSISTANT_NAME}</label>
+            <input ref={inputRef} id={ids.input} className="sv-input" type="text" autoComplete="off" enterKeyHint="send"
+              placeholder={compact ? 'Pregunta o pide algo a Surco' : 'Pregunta o pide: «programa la más urgente»'} value={draft} onChange={e => setDraft(e.target.value)} aria-describedby={ids.hint} />
+            <button type="submit" className="sv-send" disabled={thinking || !draft.trim()} aria-label={`Enviar a ${ASSISTANT_NAME}`}>
+              <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>
+            </button>
+          </form>
+          <p id={ids.hint} className="sv-hint">Reglas locales, sin IA · Esc cierra{compact ? '' : ' · / abre'}</p>
+        </div>
+      </div>
+    </div> : null}
+  </div>;
+
+  return <>
+    <span ref={anchorRef} className="sv-anchor" hidden />
+    {mounted ? createPortal(floating, document.body) : null}
+  </>;
 }
