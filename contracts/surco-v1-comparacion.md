@@ -1,5 +1,7 @@
 # Surco v1 · Comparación de la propuesta con la rama de Álvaro
 
+> Después de esta comparación, el contrato se alineó con las rutas de Álvaro en [surco-v1.md](surco-v1.md), y los ejemplos de `examples/surco/` siguen ahora esa forma. Esta tabla queda como registro de las diferencias con la primera propuesta.
+
 **Referencia de solo lectura:** `origin/codex/surco-voice-whatsapp` en `baea3fa`, que parte de `main` en `b50e5aa`. No está integrada en `main`.
 **Propuesta comparada:** [surco-v1.propuesta.md](surco-v1.propuesta.md) en esta rama, que parte de `main` en `3842273`.
 **Fuentes revisadas en la rama:** `services/api/src/surco/{handler,providers,demo-quota}.ts`, `services/api/src/whatsapp/{handler,providers}.ts`, `infra/lib/{surco-api,whatsapp-notifications}.ts` y `apps/web/src/features/assistant/{surco-api,voice}.ts`.

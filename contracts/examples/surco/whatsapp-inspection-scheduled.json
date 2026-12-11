@@ -1,30 +1,32 @@
 {
-  "case": "Inspección nueva: un evento y un aviso. La repetición no emite un segundo aviso",
-  "status": "PROPUESTA pendiente de acuerdo con Álvaro: evento, estados y reintentos",
-  "request": {
-    "method": "PUT",
-    "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/inspections/p01"
-  },
+  "case": "Inspección nueva: un registro del stream y un aviso por destinatario. La repetición del PUT no cambia el registro y el stream repetido no reenvía",
+  "implementation": { "status": "IMPLEMENTADO" },
+  "consent": { "enabled": true, "sessionIds": ["3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c"], "phoneNumbers": ["+12025550101"] },
+  "request": { "method": "PUT", "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/inspections/p01" },
   "response": {
     "status": 201,
-    "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCo7AbCdEfGhI=" },
+    "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCoBAbCdEfGhI=" },
     "body": { "parcelId": "p01", "status": "PROGRAMADA", "createdAt": "2026-12-11T15:00:00.000Z" }
   },
-  "event": {
-    "type": "inspection.scheduled",
-    "idempotencyKey": "3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c#p01#2026-12-11T15:00:00.000Z",
-    "parcelId": "p01",
-    "createdAt": "2026-12-11T15:00:00.000Z",
-    "requestId": "SrCo7AbCdEfGhI=",
-    "delivery": { "channel": "WHATSAPP", "states": ["PENDIENTE", "ENVIADO", "ENTREGADO"] }
+  "streamRecord": {
+    "eventName": "INSERT",
+    "keys": { "pk": "SESSION#3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c", "sk": "PARCEL#p01" },
+    "status": "PROGRAMADA",
+    "createdAt": "2026-12-11T15:00:00.000Z"
+  },
+  "delivery": {
+    "kind": "INSPECTION",
+    "keyFormat": "INSPECTION#sha256([sessionId, parcelId, createdAt, phoneNumber])",
+    "states": ["CLAIMED", "ACCEPTED"],
+    "sends": 1
   },
   "repeat": {
     "request": { "method": "PUT", "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/inspections/p01" },
     "response": {
       "status": 200,
-      "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCo9AbCdEfGhI=" },
+      "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCoCAbCdEfGhI=" },
       "body": { "parcelId": "p01", "status": "PROGRAMADA", "createdAt": "2026-12-11T15:00:00.000Z" }
     },
-    "eventsEmitted": 0
+    "streamReplaySends": 0
   }
 }

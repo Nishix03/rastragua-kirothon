@@ -1,6 +1,8 @@
-# Contrato de Surco v1 · Propuesta
+# Contrato de Surco v1 · Propuesta (historial)
 
-**Estado:** propuesta pendiente de revisión de Piero, Iván y Álvaro. No está implementada. El contrato vigente sigue siendo [api-v1.md](api-v1.md), que esta propuesta no modifica.
+> **Reemplazada por [surco-v1.md](surco-v1.md),** que está alineado con las rutas `/v1/surco/*` que implementó Álvaro. Los ejemplos de `examples/surco/` siguen ahora la forma de `surco-v1.md`. Este documento se conserva como registro de la primera propuesta.
+
+**Estado original:** propuesta pendiente de revisión de Piero, Iván y Álvaro. No está implementada. El contrato vigente sigue siendo [api-v1.md](api-v1.md), que esta propuesta no modifica.
 
 Surco hoy es un motor local en el navegador (`apps/web/src/features/assistant/engine.ts`). Esta propuesta define cómo sería su versión conectada: chat, transcripción, audio y avisos por WhatsApp. Los ejemplos sintéticos están en [examples/surco/](examples/surco/) y el frontend puede usarlos como fixtures desde ya.
 

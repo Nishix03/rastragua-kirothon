@@ -1,18 +1,17 @@
 {
-  "case": "Fallo del proveedor del agente",
+  "case": "Fallo del proveedor del agente (AgentCore)",
+  "implementation": { "status": "IMPLEMENTADO" },
+  "auth": { "type": "jwt", "claims": { "iss": "pilot", "sub": "coordinador-1", "surco_session_id": "3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c" } },
+  "simulated": { "now": "2026-12-11T15:00:00Z", "voiceKey": "fake-test-key", "agentFails": true },
   "request": {
     "method": "POST",
-    "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/assistant/messages",
+    "path": "/v1/surco/chat",
     "headers": { "Content-Type": "application/json" },
-    "body": { "message": "¿Qué parcela reviso primero?" }
+    "body": { "message": "¿Qué parcela reviso primero?", "sessionId": "3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c" }
   },
   "response": {
     "status": 502,
-    "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCo3AbCdEfGhI=" },
-    "body": {
-      "code": "PROVIDER_ERROR",
-      "message": "Surco no está disponible en este momento. Vuelve a intentar en unos segundos.",
-      "requestId": "SrCo3AbCdEfGhI="
-    }
+    "headers": { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Request-Id": "SrCo3AbCdEfGhI=" },
+    "body": { "code": "SURCO_PROVIDER_ERROR", "message": "Surco no pudo completar la solicitud", "requestId": "SrCo3AbCdEfGhI=" }
   }
 }

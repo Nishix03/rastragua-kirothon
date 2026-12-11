@@ -1,18 +1,17 @@
 {
-  "case": "Límite de uso: la sesión agotó su cuota de mensajes",
+  "case": "Límite de uso: la demo pública agotó su cuota diaria. Retry-After indica los segundos hasta la medianoche UTC",
+  "implementation": { "status": "IMPLEMENTADO" },
+  "auth": { "type": "demo", "origin": "https://rastragua.example", "sourceIp": "192.0.2.1" },
+  "simulated": { "now": "2026-12-11T15:00:00Z", "quotaExhausted": true },
   "request": {
     "method": "POST",
-    "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/assistant/messages",
-    "headers": { "Content-Type": "application/json" },
+    "path": "/v1/surco/demo/chat",
+    "headers": { "Content-Type": "application/json", "Origin": "https://rastragua.example", "X-Surco-Client": "8a504529-04b5-4121-9c54-6effd3d062f3" },
     "body": { "message": "Compara P01 y P02" }
   },
   "response": {
     "status": 429,
-    "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCo4AbCdEfGhI=", "Retry-After": "3600" },
-    "body": {
-      "code": "QUOTA_EXCEEDED",
-      "message": "Esta sesión de demo alcanzó el límite de mensajes a Surco. La consola sigue funcionando y puedes programar inspecciones con el botón.",
-      "requestId": "SrCo4AbCdEfGhI="
-    }
+    "headers": { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Request-Id": "SrCo4AbCdEfGhI=", "Retry-After": "32400" },
+    "body": { "code": "DEMO_QUOTA_EXCEEDED", "message": "Se alcanzó el límite diario de la demo de Surco", "requestId": "SrCo4AbCdEfGhI=" }
   }
 }

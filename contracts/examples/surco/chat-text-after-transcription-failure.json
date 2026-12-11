@@ -1,37 +1,32 @@
 {
-  "case": "Continuidad por texto: tras el fallo de transcripción, la misma pregunta escrita se responde en la misma conversación",
+  "case": "Continuidad por texto: tras el fallo de transcripción, la pregunta escrita se responde en la misma conversación",
   "after": "transcription-failed.json",
+  "implementation": { "status": "PARCIAL", "pendingFields": ["grounded", "citations", "suggestedAction"], "owner": "Álvaro" },
+  "auth": { "type": "jwt", "claims": { "iss": "pilot", "sub": "coordinador-1", "surco_session_id": "3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c" } },
+  "simulated": { "now": "2026-12-11T15:00:00Z", "voiceKey": "fake-test-key" },
+  "expectedGrounding": {
+    "p01": { "priority": "ALTA", "reasons": ["STANDING_WATER", "RECENT_HEAVY_RAIN", "DRAINAGE_LIMITED"] }
+  },
   "request": {
     "method": "POST",
-    "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/assistant/messages",
+    "path": "/v1/surco/chat",
     "headers": { "Content-Type": "application/json" },
-    "body": {
-      "message": "¿Qué parcela reviso primero?",
-      "conversationId": "0b7e4c2a-9f1d-4a3b-8c5e-6d7f8a9b0c1d"
-    }
+    "body": { "message": "¿Qué parcela reviso primero?", "sessionId": "3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c" }
   },
   "response": {
     "status": 200,
-    "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCoBAbCdEfGhI=" },
+    "headers": { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Request-Id": "SrCo8AbCdEfGhI=" },
     "body": {
-      "conversationId": "0b7e4c2a-9f1d-4a3b-8c5e-6d7f8a9b0c1d",
-      "messageId": "msg-0003",
-      "reply": {
-        "text": "Revisa primero la Parcela 01: encabeza la cola de esta sesión con prioridad alta por agua acumulada, lluvia fuerte reciente y drenaje limitado.",
-        "grounded": true,
-        "citations": ["p01"]
-      },
+      "text": "Revisa primero la Parcela 01: encabeza la cola de esta sesión con prioridad alta por agua acumulada, lluvia fuerte reciente y drenaje limitado.",
+      "speechToken": "1797001500.0d1c249e30db65f4ecf2989ce5fa8f93b29dc013f06e5a0c2418ca3e6003a507",
+      "grounded": true,
+      "citations": ["p01"],
       "suggestedAction": {
         "type": "SCHEDULE_INSPECTION",
         "parcelId": "p01",
         "requiresConfirmation": true,
         "confirmWith": "PUT /v1/sessions/{sessionId}/inspections/{parcelId}"
-      },
-      "grounding": {
-        "p01": { "priority": "ALTA", "reasons": ["STANDING_WATER", "RECENT_HEAVY_RAIN", "DRAINAGE_LIMITED"] }
-      },
-      "scenarioId": "lluvias-lambayeque",
-      "requestId": "SrCoBAbCdEfGhI="
+      }
     }
   }
 }
