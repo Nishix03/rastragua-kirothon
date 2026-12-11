@@ -1,31 +1,88 @@
-import type {
-  APIGatewayProxyEventV2,
-  APIGatewayProxyStructuredResultV2,
-} from 'aws-lambda';
+import type { APIGatewayProxyEventV2, APIGatewayProxyResultV2 } from "aws-lambda";
+import { route } from "./router";
+import type { InspectionRepository } from "./domain/types";
+import { DynamoRepo } from "./infra/DynamoRepo";
 
-export function handler(event: APIGatewayProxyEventV2): APIGatewayProxyStructuredResultV2 {
-  const startedAt = Date.now();
-  const { requestId } = event.requestContext;
-  const isHealth = event.routeKey === 'GET /health';
-  const statusCode = isHealth ? 200 : 404;
-  const body = isHealth
-    ? { status: 'ok' }
-    : { code: 'NOT_FOUND', message: 'Ruta desconocida', requestId };
+// ─── Repositorio singleton (reutilizado entre invocaciones tibias) ────────────
 
-  console.info(JSON.stringify({
-    requestId,
-    route: isHealth ? 'GET /health' : 'unmatched',
-    statusCode,
-    durationMs: Date.now() - startedAt,
-  }));
+let _repo: InspectionRepository | undefined;
 
-  return {
-    statusCode,
-    headers: {
-      'Content-Type': 'application/json; charset=utf-8',
-      'Cache-Control': 'no-store',
-      'X-Request-Id': requestId,
-    },
-    body: JSON.stringify(body),
-  };
+function getRepo(): InspectionRepository {
+  if (!_repo) {
+    const table = process.env["INSPECTIONS_TABLE_NAME"];
+    if (!table) {
+      throw new Error("INSPECTIONS_TABLE_NAME no está configurada");
+    }
+    _repo = new DynamoRepo(table);
+  }
+  return _repo;
+}
+
+/** Permite inyectar un repositorio alternativo en pruebas */
+export function setRepoForTesting(repo: InspectionRepository): void {
+  _repo = repo;
+}
+
+// ─── Handler Lambda ───────────────────────────────────────────────────────────
+
+export async function handler(
+  event: APIGatewayProxyEventV2
+): Promise<APIGatewayProxyResultV2> {
+  const start = Date.now();
+  const requestId = event.requestContext?.requestId ?? "local";
+  const routeKey = event.routeKey ?? `${event.requestContext?.http?.method} ${event.requestContext?.http?.path}`;
+
+  let statusCode = 500;
+  let responseBody = "";
+  let errorCode: string | undefined;
+
+  try {
+    const response = await route(
+      {
+        method: event.requestContext?.http?.method ?? "GET",
+        routeKey,
+        pathParameters: (event.pathParameters ?? {}) as Record<string, string | undefined>,
+        body: event.body ?? null,
+        requestId,
+      },
+      getRepo()
+    );
+
+    statusCode = response.statusCode;
+    responseBody = response.body;
+
+    return {
+      statusCode,
+      headers: response.headers,
+      body: responseBody,
+    };
+  } catch (err) {
+    statusCode = 500;
+    errorCode = "INTERNAL_ERROR";
+    responseBody = JSON.stringify({
+      code: errorCode,
+      message: "Error interno del servidor",
+      requestId,
+    });
+
+    return {
+      statusCode,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "X-Request-Id": requestId,
+      },
+      body: responseBody,
+    };
+  } finally {
+    const durationMs = Date.now() - start;
+    // Log JSON estructurado — sin sesiones, URLs completas, cuerpos ni credenciales
+    const log: Record<string, unknown> = {
+      requestId,
+      route: routeKey,
+      statusCode,
+      durationMs,
+    };
+    if (errorCode) log["errorCode"] = errorCode;
+    console.log(JSON.stringify(log));
+  }
 }
