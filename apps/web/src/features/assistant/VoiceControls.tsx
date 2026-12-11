@@ -10,7 +10,7 @@ export const MAX_RECORDING_S = 60;
 export type MicState =
   | { kind: 'idle' }
   | { kind: 'requesting' }
-  | { kind: 'recording'; seconds: number }
+  | { kind: 'recording'; seconds: number; limit?: number }
   | { kind: 'transcribing' }
   | { kind: 'done'; simulated: boolean }
   | { kind: 'error'; message: string; retry: boolean };
@@ -94,12 +94,12 @@ export function useVoiceInput(voice: VoiceAdapter, onText: (text: string) => voi
     if (voice.mode === 'fixture') { recognition.current = browserRecognition(); recognition.current?.start(); }
     rec.start();
     const began = Date.now();
-    setState({ kind: 'recording', seconds: 0 });
+    setState({ kind: 'recording', seconds: 0, limit: voice.recordingLimit });
     announceRef.current('Grabando. Pulsa Detener cuando termines.');
     timer.current = window.setInterval(() => {
       const seconds = Math.floor((Date.now() - began) / 1000);
-      if (seconds >= MAX_RECORDING_S) { stop(); return; }
-      setState(s => s.kind === 'recording' ? { kind: 'recording', seconds } : s);
+      if (seconds >= (voice.recordingLimit ?? MAX_RECORDING_S)) { stop(); return; }
+      setState(s => s.kind === 'recording' ? { ...s, seconds } : s);
     }, 250);
   }, [voice, finish, release]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -158,7 +158,7 @@ export function VoiceStatus({ state, onStop, onCancel, onRetry, onDismiss }: {
   if (state.kind === 'requesting') return <div className="sv-voice"><span className="sv-voice__dot is-wait" aria-hidden="true" /><span className="sv-voice__text">Pidiendo permiso para el micrófono…</span></div>;
   if (state.kind === 'recording') return <div className="sv-voice is-recording">
     <span className="sv-voice__wave" aria-hidden="true"><i /><i /><i /><i /><i /></span>
-    <span className="sv-voice__text">Grabando <span className="sv-voice__clock">{clock(state.seconds)}</span><span className="sv-voice__max"> / {clock(MAX_RECORDING_S)}</span></span>
+    <span className="sv-voice__text">Grabando <span className="sv-voice__clock">{clock(state.seconds)}</span><span className="sv-voice__max"> / {clock(state.limit ?? MAX_RECORDING_S)}</span></span>
     <button type="button" className="sv-btn sv-btn--small sv-voice__btn" onClick={onStop}><StopIcon />Detener</button>
     <button type="button" className="sv-btn sv-btn--ghost sv-btn--small sv-voice__btn" onClick={onCancel}>Descartar</button>
   </div>;

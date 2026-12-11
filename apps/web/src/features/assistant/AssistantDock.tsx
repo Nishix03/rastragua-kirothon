@@ -1,5 +1,4 @@
-// Surco: asistente simulado de la consola de Rastragua. Sin IA ni red: un motor de reglas locales (engine.ts)
-// que responde con piezas de un catálogo fijo y ejecuta procedimientos mediante las ConsoleActions.
+// Surco combina respuestas de AgentCore con procedimientos locales de la consola.
 // Cualquier acción con efecto (programar) se propone y solo se ejecuta tras la confirmación de la persona.
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type SyntheticEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
@@ -11,7 +10,7 @@ import { SurcoAvatar, type AvatarMood } from './SurcoAvatar';
 import type { AssistantDockProps, ConsoleSnapshot, SignalLayer } from './types';
 import { TOUR_STEPS, TourCard, markTourDone, tourDone, useTourHighlight } from './WelcomeTour';
 import { ListenButton, MicButton, VoiceStatus, speakableText, useListen, useVoiceInput } from './VoiceControls';
-import { createVoice, type VoiceAdapter } from './voice';
+import { createSurcoVoice, createVoice, type VoiceAdapter } from './voice';
 // La base y los accesos ya vienen en la carga inicial (los usa el lanzador estático); aquí se repiten por si
 // el dock se monta solo (pruebas). El CSS del panel viaja en el chunk diferido de este módulo.
 import './SurcoLauncher.css';
@@ -83,7 +82,15 @@ export default function AssistantDock({ snapshot, actions, openOnMount = null, s
   const [tour, setTour] = useState<number | null>(null);
   /** La consola entró de verdad en la vista (IntersectionObserver), condición para abrir la guía sola. */
   const [consoleSeen, setConsoleSeen] = useState(false);
-  const [voice] = useState<VoiceAdapter>(() => voiceProp ?? createVoice());
+  const [voice] = useState<VoiceAdapter>(() => {
+    const base = import.meta.env.PUBLIC_SURCO_API_BASE_URL;
+    return voiceProp ?? (base && import.meta.env.PUBLIC_DATA_MODE === 'live' ? createSurcoVoice(base) : createVoice());
+  });
+  const question = useRef<AbortController | null>(null);
+  useEffect(() => () => question.current?.abort(), []);
+  const dictated = useRef(false);
+  const panelOpen = useRef(open);
+  panelOpen.current = open;
   const say = useCallback((text: string) => setAnnounce(text), []);
 
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -355,6 +362,7 @@ export default function AssistantDock({ snapshot, actions, openOnMount = null, s
   /* ── Voz ───────────────────────────────────────────────────────── */
 
   const mic = useVoiceInput(voice, text => {
+    dictated.current = true;
     setDraft(text);
     window.setTimeout(() => { const input = inputRef.current; if (input) { input.focus(); input.setSelectionRange(text.length, text.length); } }, 0);
   }, say);
@@ -621,9 +629,35 @@ export default function AssistantDock({ snapshot, actions, openOnMount = null, s
     setHasNew(false);
     setMessages(m => [...m, { id: nextId('u'), role: 'user', text }]);
     setThinking(true);
-    await sleep(latencyFor(text));
+    const readAloud = dictated.current && draft.trim() === text;
+    dictated.current = false;
+    listen.stop();
+    const snapshot = snapRef.current;
+    const reply = respond(text, snapshot);
+    if (voice.ask && reply.intent === 'help') {
+      reply.blocks = [{ type: 'text', text: 'Puedes preguntarme qué parcela revisar primero, comparar dos parcelas o pedirme que abra el plano. Con el micrófono puedes dictar una pregunta y revisarla antes de enviarla. Para programar una inspección te pediré confirmación.' }];
+    }
+    let spoken = '';
+    // La demo de AWS conoce el escenario. Las acciones y la cola pertenecen a la sesión local.
+    if (voice.ask && snapshot?.mode === 'live' && !reply.procedure &&
+        ['first', 'why', 'compare', 'define', 'rules', 'fallback'].includes(reply.intent) &&
+        !/inspecci|programad|cola|agend/i.test(text)) {
+      const controller = new AbortController();
+      question.current = controller;
+      const selected = snapshot.parcels.find(p => p.id === snapshot.selectedId);
+      const prompt = selected ? text + '\nParcela seleccionada en pantalla: ' + selected.name : text;
+      try {
+        spoken = await voice.ask(prompt.length <= 1200 ? prompt : text, controller.signal);
+        reply.blocks = [{ type: 'text', text: spoken }, ...reply.blocks.filter(b => ['parcel', 'ranking'].includes(b.type))];
+      } catch {
+        reply.blocks.unshift({ type: 'text', text: 'La IA no está disponible. Uso la guía local de Surco.' });
+      } finally {
+        question.current = null;
+      }
+    } else {
+      await sleep(latencyFor(text));
+    }
     if (!alive.current) return;
-    const reply = respond(text, snapRef.current);
     let runId: string | undefined;
     if (reply.procedure) {
       runId = nextId('run');
@@ -631,7 +665,9 @@ export default function AssistantDock({ snapshot, actions, openOnMount = null, s
       runsRef.current = { ...runsRef.current, [runId]: run };
       setRuns(runsRef.current);
     }
-    setMessages(m => [...m, { id: nextId('a'), role: 'assistant', blocks: reply.blocks, runId, suggestions: reply.suggestions }]);
+    const answerId = nextId('a');
+    setMessages(m => [...m, { id: answerId, role: 'assistant', blocks: reply.blocks, runId, suggestions: reply.suggestions }]);
+    if (spoken && readAloud && panelOpen.current) void listen.play(answerId, speakableText(reply.blocks));
     setThinking(false);
     express(reply.intent === 'out-of-scope' || reply.intent === 'dates' || reply.intent === 'fallback' ? 'warning' : 'explaining');
     if (runId && reply.procedure) void startRun(runId, reply.procedure);
@@ -717,7 +753,7 @@ export default function AssistantDock({ snapshot, actions, openOnMount = null, s
         <p className="sv-welcome__lead">Leo el escenario que ves en la consola y puedo guiarte o moverla por ti. Antes de programar nada, te pido confirmación.</p>
       </div>
     </div>
-    <p className="sv-welcome__honest"><strong>Asistente simulado.</strong> Respondo con reglas locales sobre datos ficticios. No uso IA ni consulto fuentes reales.</p>
+    <p className="sv-welcome__honest">{voice.ask ? <>Consulta las parcelas con Amazon Bedrock. El escenario es simulado. Puedes dictar hasta 15 segundos y revisar tu pregunta antes de enviarla.</> : <><strong>Asistente simulado.</strong> Respondo con reglas locales sobre datos ficticios. No uso IA ni consulto fuentes reales.</>}</p>
     <p className="sv-eyebrow sv-welcome__label">Empieza por aquí</p>
     <ul className="sv-tasks">
       {suggestionsFor(snapshot).slice(0, 4).map((s, i) => <li key={s}>
@@ -751,7 +787,7 @@ export default function AssistantDock({ snapshot, actions, openOnMount = null, s
   const floating = <div className={`sv-root${compact ? ' is-compact' : ''}${reduced ? ' is-reduced' : ''}`} style={{ '--sv-actionbar-h': actionbar, '--sv-lift': `${lift}px` } as CSSProperties}>
     <button ref={launcherRef} type="button"
       className={`sv-launcher${open ? ' is-open' : ''}${inView || open ? '' : ' is-away'}${dropping ? ' is-dropping' : ''}`}
-      aria-label={`Abrir ${ASSISTANT_NAME}, asistente simulado`} aria-expanded={open} aria-controls={open ? ids.panel : undefined}
+      aria-label={`Abrir ${ASSISTANT_NAME}, ${voice.ask ? 'asistente con IA' : 'asistente simulado'}`} aria-expanded={open} aria-controls={open ? ids.panel : undefined}
       aria-keyshortcuts="/ Control+K Meta+K" tabIndex={inView || open ? 0 : -1} aria-hidden={!inView && !open ? true : undefined}
       data-ready="true" onClick={() => openPanel(launcherRef.current)}>
       <span className="sv-launcher__base" aria-hidden="true" />
@@ -785,7 +821,7 @@ export default function AssistantDock({ snapshot, actions, openOnMount = null, s
           <SurcoAvatar mood={mood} size={56} interactive={!compact} />
           <div className="sv-head__id">
             <h2 id={ids.title} className="sv-head__name">{ASSISTANT_NAME}</h2>
-            <p className="sv-badge">Asistente simulado</p>
+            <p className="sv-badge">{voice.ask ? 'Surco · Amazon Bedrock' : 'Asistente simulado'}</p>
           </div>
           <div className="sv-head__tools">
             <button type="button" className="sv-help" onClick={() => setTour(0)} aria-pressed={tour !== null} title="Repetir la guía de la consola">
@@ -869,12 +905,12 @@ export default function AssistantDock({ snapshot, actions, openOnMount = null, s
             <MicButton state={mic.state} onStart={() => { listen.stop(); void mic.start(); }} onStop={mic.stop} disabled={thinking} />
             <label htmlFor={ids.input} className="sv-sr">Escribe a {ASSISTANT_NAME}</label>
             <input ref={inputRef} id={ids.input} className="sv-input" type="text" autoComplete="off" enterKeyHint="send"
-              placeholder={compact ? 'Pregunta o pide algo a Surco' : 'Pregunta o pide: «programa la más urgente»'} value={draft} onChange={e => setDraft(e.target.value)} aria-describedby={ids.hint} />
+              placeholder={compact ? 'Pregunta o pide algo a Surco' : 'Pregunta o pide: «programa la más urgente»'} maxLength={1200} value={draft} onChange={e => setDraft(e.target.value)} aria-describedby={ids.hint} />
             <button type="submit" className="sv-send" disabled={thinking || !draft.trim()} aria-label={`Enviar a ${ASSISTANT_NAME}`}>
               <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
           </form>
-          <p id={ids.hint} className="sv-hint">Reglas locales, sin IA · Esc cierra{compact ? '' : ' · / abre'}</p>
+          <p id={ids.hint} className="sv-hint">{voice.ask ? 'IA y guía local · Datos simulados' : 'Reglas locales, sin IA'} · Esc cierra{compact ? '' : ' · / abre'}</p>
         </div>
       </div>
     </div> : null}
