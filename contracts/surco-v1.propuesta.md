@@ -4,7 +4,7 @@
 
 Surco hoy es un motor local en el navegador (`apps/web/src/features/assistant/engine.ts`). Esta propuesta define cómo sería su versión conectada: chat, transcripción, audio y avisos por WhatsApp. Los ejemplos sintéticos están en [examples/surco/](examples/surco/) y el frontend puede usarlos como fixtures desde ya.
 
-Las decisiones marcadas **[PENDIENTE]** dependen de los proveedores (AgentCore, ElevenLabs, WhatsApp), de la autenticación o de la infraestructura. Se cierran con Álvaro.
+Las decisiones marcadas **[PENDIENTE]** dependen de los proveedores (AgentCore, ElevenLabs, WhatsApp), de la autenticación, de la infraestructura (Álvaro) o de la interfaz (Iván). La rama `codex/surco-voice-whatsapp` de Álvaro ya implementa una variante distinta. Las diferencias, una por una, están en [surco-v1-comparacion.md](surco-v1-comparacion.md). Esta propuesta no se ajusta a esa rama hasta que el equipo apruebe cada punto.
 
 ## Principios
 
@@ -64,10 +64,13 @@ Respuesta 200:
   "reply": {"text": "…", "grounded": true, "citations": ["p01"]},
   "suggestedAction": {"type": "SCHEDULE_INSPECTION", "parcelId": "p01", "requiresConfirmation": true,
     "confirmWith": "PUT /v1/sessions/{sessionId}/inspections/{parcelId}"},
+  "grounding": {"p01": {"priority": "ALTA", "reasons": ["STANDING_WATER", "RECENT_HEAVY_RAIN", "DRAINAGE_LIMITED"]}},
   "scenarioId": "lluvias-lambayeque",
   "requestId": "…"
 }
 ```
+
+- `grounding`: por cada parcela citada, la `priority` y las `reasons` que el backend leyó del escenario de la sesión. La UI no las muestra como cálculo propio. Sirven para auditar que el texto no contradice el escenario.
 
 - `reply.grounded` es `false` cuando la pregunta no se puede responder con el escenario. Entonces `reply.reason` vale `"MISSING_CONTEXT"`, `citations` va vacío y no hay `suggestedAction`. Es una respuesta 200, no un error.
 - `citations` solo contiene `id` presentes en el escenario de la sesión. El backend descarta las que no existan antes de responder.
@@ -89,9 +92,9 @@ Respuesta 200:
 | --- | --- | --- |
 | 400 | `INVALID_SESSION` | `sessionId` no es UUID v4 |
 | 400 | `INVALID_MESSAGE` | Falta `message`, está vacío, supera 500 caracteres o hay claves extra |
-| 400 | `INVALID_AUDIO` | Grabación vacía, ilegible o más larga de lo permitido |
+| 400 | `INVALID_AUDIO` | Grabación vacía o ilegible |
 | 404 | `PARCEL_NOT_FOUND` | `parcelId` no existe en el escenario |
-| 413 | `AUDIO_TOO_LARGE` | El audio supera el tamaño máximo |
+| 413 | `AUDIO_TOO_LARGE` | El audio supera el tamaño o la duración máximos |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | Formato de audio no admitido |
 | 429 | `QUOTA_EXCEEDED` | La sesión agotó su cuota de mensajes o de audio. Incluye la cabecera `Retry-After` en segundos |
 | 429 | (gateway) | Límite de solicitudes de API Gateway (hoy 10 rps, ráfaga 20). Puede llegar sin cuerpo JSON |
@@ -118,17 +121,19 @@ El `message` está en español y está pensado para mostrarse tal cual. No inclu
 
 | Caso | Resultado esperado | Ejemplo |
 | --- | --- | --- |
-| Grabación inválida (vacía, corrupta o demasiado larga) | `400 INVALID_AUDIO` sin llamar al agente | [transcription-invalid-audio.json](examples/surco/transcription-invalid-audio.json) |
+| Grabación inválida (vacía o corrupta) | `400 INVALID_AUDIO` sin llamar al proveedor | [transcription-invalid-audio.json](examples/surco/transcription-invalid-audio.json) |
+| Grabación demasiado grande o larga | `413 AUDIO_TOO_LARGE` sin llamar al proveedor | Sin ejemplo propio. Misma forma de error |
 | Fallo de transcripción del proveedor | `502 TRANSCRIPTION_FAILED`. La interfaz ofrece escribir el mensaje | [transcription-failed.json](examples/surco/transcription-failed.json) |
 | Cuota agotada | `429 QUOTA_EXCEEDED` con `Retry-After` | [chat-quota-exceeded.json](examples/surco/chat-quota-exceeded.json) |
-| Continuidad por texto | Tras cualquier fallo de voz, `POST …/messages` sigue funcionando con la misma `conversationId` | [chat-parcel-question.json](examples/surco/chat-parcel-question.json) |
+| Continuidad por texto | Tras cualquier fallo de voz, `POST …/messages` sigue funcionando con la misma `conversationId` | [chat-text-after-transcription-failure.json](examples/surco/chat-text-after-transcription-failure.json) |
 
 ## Avisos por WhatsApp · Propuesta para acordar con Álvaro
 
 **[PENDIENTE con Álvaro: evento disparador, estados, plantilla, destinatario y política de reintentos.]**
 
 - **Evento propuesto:** `inspection.scheduled`. Se emite solo cuando `PUT …/inspections/{parcelId}` crea la inspección (HTTP 201). Una repetición (HTTP 200) no emite nada.
-- **Clave de idempotencia:** `sessionId` + `parcelId` + `createdAt`. Un mismo evento entregado dos veces produce un solo aviso.
+- **Clave de idempotencia del evento:** `sessionId` + `parcelId` + `createdAt`. Un mismo evento entregado dos veces produce un solo aviso por destinatario. **[PENDIENTE con Álvaro:** con varios destinatarios, la entrega necesita una clave por teléfono. Su rama usa `sha256(sesión, parcela, createdAt, teléfono)`.**]**
+- **Eventos de reporte:** la rama de Álvaro también avisa de reportes de campo. **[PENDIENTE con Álvaro y Piero:** si entran en el MVP.**]**
 - **Estados propuestos:** `PENDIENTE` → `ENVIADO` → `ENTREGADO`, o `FALLIDO`.
 - **Fallo de entrega:** el aviso queda `FALLIDO` y la inspección sigue registrada. Ni la respuesta del PUT ni la cola de la sesión cambian.
 
@@ -148,6 +153,7 @@ El `message` está en español y está pensado para mostrarse tal cual. No inclu
 | [chat-quota-exceeded.json](examples/surco/chat-quota-exceeded.json) | Límite de uso de la sesión |
 | [transcription-invalid-audio.json](examples/surco/transcription-invalid-audio.json) | Grabación inválida |
 | [transcription-failed.json](examples/surco/transcription-failed.json) | Fallo de transcripción |
+| [chat-text-after-transcription-failure.json](examples/surco/chat-text-after-transcription-failure.json) | Continuidad por texto tras el fallo de voz |
 | [whatsapp-inspection-scheduled.json](examples/surco/whatsapp-inspection-scheduled.json) | Inspección nueva y repetición sin aviso duplicado |
 | [whatsapp-delivery-failed.json](examples/surco/whatsapp-delivery-failed.json) | Fallo de entrega que conserva la inspección |
 

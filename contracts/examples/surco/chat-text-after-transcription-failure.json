@@ -1,0 +1,37 @@
+{
+  "case": "Continuidad por texto: tras el fallo de transcripción, la misma pregunta escrita se responde en la misma conversación",
+  "after": "transcription-failed.json",
+  "request": {
+    "method": "POST",
+    "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/assistant/messages",
+    "headers": { "Content-Type": "application/json" },
+    "body": {
+      "message": "¿Qué parcela reviso primero?",
+      "conversationId": "0b7e4c2a-9f1d-4a3b-8c5e-6d7f8a9b0c1d"
+    }
+  },
+  "response": {
+    "status": 200,
+    "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCoBAbCdEfGhI=" },
+    "body": {
+      "conversationId": "0b7e4c2a-9f1d-4a3b-8c5e-6d7f8a9b0c1d",
+      "messageId": "msg-0003",
+      "reply": {
+        "text": "Revisa primero la Parcela 01: encabeza la cola de esta sesión con prioridad alta por agua acumulada, lluvia fuerte reciente y drenaje limitado.",
+        "grounded": true,
+        "citations": ["p01"]
+      },
+      "suggestedAction": {
+        "type": "SCHEDULE_INSPECTION",
+        "parcelId": "p01",
+        "requiresConfirmation": true,
+        "confirmWith": "PUT /v1/sessions/{sessionId}/inspections/{parcelId}"
+      },
+      "grounding": {
+        "p01": { "priority": "ALTA", "reasons": ["STANDING_WATER", "RECENT_HEAVY_RAIN", "DRAINAGE_LIMITED"] }
+      },
+      "scenarioId": "lluvias-lambayeque",
+      "requestId": "SrCoBAbCdEfGhI="
+    }
+  }
+}
