@@ -1,0 +1,18 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import BrandMark from '../layouts/BrandMark.astro';
+import FarmerReport from '../features/parcels/FarmerReport';
+
+const mode = import.meta.env.PUBLIC_DATA_MODE === 'fixture' ? 'fixture' : 'live';
+const apiBaseUrl = (import.meta.env.PUBLIC_API_BASE_URL ?? '').replace(/\/+$/, '');
+---
+<BaseLayout
+  title="Rastragua · Reporta tu parcela"
+  description="Formulario móvil para que el agricultor reporte agua acumulada, lluvia fuerte y el estado del canal o dren de su parcela tras la lluvia."
+>
+  <meta slot="head" name="robots" content="noindex" />
+  <main id="consola" class="fr-page">
+    <a class="fr-brand" href="/"><BrandMark size={30} /><span class="brand-word">Rastragua</span></a>
+    <FarmerReport client:load mode={mode} apiBaseUrl={apiBaseUrl} />
+  </main>
+</BaseLayout>

@@ -7,12 +7,14 @@ import { type SignalKey, formatTime, inspectionsLabel, plotCode, priorityLabel, 
 import LazyAssistantDock from '../assistant/LazyAssistantDock';
 import type { ConsoleActions, ConsoleSnapshot, SignalLayer } from '../assistant/types';
 import FieldMap from './FieldMap';
+import FieldReportInvite from './FieldReportInvite';
 import { prefersReducedMotion } from './motion';
 import { AlertIcon, ArrowIcon, PinIcon, SignalIcon } from './icons';
 import { firstOnScreen, flyToken } from './motion';
 import './ParcelConsole.css';
 
 export type DataMode = 'fixture' | 'live';
+const REPORT_POLL_MS = 4000;
 export interface ParcelConsoleProps { mode: DataMode; apiBaseUrl: string }
 
 type Failure = { error: ApiError; parcelId?: string; parcelName?: string };
@@ -70,6 +72,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const [freshId, setFreshId] = useState<string | null>(null);
   const [linkedId, setLinkedId] = useState<string | null>(null);
   const [layers, setLayers] = useState<Record<SignalKey, boolean>>({ standingWater: true, recentHeavyRain: true, drainageLimited: true });
+  const [reportNotice, setReportNotice] = useState('');
   // Hoja inferior de la ficha (solo móvil): abierta o recogida.
   const [sheetOpen, setSheetOpen] = useState(false);
   // Razones plegables (solo se pliegan en el modo compacto de la ficha).
@@ -144,7 +147,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       try {
         const api = mode === 'fixture' ? createFixtureApi() : createLiveApi(apiBaseUrl);
         const sessionId = getSessionId();
-        const [scenario, inspections] = await Promise.all([api.getScenario(), api.getInspections(sessionId)]);
+        const [scenario, inspections] = await Promise.all([api.getScenario(sessionId), api.getInspections(sessionId)]);
         if (active) {
           setLoaded({ scenario: scenario.data, inspections: inspections.data, api, sessionId });
           setSelectedId(previous => scenario.data.parcels.some(p => p.id === previous) ? previous : scenario.data.parcels[0]?.id ?? '');
@@ -154,6 +157,31 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     void load();
     return () => { active = false; generation.current += 1; };
   }, [mode, apiBaseUrl, attempt]);
+
+  // Reportes de campo: la cola se refresca sola cada pocos segundos para mostrar lo que reporta el agricultor.
+  const loadedApi = loaded?.api;
+  const loadedSession = loaded?.sessionId;
+  const scenarioRef = useRef<Scenario | null>(null);
+  scenarioRef.current = loaded?.scenario ?? null;
+  useEffect(() => {
+    if (!loadedApi || !loadedSession) return;
+    let busy = false;
+    const timer = window.setInterval(async () => {
+      if (busy || submitting.current || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+      busy = true;
+      try {
+        const next = (await loadedApi.getScenario(loadedSession)).data;
+        const current = scenarioRef.current;
+        if (!current || JSON.stringify(current) === JSON.stringify(next)) return;
+        const before = new Map(current.parcels.map(p => [p.id, p.reportedAt]));
+        const fresh = next.parcels.find(p => p.reportedAt && p.reportedAt !== before.get(p.id));
+        setLoaded(state => state && state.api === loadedApi ? { ...state, scenario: next } : state);
+        if (fresh) setReportNotice(`Llegó un reporte de campo de ${fresh.name}: ${priorityLabel[fresh.priority].toLowerCase()}.`);
+      } catch { /* Sin conexión momentánea: se reintenta en el siguiente ciclo. */ }
+      finally { busy = false; }
+    }, REPORT_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [loadedApi, loadedSession]);
 
   async function schedule(parcelId: string): Promise<ScheduleOutcome> {
     if (!loaded) return { ok: false, message: 'El escenario todavía no está cargado.' };
@@ -331,6 +359,8 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       <button className="pc-btn pc-btn--ghost" type="button" onClick={() => setAttempt(v => v + 1)}>Reintentar</button>
     </div> : null}
 
+    {loaded && parcels.length ? <FieldReportInvite sessionId={loaded.sessionId} notice={reportNotice} /> : null}
+
     {loaded && selected ? <div className="pc-workspace">
       <section ref={mapRef} tabIndex={-1} className="pc-map" aria-labelledby={ids.map}>
         <div className="pc-section-head">
@@ -388,6 +418,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
                 <span className="pc-item__crop">{parcel.crop}</span>
                 <span className={`pc-badge pc-badge--${parcel.priority.toLowerCase()} pc-item__prio`}>{priorityLabel[parcel.priority]}</span>
                 {done ? <span className="pc-done-chip"><PinIcon className="pc-done-chip__icon" filled />Programada</span> : null}
+                {parcel.reportedAt ? <span className="pc-report-chip">Reportada {formatTime(parcel.reportedAt)}</span> : null}
                 <span className="pc-item__rank" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                 <span className="pc-item__signals" aria-hidden="true">
                   {signalDefs.map(s => <SignalIcon key={s.key} kind={s.key} className={`pc-mini${parcel.observations[s.key] ? ' is-on' : ''}`} />)}

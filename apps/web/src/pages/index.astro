@@ -63,7 +63,7 @@ const urgency = [
 const signals = [
   { id: 'agua', label: 'Señal A · agua acumulada', text: 'Charcos y suelo anegado que no se retiran tras la lluvia.', shape: 'a' },
   { id: 'lluvia', label: 'Señal B · lluvia fuerte reciente', text: 'Lluvia fuerte en los últimos días sobre la parcela.', shape: 'b' },
-  { id: 'drenaje', label: 'Señal C · drenaje limitado', text: 'Cuando el canal o el desagüe no dan abasto, el agua se queda.', shape: 'c' },
+  { id: 'drenaje', label: 'Señal C · drenaje limitado', text: 'El canal o el dren está tapado, roto o desbordado y el agua no sale de la parcela.', shape: 'c' },
 ];
 
 /*
@@ -262,7 +262,7 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
         <div class="hero__intro">
         <p class="hero__eyebrow">Seguridad en la agricultura · Lambayeque</p>
         <h1 id="titulo" class="hero__title"><span class="hero__row">Después de</span> <span class="hero__row">la lluvia, decide</span> <span class="hero__row">qué parcela <span class="hero__brk">revisar</span></span> <span class="hero__row">primero.</span></h1>
-        <p class="hero__lead">Ordena las parcelas por urgencia, ve por qué una va primero y programa la inspección.</p>
+        <p class="hero__lead">El agricultor reporta su parcela desde el celular. La consola ordena las parcelas por urgencia, explica por qué una va primero y programa la inspección.</p>
         </div>
         <div class="hero__act">
         <div class="hero__actions">
@@ -308,7 +308,7 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
               </li>
               <li class="legend__item">
                 <svg class="legend__icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M3 12h12v8H3M29 12H19v8h10" /><path d="m14 9 6 14" /></svg>
-                <span><b>C</b> Drenaje limitado</span>
+                <span><b>C</b> Drenaje limitado · canal o dren</span>
               </li>
             </ul>
           </aside>

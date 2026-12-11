@@ -1,12 +1,15 @@
 import scenario from '@contracts/scenario.example.json';
-import { ApiError, type Inspection, type Scenario } from './types';
+import { ApiError, type FieldReport, type Inspection, type Observations, type Parcel, type Priority, type Reason, type Scenario } from './types';
 
 export interface ApiResult<T> { data: T; requestId?: string }
 export interface ParcelApi {
-  getScenario(): Promise<ApiResult<Scenario>>;
+  /** Con sessionId devuelve el escenario de esa sesión, con los reportes de campo aplicados. */
+  getScenario(sessionId?: string): Promise<ApiResult<Scenario>>;
   getInspections(sessionId: string): Promise<ApiResult<Inspection[]>>;
   scheduleInspection(sessionId: string, parcelId: string): Promise<ApiResult<Inspection>>;
+  submitReport(sessionId: string, parcelId: string, observations: Observations): Promise<ApiResult<FieldReport>>;
 }
+export const isSessionId = (value: string | null | undefined): value is string => typeof value === 'string' && uuidV4.test(value);
 export const SESSION_KEY = 'rastragua.sessionId';
 export const INSPECTION_TTL_MS = 24 * 60 * 60 * 1000;
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -37,12 +40,19 @@ function isScenario(value: unknown): value is Scenario {
       && ['standingWater', 'recentHeavyRain', 'drainageLimited'].every(key => typeof (p.observations as Record<string, unknown>)[key] === 'boolean')
       && Array.isArray(p.reasons) && p.reasons.every(reason => ['STANDING_WATER', 'RECENT_HEAVY_RAIN', 'DRAINAGE_LIMITED', 'NO_SIGNALS'].includes(String(reason))));
 }
+function isFieldReport(value: unknown): value is FieldReport {
+  return record(value) && typeof value.parcelId === 'string' && typeof value.reportedAt === 'string'
+    && record(value.observations) && ['standingWater', 'recentHeavyRain', 'drainageLimited'].every(key => typeof (value.observations as Record<string, unknown>)[key] === 'boolean')
+    && ['ALTA', 'MEDIA', 'BAJA'].includes(String(value.priority)) && Array.isArray(value.reasons);
+}
 export function createLiveApi(baseUrl: string, fetcher: typeof fetch = fetch): ParcelApi {
   const base = baseUrl.trim().replace(/\/+$/, '');
-  async function request<T>(path: string, valid: (value: unknown) => value is T, method = 'GET'): Promise<ApiResult<T>> {
+  async function request<T>(path: string, valid: (value: unknown) => value is T, method = 'GET', payload?: unknown): Promise<ApiResult<T>> {
     if (!base) throw new ApiError('CONFIGURATION', 'Falta configurar PUBLIC_API_BASE_URL. Indica la URL de la API y vuelve a intentar.');
     let response: Response;
-    try { response = await fetcher(`${base}/v1${path}`, { method }); }
+    const init: RequestInit = payload === undefined ? { method }
+      : { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) };
+    try { response = await fetcher(`${base}/v1${path}`, init); }
     catch { throw new ApiError('NETWORK', 'No se pudo conectar con la API. Comprueba tu conexión y vuelve a intentar.'); }
     const headerId = response.headers.get('X-Request-Id') ?? undefined;
     let body: unknown;
@@ -61,13 +71,29 @@ export function createLiveApi(baseUrl: string, fetcher: typeof fetch = fetch): P
   }
   const path = (id: string) => `/sessions/${encodeURIComponent(id)}/inspections`;
   return {
-    getScenario: () => request('/scenario', isScenario),
+    getScenario: id => request(id ? `/sessions/${encodeURIComponent(id)}/scenario` : '/scenario', isScenario),
+    submitReport: (id, parcelId, observations) => request(
+      `/sessions/${encodeURIComponent(id)}/reports/${encodeURIComponent(parcelId)}`, isFieldReport, 'PUT', observations),
     getInspections: async id => {
       const result = await request(path(id), (v): v is { inspections: Inspection[] } => record(v) && Array.isArray(v.inspections) && v.inspections.every(isInspection));
       return { ...result, data: result.data.inspections };
     },
     scheduleInspection: (id, parcelId) => request(`${path(id)}/${encodeURIComponent(parcelId)}`, isInspection, 'PUT'),
   };
+}
+const rank: Record<Priority, number> = { ALTA: 3, MEDIA: 2, BAJA: 1 };
+/**
+ * Solo para el modo fixture (sin API): replica la regla del contrato para aplicar reportes locales.
+ * En modo live la prioridad siempre llega calculada por la API.
+ */
+function fixtureRule(o: Observations): { priority: Priority; reasons: Reason[] } {
+  const reasons: Reason[] = [];
+  if (o.standingWater) reasons.push('STANDING_WATER');
+  if (o.recentHeavyRain) reasons.push('RECENT_HEAVY_RAIN');
+  if (o.drainageLimited) reasons.push('DRAINAGE_LIMITED');
+  const priority: Priority = o.standingWater || (o.recentHeavyRain && o.drainageLimited) ? 'ALTA'
+    : o.recentHeavyRain || o.drainageLimited ? 'MEDIA' : 'BAJA';
+  return { priority, reasons: reasons.length ? reasons : ['NO_SIGNALS'] };
 }
 export function createFixtureApi(storage: Storage = window.localStorage, now: () => number = Date.now): ParcelApi {
   function read(sessionId: string): Inspection[] {
@@ -79,8 +105,36 @@ export function createFixtureApi(storage: Storage = window.localStorage, now: ()
       return data.filter(item => Date.parse(item.createdAt) + INSPECTION_TTL_MS > now());
     } catch { throw storageError(); }
   }
+  const reportsKey = (sessionId: string) => `rastragua.reports.${sessionId}`;
+  function readReports(sessionId: string): FieldReport[] {
+    if (!uuidV4.test(sessionId)) throw new ApiError('INVALID_SESSION', 'Sesión de demo inválida. Recarga la página y vuelve a intentar.', 400);
+    try {
+      const raw = storage.getItem(reportsKey(sessionId));
+      const data: unknown = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(data) || !data.every(isFieldReport)) throw new Error('Invalid storage');
+      return data.filter(item => Date.parse(item.reportedAt) + INSPECTION_TTL_MS > now());
+    } catch (error) { if (error instanceof ApiError) throw error; throw storageError(); }
+  }
   return {
-    getScenario: async () => ({ data: structuredClone(scenario) as Scenario }),
+    getScenario: async id => {
+      const base = structuredClone(scenario) as Scenario;
+      if (!id) return { data: base };
+      const reports = new Map(readReports(id).map(r => [r.parcelId, r]));
+      const parcels: Parcel[] = base.parcels.map(p => {
+        const r = reports.get(p.id);
+        return r ? { ...p, observations: { ...r.observations }, priority: r.priority, reasons: [...r.reasons], reportedAt: r.reportedAt } : p;
+      });
+      parcels.sort((a, b) => rank[b.priority] - rank[a.priority] || a.id.localeCompare(b.id));
+      return { data: { ...base, parcels } };
+    },
+    submitReport: async (id, parcelId, observations) => {
+      if (!scenario.parcels.some(p => p.id === parcelId)) throw new ApiError('PARCEL_NOT_FOUND', 'Parcela desconocida. Recarga el escenario y vuelve a intentar.', 404);
+      const report: FieldReport = { parcelId, observations: { ...observations }, reportedAt: new Date(now()).toISOString(), ...fixtureRule(observations) };
+      const reports = readReports(id).filter(r => r.parcelId !== parcelId);
+      try { storage.setItem(reportsKey(id), JSON.stringify([...reports, report])); }
+      catch { throw storageError(); }
+      return { data: report };
+    },
     getInspections: async id => ({ data: read(id) }),
     scheduleInspection: async (id, parcelId) => {
       if (!scenario.parcels.some(p => p.id === parcelId)) throw new ApiError('NOT_FOUND', 'Parcela desconocida. Recarga el escenario y vuelve a intentar.', 404);
