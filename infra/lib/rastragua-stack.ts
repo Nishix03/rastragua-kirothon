@@ -11,7 +11,7 @@ import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations
 import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { Code, Function, Runtime } from 'aws-cdk-lib/aws-lambda';
-import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
+import { LogGroup, QueryDefinition, QueryString, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import type { Construct } from 'constructs';
 
 interface RastraguaStackProps extends StackProps {
@@ -97,7 +97,22 @@ export class RastraguaStack extends Stack {
       },
     });
 
+    // Traza por X-Request-Id en API Gateway (JSON) y Lambda (texto con JSON).
+    // Añade `| filter traceId = "<id>"` en la consola para una solicitud concreta.
+    const traceQuery = new QueryDefinition(this, 'RequestTraceQuery', {
+      queryDefinitionName: 'Rastragua/trazas-por-requestId',
+      queryString: new QueryString({
+        parseStatements: [`@message '"requestId":"*"' as traceId`],
+        filterStatements: ['ispresent(traceId)'],
+        sort: '@timestamp desc',
+        limit: 200,
+        display: '@timestamp, @log, traceId, @message',
+      }),
+      logGroups: [gatewayLogs, lambdaLogs],
+    });
+
     new CfnOutput(this, 'ApiBaseUrl', { value: api.apiEndpoint });
+    new CfnOutput(this, 'TraceQueryId', { value: traceQuery.queryDefinitionId });
     new CfnOutput(this, 'LambdaLogGroup', { value: lambdaLogs.logGroupName });
     new CfnOutput(this, 'GatewayLogGroup', { value: gatewayLogs.logGroupName });
   }

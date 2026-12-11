@@ -82,7 +82,8 @@ try {
 
         New-Item -ItemType Directory -Path (Split-Path -Parent $outputs) -Force | Out-Null
         if (Test-Path -LiteralPath $outputs) { Remove-Item -LiteralPath $outputs -Force }
-        Invoke-Npm (@('exec', '--', 'cdk', 'deploy') + $common + @('--outputs-file', $outputs))
+        # El diff de la ejecución sin -Apply es la revisión; -Apply confirma esos cambios sin TTY.
+        Invoke-Npm (@('exec', '--', 'cdk', 'deploy') + $common + @('--outputs-file', $outputs, '--require-approval', 'never'))
 
         if (!(Test-Path -LiteralPath $outputs -PathType Leaf)) { throw 'cdk deploy no generó el archivo de salidas.' }
         $stack = (Get-Content -LiteralPath $outputs -Raw | ConvertFrom-Json).$stackName
