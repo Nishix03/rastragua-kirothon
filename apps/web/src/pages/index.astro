@@ -1,24 +1,111 @@
 ---
+import BaseLayout from '../layouts/BaseLayout.astro';
 import ParcelConsole from '../features/parcels/ParcelConsole';
+import '../styles/landing.css';
 
 const mode = import.meta.env.PUBLIC_DATA_MODE === 'fixture' ? 'fixture' : 'live';
 const apiBaseUrl = (import.meta.env.PUBLIC_API_BASE_URL ?? '').replace(/\/+$/, '');
+
+const route = [
+  { title: 'Prioriza', text: 'Las parcelas del escenario llegan ordenadas por urgencia de revisión.' },
+  { title: 'Entiende las tres señales', text: 'Cada prioridad se explica con estas lecturas del escenario simulado.' },
+  { title: 'Programa la inspección', text: 'Elige la parcela que va primero y programa su inspección en la consola.' },
+];
+const cells = Array.from({ length: 8 }, (_, i) => `P${String(i + 1).padStart(2, '0')}`);
+const signals = [
+  { id: 'agua', label: 'Señal A · agua acumulada', text: 'Charcos y suelo anegado que no se retiran tras la lluvia.', shape: 'a' },
+  { id: 'lluvia', label: 'Señal B · lluvia fuerte reciente', text: 'Lluvia fuerte en los últimos días sobre la parcela.', shape: 'b' },
+  { id: 'drenaje', label: 'Señal C · drenaje limitado', text: 'Cuando el canal o el desagüe no dan abasto, el agua se queda.', shape: 'c' },
+];
 ---
-<!doctype html>
-<html lang="es">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Rastragua</title>
-  </head>
-  <body>
-    <main>
-      <h1>Rastragua</h1>
-      <p>Prioriza inspecciones agrícolas después de lluvias intensas.</p>
-      <a href="#consola">Abrir escenario</a>
-      <div id="consola">
+<BaseLayout
+  title="Rastragua · Qué parcela revisar primero tras la lluvia"
+  description="Prototipo que ayuda a un coordinador de campo de Lambayeque a decidir qué parcela inspeccionar primero tras lluvias asociadas a El Niño. Escenario simulado."
+>
+  <header class="hero">
+    <picture class="hero__media">
+      <source media="(max-width: 700px)" type="image/avif" srcset="/media/hero-surcos-mobile-540.avif 540w, /media/hero-surcos-mobile-828.avif 828w" sizes="100vw" />
+      <source media="(max-width: 700px)" type="image/webp" srcset="/media/hero-surcos-mobile-540.webp 540w, /media/hero-surcos-mobile-828.webp 828w" sizes="100vw" />
+      <source type="image/avif" srcset="/media/hero-surcos-desktop-960.avif 960w, /media/hero-surcos-desktop-1600.avif 1600w" sizes="100vw" />
+      <source type="image/webp" srcset="/media/hero-surcos-desktop-960.webp 960w, /media/hero-surcos-desktop-1600.webp 1600w" sizes="100vw" />
+      <img
+        class="hero__img"
+        src="/media/hero-surcos-desktop-1600.webp"
+        width="1600"
+        height="900"
+        fetchpriority="high"
+        decoding="async"
+        alt="Vista aérea de surcos de maíz ordenados; a la derecha, un canal diagonal con agua acumulada interrumpe el ritmo de los surcos."
+      />
+    </picture>
+    <picture class="hero__dry" aria-hidden="true">
+      <source media="(max-width: 700px)" type="image/avif" srcset="/media/hero-surcos-seco-960.avif" />
+      <source type="image/avif" srcset="/media/hero-surcos-seco-960.avif 960w, /media/hero-surcos-seco-1600.avif 1600w" sizes="100vw" />
+      <source type="image/webp" srcset="/media/hero-surcos-seco-960.webp 960w, /media/hero-surcos-seco-1600.webp 1600w" sizes="100vw" />
+      <img class="hero__img hero__img--dry" src="/media/hero-surcos-seco-1600.webp" width="1600" height="900" alt="" loading="lazy" decoding="async" />
+    </picture>
+    <div class="hero__veil" aria-hidden="true"></div>
+    <div class="hero__grid" aria-hidden="true">{cells.map((c) => <span class="hero__cell">{c}</span>)}</div>
+    <p class="hero__tag hero__tag--before" aria-hidden="true">Antes de la lluvia</p>
+    <p class="hero__tag hero__tag--after" aria-hidden="true">Después</p>
+    <div class="hero__inner">
+      <p class="hero__eyebrow">Rastragua · Seguridad en la agricultura</p>
+      <h1 class="hero__title"><span class="hero__row">Después de</span> <span class="hero__row">la lluvia, decide</span> <span class="hero__row">qué parcela revisar</span> <span class="hero__row">primero.</span></h1>
+      <p class="hero__lead">Ordena las parcelas por urgencia, ve por qué una va primero y programa la inspección.</p>
+      <div class="hero__actions">
+        <a class="button" href="#consola">Abrir escenario</a>
+      </div>
+      <p class="hero__notice">
+        Demostración con datos simulados: las parcelas y observaciones son ficticias.{' '}
+        <a href="https://www.senamhi.gob.pe/main.php?dp=lambayeque&p=fenomeno-el-nino" rel="noopener">Contexto: SENAMHI Lambayeque, fenómeno El Niño</a>.
+      </p>
+    </div>
+  </header>
+
+  <main>
+    <section class="notebook" aria-labelledby="senales">
+      <div class="notebook__inner">
+        <h2 id="senales" class="notebook__heading">Cuaderno de campo</h2>
+        <p class="notebook__intro">El recorrido de una decisión, de la lista de parcelas a la inspección programada.</p>
+        <ol class="route">
+          {route.map((r, i) => (
+            <li class="route__stop">
+              <span class="route__num" aria-hidden="true">{i + 1}</span>
+              <h3 class="route__title">{r.title}</h3>
+              <p class="route__text">{r.text}</p>
+              {i === 1 && (
+        <ul class="notebook__list">
+          {signals.map((g, i) => (
+            <li class={`sheet sheet--${g.shape}`} style={`--i:${i}`}>
+              <figure class="sheet__fig">
+                <picture>
+                  <source type="image/avif" srcset={`/media/senal-${g.id}-480.avif`} />
+                  <source type="image/webp" srcset={`/media/senal-${g.id}-480.webp`} />
+                  <img class="sheet__img" src={`/media/senal-${g.id}-480.webp`} width="480" height="480" loading="lazy" decoding="async" alt={g.label} />
+                </picture>
+                <figcaption class="sheet__label">{g.label}</figcaption>
+              </figure>
+              <p class="sheet__text">{g.text}</p>
+            </li>
+          ))}
+        </ul>
+              )}
+            </li>
+          ))}
+        </ol>
+      </div>
+    </section>
+
+    <section id="consola" class="console" aria-labelledby="consola-titulo">
+      <div class="console__inner">
+        <h2 id="consola-titulo" class="console__heading">Consola de inspección</h2>
+        <p class="console__sub">Recorre el escenario de ejemplo y programa una visita.</p>
         <ParcelConsole client:load mode={mode} apiBaseUrl={apiBaseUrl} />
       </div>
-    </main>
-  </body>
-</html>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <p>Prototipo de Kirothon 2026. Los datos son ficticios. Un uso operativo requiere validar las reglas con especialistas agrarios.</p>
+  </footer>
+</BaseLayout>
