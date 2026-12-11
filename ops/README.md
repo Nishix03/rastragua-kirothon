@@ -16,7 +16,14 @@ $check.Lecturas | Format-List
 
 ## 2. Preparar y publicar el SHA acordado
 
-Acuerda con Piero e Iván el SHA que contiene el handler del contrato y el flujo web conectado a la API. Entra a un checkout limpio de ese SHA. Para el build automático, el propietario de GitHub vincula la app oficial de Amplify y habilita el acceso al repositorio. Guarda el `appId` y la rama con la configuración local del equipo. Para el plan manual, usa una app de Amplify sin repositorio vinculado y una rama de hosting ya preparada. [Acceso de Amplify a GitHub](https://docs.aws.amazon.com/amplify/hosting/userguide/setting-up-GitHub-access.html) · [Hosting manual](https://docs.aws.amazon.com/amplify/hosting/userguide/manual-deploys.html)
+Acuerda con Piero e Iván el SHA que contiene el handler del contrato y el flujo web conectado a la API. Entra a un checkout limpio de ese SHA. Para el build automático, el propietario de GitHub vincula la app oficial de Amplify y habilita el acceso al repositorio. Guarda el `appId` y la rama con la configuración local del equipo. Para el plan manual, crea o reutiliza la app sin repositorio y su rama con `ensure-app.ps1`. Es idempotente y guarda `appId`, rama y origen en `.local/aws/amplify-app.json`.
+
+```powershell
+$app = ./ops/hosting/ensure-app.ps1 -Profile $awsProfile -Region $region
+$appId = $app.appId
+```
+
+El build manual necesita Node 24 en el `PATH`, igual que `amplify.yml`. [Acceso de Amplify a GitHub](https://docs.aws.amazon.com/amplify/hosting/userguide/setting-up-GitHub-access.html) · [Hosting manual](https://docs.aws.amazon.com/amplify/hosting/userguide/manual-deploys.html)
 
 ```powershell
 $sha = git rev-parse HEAD
@@ -49,6 +56,6 @@ $outputs = (Get-Content .local/aws/outputs.json -Raw | ConvertFrom-Json).Rastrag
     -EvidencePath .local/aws/smoke-latest.json
 ```
 
-La comprobación cubre HTTPS, health, CORS, el escenario simulado, alta `201`, reintento `200` sin duplicado, una sesión nueva vacía y el `400` esperado. El alta y el error se correlacionan en ambos grupos de CloudWatch. Pásale al equipo las URL, el SHA, el job y la hora de verificación. El encargo de Kiro IDE para la comprobación pública de solo lectura se reserva a `ops/acceptance/`. [CloudWatch Logs Insights](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/AnalyzingLogData.html)
+La comprobación cubre HTTPS, health, CORS, el escenario simulado, alta `201`, reintento `200` sin duplicado, una sesión nueva vacía y el `400` esperado. El alta y el error se correlacionan en ambos grupos de CloudWatch. Para buscar otra solicitud, abre la consulta guardada `Rastragua/trazas-por-requestId` en Logs Insights y añade `| filter traceId = "<X-Request-Id>"`. Las alarmas `Rastragua-API-5xx` y `Rastragua-Lambda-errores` se activan con un 5xx o un error de Lambda en 5 minutos. No tienen SNS; para avisos por correo hace falta una suscripción que alguien confirme. Pásale al equipo las URL, el SHA, el job y la hora de verificación. El encargo de Kiro IDE para la comprobación pública de solo lectura se reserva a `ops/acceptance/`. [CloudWatch Logs Insights](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/AnalyzingLogData.html)
 
 `publish-demo.ps1` actualiza `.local/aws/last-healthy.json` después de que el smoke termine con éxito. Si una publicación posterior falla, ese registro identifica el SHA y job sanos para coordinar la recuperación. Comprueba la compatibilidad de API y frontend antes de volver a publicar y ejecuta el smoke otra vez. Los archivos de `.local/` quedan fuera del repositorio.

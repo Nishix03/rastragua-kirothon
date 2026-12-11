@@ -45,4 +45,4 @@ Para probar el script se admite `http` solo en `localhost`, con un aviso. Se pro
 | Servidor apagado | 1 | Fallan página, health y escenario |
 | URL `http` pública o `ApiBaseUrl` con `/v1` | 2 | Parámetros rechazados |
 
-Pendiente: ejecutar el comando contra la URL de Amplify y la API publicadas y anotar el resultado.
+La ejecución contra el entorno publicado está en [ENTREGA.md](ENTREGA.md).
