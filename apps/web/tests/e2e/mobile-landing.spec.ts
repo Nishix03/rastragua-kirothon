@@ -1,0 +1,57 @@
+import { expect as baseExpect, test } from '@playwright/test';
+
+// Pantalla pequeña (Requirement 16.6 y 16.7): la página abre en la consola, sin portada ni descargas de sus imágenes.
+test.describe.configure({ timeout: 60_000 });
+const expect = baseExpect.configure({ timeout: 15_000 });
+
+// La guía de bienvenida se prueba en surco-welcome.spec.ts; aquí se da por vista para no tapar la consola.
+test.beforeEach(async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Comportamiento propio de pantalla pequeña (proyecto movil).');
+  await page.addInitScript(() => { try { localStorage.setItem('rastragua.surco.tour', 'done'); } catch { /* sin almacenamiento */ } });
+});
+
+test('abre en la consola, sin portada, sin intro y sin pedir sus imágenes', async ({ page }) => {
+  const requests: string[] = [];
+  page.on('request', (r) => requests.push(new URL(r.url()).pathname));
+
+  await page.goto('/');
+  const heading = page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' });
+  await expect(heading).toBeVisible();
+  // Visible al cargar, sin desplazarse.
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(heading).toBeInViewport();
+  // La consola empieza justo bajo la barra de marca (3,5 rem), sin hueco de portada encima.
+  const top = await page.locator('.parcel-console').evaluate((el) => el.getBoundingClientRect().top);
+  expect(top).toBeLessThan(120);
+
+  for (const selector of ['.hero', '.notebook', '.team', '.farewell', '.footer']) {
+    await expect(page.locator(selector)).toBeHidden();
+  }
+  await expect(page.locator('html')).not.toHaveClass(/has-intro/);
+  await expect(page.locator('#intro')).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Saltar a la consola' })).toBeHidden();
+
+  // Se da tiempo a las peticiones diferidas (inactividad, lazy) antes de revisar la lista.
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(800);
+  const portada = requests.filter((p) => p.startsWith('/media/') || p.startsWith('/team/') || p.startsWith('/og/'));
+  expect(portada).toEqual([]);
+
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
+test('la barra de marca se ve desde el inicio y su enlace se alcanza con el foco', async ({ page }) => {
+  await page.goto('/');
+  const bar = page.locator('[data-brandbar]');
+  await expect(bar).toBeVisible();
+  await expect(bar).toBeInViewport();
+  expect(await bar.evaluate((el) => (el as HTMLElement).inert)).toBe(false);
+  await expect(bar).not.toHaveAttribute('aria-hidden', 'true');
+
+  const home = page.getByRole('link', { name: 'Rastragua, volver al inicio' });
+  await expect(home).toHaveAttribute('href', '#consola');
+  // Primer elemento enfocable de la página: el skip-link está oculto en pantalla pequeña.
+  await page.locator('body').press('Tab');
+  await expect(home).toBeFocused();
+  await expect(bar.getByRole('button', { name: 'Configuración' })).toBeVisible();
+});

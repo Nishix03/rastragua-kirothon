@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@astrojs/react": "7.1.10",
+    "@elevenlabs/react": "1.26.3",
     "astro": "7.5.0",
     "qrcode": "1.5.4",
     "react": "19.3.1",

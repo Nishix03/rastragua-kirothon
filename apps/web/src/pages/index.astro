@@ -4,6 +4,8 @@ import BrandMark from '../layouts/BrandMark.astro';
 import scenario from '@contracts/scenario.example.json';
 import ParcelConsole from '../features/parcels/ParcelConsole';
 import '../styles/landing.css';
+import '../styles/motion.css';
+import '../styles/finale.css';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -27,23 +29,23 @@ const preview = {
   on: firstSignals.filter(Boolean).length,
   total: firstSignals.length,
 };
+// Equipo: cada ficha tiene un rol (texto), un acento de color y un icono propio del rol.
+// Enlaces tomados de la rama pierovelezzz/tarjetas-equipo.
 const team = [
   {
-    name: 'Álvaro Mendoza Marín',
-    label: 'LinkedIn',
-    url: 'https://www.linkedin.com/in/alvaro-mendoza-mar%C3%ADn-4202a5327/',
+    name: 'Álvaro Mendoza Marín', role: 'Backend e integraciones AWS', tone: 'agua', icon: 'nube',
+    text: 'API, despliegue e integración con servicios de AWS: Bedrock para Surco, Amplify Hosting y CloudWatch.',
+    label: 'LinkedIn', url: 'https://www.linkedin.com/in/alvaro-mendoza-mar%C3%ADn-4202a5327/',
   },
   {
-    name: 'Iván Gabriel Rodas Nishio',
-    alias: 'Nishix',
-    label: 'Portafolio personal',
-    url: 'https://nishix.dev/es/',
+    name: 'Iván Gabriel Rodas Nishio', alias: 'Nishix', role: 'Frontend y experiencia de Surco', tone: 'oliva', icon: 'consola',
+    text: 'Interfaz web, consola de parcelas y el asistente Surco: bienvenida, voz y movimiento.',
+    label: 'Portafolio personal', url: 'https://nishix.dev/es/',
   },
   {
-    name: 'Piero André Vélez Suárez',
-    alias: 'pierovelezzz',
-    label: 'LinkedIn',
-    url: 'https://www.linkedin.com/in/piero-velez/',
+    name: 'Piero André Vélez Suárez', alias: 'pierovelezzz', role: 'Reglas, contratos y pruebas', tone: 'tierra', icon: 'contrato',
+    text: 'Reglas de prioridad, contrato HTTP y pruebas que comprueban la API.',
+    label: 'LinkedIn', url: 'https://www.linkedin.com/in/piero-velez/',
   },
 ];
 // Surco: usa el estado «saludo» en cuanto exista el archivo; mientras, «exito».
@@ -69,9 +71,14 @@ const signals = [
   así que la costura, el plano y las etiquetas se dibujan una vez y escalan con la escena.
 */
 const W = 1600;
-// Móvil en vertical con altura suficiente: la escena solo enseña la mitad derecha de la foto (x 50 %–100 %),
-// servida como recorte ligero. Debe coincidir con la consulta del bloque «Móvil vertical» de landing.css.
-const PANEL_MEDIA = '(max-aspect-ratio: 3/5) and (min-height: 740px)';
+// Vertical estrecho con altura suficiente (tabletas en vertical desde 48rem): la escena solo enseña la mitad derecha
+// de la foto (x 50 %–100 %), servida como recorte ligero. Por debajo de 48rem no hay portada (Requirement 16.6).
+// Debe coincidir con la consulta del bloque «Vertical estrecho» de landing.css.
+const PANEL_MEDIA = '(min-width: 48rem) and (max-aspect-ratio: 3/5) and (min-height: 740px)';
+// Pantalla pequeña (< 48rem, el corte de Surco y de la hoja de la ficha): la portada no se pinta ni descarga nada.
+// El GIF transparente de 1×1 en data: va como primera <source> de las <picture> del hero para que no se pida la foto.
+const SMALL_MEDIA = '(max-width: 47.99rem)';
+const BLANK_GIF = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const H = 900;
 const px = (x: number) => `${((x / W) * 100).toFixed(3)}%`;
 const py = (y: number) => `${((y / H) * 100).toFixed(3)}%`;
@@ -163,6 +170,22 @@ const parcels = [0, 1].flatMap((r) =>
     };
   }),
 );
+
+// Cierre: el titular entra palabra a palabra; «orden de la visita» lleva la ruta y los sellos 01–03.
+const fwLead = ['Después', 'de', 'la', 'lluvia,', 'el'];
+const fwPhrase = ['orden', 'de', 'la', 'visita'];
+const giantLetters = 'RASTRAGUA'.split('');
+// Surcos secos del fondo de la despedida (viewBox 1440 × 600): más juntos arriba, como un campo en perspectiva.
+const dryFurrows = Array.from({ length: 9 }, (_, k) => {
+  const y = Math.round(60 + 520 * (k / 8) ** 1.35);
+  const a = 6 + k * 2;
+  return `M-40 ${y} C300 ${y - a} 620 ${y + a} 900 ${y} S1300 ${y - a} 1480 ${y}`;
+});
+// Surcos del pie (viewBox 1600 × 130), de borde a borde; el primero es la línea de tierra y del último cuelgan las notas.
+const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
+  const y = 10 + k * 28;
+  return `M-140 ${y} C220 ${y - a} 520 ${y + a} 800 ${y} S1380 ${y - a} 1740 ${y}`;
+});
 ---
 <BaseLayout
   title="Rastragua · Qué parcela revisar primero tras la lluvia"
@@ -170,8 +193,10 @@ const parcels = [0, 1].flatMap((r) =>
   description="Prototipo que ayuda a un coordinador de campo de Lambayeque a decidir qué parcela inspeccionar primero tras lluvias asociadas a El Niño. Escenario simulado."
 >
   <link slot="head" rel="preload" as="image" type="image/avif" media={PANEL_MEDIA} imagesrcset="/media/hero-surcos-desktop-panel-800.avif 800w" imagesizes="62vw" fetchpriority="high" />
-  <!-- Fuente del titular: precarga solo en escritorio; en móvil vertical la imagen LCP va primero y la fuente llega con swap sin mover nada. -->
+  <!-- Fuente del titular: precarga solo en escritorio; en vertical estrecho la imagen LCP va primero y la fuente llega con swap sin mover nada. -->
   <link slot="head" rel="preload" as="font" type="font/woff2" href="/fonts/fraunces-latin-wght-normal.woff2" crossorigin media="(min-width: 900px)" />
+  <!-- Pantalla pequeña: la consola es lo primero, así que se precarga su fuente de texto (Figtree). -->
+  <link slot="head" rel="preload" as="font" type="font/woff2" href="/fonts/figtree-latin-wght-normal.woff2" crossorigin media={SMALL_MEDIA} />
   <main>
     <section id="inicio" class="hero surface--field" data-hero aria-labelledby="titulo">
       <div class="hero__bar">
@@ -179,12 +204,19 @@ const parcels = [0, 1].flatMap((r) =>
           <BrandMark size={46} class="hero__mark" />
           <span class="brand-word hero__word">Rastragua</span>
         </p>
-        <p class="hero__meta">Prototipo · datos ficticios</p>
+        <div class="hero__tools">
+          <p class="hero__meta">Prototipo · datos ficticios</p>
+          <!-- Engranaje discreto sobre la foto: la barra de marca está oculta mientras se ve el hero (Requirement 11.1). -->
+          <button type="button" class="settings-gear settings-gear--hero" data-open-settings aria-label="Configuración" aria-haspopup="dialog" aria-controls="ajustes" aria-expanded="false">
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /><circle cx="12" cy="12" r="3" /></svg>
+          </button>
+        </div>
       </div>
 
       <div class="hero__scene" data-scene>
         <div class="hero__stage">
           <picture class="hero__layer hero__wet">
+            <source media={SMALL_MEDIA} srcset={BLANK_GIF} />
             <source media={PANEL_MEDIA} type="image/avif" srcset="/media/hero-surcos-desktop-panel-800.avif 800w" sizes="62vw" />
             <source media={PANEL_MEDIA} type="image/webp" srcset="/media/hero-surcos-desktop-panel-800.webp 800w" sizes="62vw" />
             <source type="image/avif" srcset="/media/hero-surcos-desktop-960.avif 960w, /media/hero-surcos-desktop-1600.avif 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
@@ -202,6 +234,7 @@ const parcels = [0, 1].flatMap((r) =>
           <div class="hero__layer hero__wet-tint" aria-hidden="true"></div>
           <div class="hero__layer hero__dry" style={`clip-path: ${dryClip}`} aria-hidden="true">
             <picture class="hero__layer hero__dry-photo">
+              <source media={SMALL_MEDIA} srcset={BLANK_GIF} />
               <source media={PANEL_MEDIA} type="image/avif" srcset="/media/hero-surcos-seco-panel-800.avif 800w" sizes="62vw" />
               <source media={PANEL_MEDIA} type="image/webp" srcset="/media/hero-surcos-seco-panel-800.webp 800w" sizes="62vw" />
               <source type="image/avif" srcset="/media/hero-surcos-seco-960.avif 960w, /media/hero-surcos-seco-1600.avif 1600w" sizes="(min-width: 900px) and (orientation: landscape) 100vw, 90vw" />
@@ -273,11 +306,11 @@ const parcels = [0, 1].flatMap((r) =>
       <div class="notebook__inner">
         <div class="notebook__head">
           <div class="notebook__title">
-            <p class="kicker">Recorrido</p>
-            <h2 id="senales" class="notebook__heading">Cuaderno de campo</h2>
-            <p class="notebook__intro">El recorrido de una decisión, de la lista de parcelas a la inspección programada.</p>
+            <p class="kicker" data-reveal="seep">Recorrido</p>
+            <h2 id="senales" class="notebook__heading" data-reveal="furrow" style="--d:1">Cuaderno de campo</h2>
+            <p class="notebook__intro" data-reveal="seep" style="--d:2">El recorrido de una decisión, de la lista de parcelas a la inspección programada.</p>
           </div>
-          <aside class="legend" aria-labelledby="leyenda">
+          <aside class="legend" aria-labelledby="leyenda" data-reveal="rise" style="--d:2">
             <p id="leyenda" class="legend__title">Leyenda · lo que se observa en cada parcela</p>
             <ul class="legend__list">
               <li class="legend__item">
@@ -295,16 +328,19 @@ const parcels = [0, 1].flatMap((r) =>
             </ul>
           </aside>
         </div>
-        <ol class="route">
+        <ol class="route" data-reveal-group>
           {route.map((r, i) => (
             <li class={`route__stop route__stop--${i + 1}`}>
-              <span class="route__num" aria-hidden="true"><span>{String(i + 1).padStart(2, '0')}</span></span>
-              <h3 class="route__title">{r.title}</h3>
-              <p class="route__text">{r.text}</p>
+              <span class="route__num" aria-hidden="true" data-reveal="trace">
+                <svg class="route__ring" viewBox="-6 -6 52 52" focusable="false"><path pathLength="1" d="M-3 43V20A23 23 0 0 1 20-3A23 23 0 0 1 43 20A23 23 0 0 1 20 43Z" /></svg>
+                <span>{String(i + 1).padStart(2, '0')}</span>
+              </span>
+              <h3 class="route__title" data-reveal="furrow">{r.title}</h3>
+              <p class="route__text" data-reveal="seep" style="--d:1">{r.text}</p>
               {i === 0 && (
                 <div class="stack" aria-hidden="true">
-                  {urgency.map((u) => (
-                    <div class={`stack__card stack__card--${u.level}`} style={`--from:${u.from}`}>
+                  {urgency.map((u, k) => (
+                    <div class={`stack__card stack__card--${u.level}`} style={`--from:${u.from};--d:${k}`} data-reveal="deal">
                       <span class="stack__kicker">Urgencia</span>
                       <span class="stack__label">{u.label}</span>
                       <span class="stack__signals">
@@ -315,7 +351,7 @@ const parcels = [0, 1].flatMap((r) =>
                 </div>
               )}
               {i === 2 && (
-                <div class="drop" aria-hidden="true">
+                <div class="drop" aria-hidden="true" data-reveal="drop">
                   <span class="drop__kicker">Ficha de campo</span>
                   <svg class="drop__plot" viewBox="0 0 64 64" focusable="false">
                     <path d="M 17 13 H 47 L 59 51 H 5 Z" />
@@ -335,7 +371,7 @@ const parcels = [0, 1].flatMap((r) =>
               {i === 1 && (
                 <ul class="notebook__list">
                   {signals.map((g, j) => (
-                    <li class={`sheet sheet--${g.shape}`} style={`--i:${j}`}>
+                    <li class={`sheet sheet--${g.shape}`} style={`--i:${j};--d:${j}`} data-reveal="page">
                       <figure class="sheet__fig">
                         <picture>
                           <source type="image/avif" srcset={`/media/senal-${g.id}-480.avif`} />
@@ -349,7 +385,7 @@ const parcels = [0, 1].flatMap((r) =>
                   ))}
                 </ul>
               )}
-              <a class="route__link" href="#consola">{r.link}<span aria-hidden="true"> →</span></a>
+              <a class="route__link" href="#consola" data-reveal="rise" style="--d:2">{r.link}<span aria-hidden="true"> →</span></a>
             </li>
           ))}
         </ol>
@@ -366,7 +402,7 @@ const parcels = [0, 1].flatMap((r) =>
     <section class="team surface--paper surface--textured" aria-labelledby="equipo" data-team>
       <div class="team__inner">
         <div class="team__portrait">
-          <figure class="team__avatar">
+          <figure class="team__avatar" data-reveal="sprout">
             <img src="/team/kirolab-usat.jpg" width="640" height="640" loading="lazy" decoding="async" alt="Avatar del equipo KiroLab USAT" />
           </figure>
           <div class="surco" data-surco data-state="saludo" aria-hidden="true">
@@ -379,30 +415,55 @@ const parcels = [0, 1].flatMap((r) =>
           </div>
         </div>
         <div class="team__head">
-          <p class="kicker team__kicker"><span class="team__dot" aria-hidden="true"></span>Equipo</p>
-          <h2 id="equipo" class="team__title">KiroLab USAT</h2>
-          <p class="team__intro">Equipo de Kirothon 2026 detrás de este prototipo. El nombre del equipo no implica ninguna alianza institucional.</p>
+          <p class="kicker team__kicker" data-reveal="seep"><span class="team__dot" aria-hidden="true"></span>Equipo</p>
+          <h2 id="equipo" class="team__title" data-reveal="furrow" style="--d:1">KiroLab USAT</h2>
+          <p class="team__intro" data-reveal="seep" style="--d:2">Equipo de Kirothon 2026 detrás de este prototipo. El nombre del equipo no implica ninguna alianza institucional.</p>
         </div>
         <ul class="team__list">
           {team.map((m, i) => (
-            <li class="member" data-member={i}>
+            <li class={`member member--${m.tone}`} data-member={i} data-reveal="sprout" style={`--d:${i}`}>
+              <div class="member__top">
+                <span class="member__badge" aria-hidden="true">
+                  <svg class="member__icon" viewBox="0 0 40 40" focusable="false">
+                    {m.icon === 'nube' && (
+                      <>
+                        <path d="M12 22.5a6 6 0 0 1 1.2-11.9A8 8 0 0 1 28.4 12a5.3 5.3 0 0 1-.4 10.5Z" />
+                        <path class="member__icon-accent" d="M8 30c2.4-1.6 4.4-1.6 6.8 0s4.4 1.6 6.8 0 4.4-1.6 6.8 0 4.4 1.6 3.6.6" />
+                        <path d="M16 22.5v4M24 22.5v4" />
+                      </>
+                    )}
+                    {m.icon === 'consola' && (
+                      <>
+                        <rect x="5" y="8" width="30" height="22" rx="3" />
+                        <path d="M5 13.5h30M15 34h10M20 30v4" />
+                        <path class="member__icon-accent" d="M22 27c-1.3-1.6-4-3.6-4-5.8a4 4 0 0 1 8 0c0 2.2-2.7 4.2-4 5.8Z" />
+                        <path d="M9 18.5h5M9 22.5h3.5" />
+                      </>
+                    )}
+                    {m.icon === 'contrato' && (
+                      <>
+                        <path d="M10 5h14l7 7v23H10Z" />
+                        <path d="M24 5v7h7M14.5 17h10M14.5 21.5h7" />
+                        <path class="member__icon-accent" d="m15 28.5 3 3 6.5-6.5" />
+                      </>
+                    )}
+                  </svg>
+                </span>
+                <p class="member__role">{m.role}</p>
+              </div>
               <h3 class="member__name">
                 {m.name}
                 {m.alias && <span class="member__alias">«{m.alias}»</span>}
               </h3>
+              <p class="member__text">{m.text}</p>
               <a class="member__link" href={m.url} rel="noopener" target="_blank">
                 {m.label === 'LinkedIn' ? (
-                  <svg viewBox="0 0 24 24" fill="#0a66c2" aria-hidden="true" focusable="false">
-                    <path fill-rule="evenodd" d="M3 2h18a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm5.3 7.5H5.5v9h2.8v-9ZM6.9 5a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm3.4 4.5v9h2.8v-4.6c0-1.2.4-2 1.6-2s1.4 1.1 1.4 2.1v4.5H19v-5.1c0-2.5-.5-4.1-3.1-4.1a3.1 3.1 0 0 0-2.8 1.5H13V9.5h-2.7Z" />
-                  </svg>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M3 2h18a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm5.3 7.5H5.5v9h2.8v-9ZM6.9 5a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm3.4 4.5v9h2.8v-4.6c0-1.2.4-2 1.6-2s1.4 1.1 1.4 2.1v4.5H19v-5.1c0-2.5-.5-4.1-3.1-4.1a3.1 3.1 0 0 0-2.8 1.5H13V9.5h-2.7Z" /></svg>
                 ) : (
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true" focusable="false">
-                    <rect x="3" y="7" width="18" height="14" rx="2" />
-                    <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                  </svg>
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3.5 9h17M3.5 15h17M12 3c2.4 2.6 3.5 5.6 3.5 9s-1.1 6.4-3.5 9c-2.4-2.6-3.5-5.6-3.5-9S9.6 5.6 12 3Z" /></svg>
                 )}
-                <span>{m.label}</span>
-                <span class="visually-hidden"> de {m.name} (se abre en otra pestaña)</span>
+                <span>{m.label}<span class="visually-hidden"> de {m.name} (se abre en otra pestaña)</span></span>
+                <span class="member__ext" aria-hidden="true">↗</span>
               </a>
             </li>
           ))}
@@ -411,16 +472,44 @@ const parcels = [0, 1].flatMap((r) =>
     </section>
   </main>
 
-  <section class="farewell surface--ink surface--textured" aria-labelledby="despedida">
+  <section class="farewell surface--ink surface--textured" aria-labelledby="despedida" data-reveal-group>
+    <svg class="farewell__dry" viewBox="0 0 1440 600" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      {dryFurrows.map((d) => <path d={d} />)}
+    </svg>
+    <div class="ebb" aria-hidden="true">
+      <div class="ebb__water ebb__water--back"></div>
+      <div class="ebb__water ebb__water--front"></div>
+    </div>
     <div class="farewell__inner">
-      <BrandMark size={72} class="farewell__mark" />
-      <h2 id="despedida" class="farewell__title">Después de la lluvia, el&nbsp;orden de la visita importa.</h2>
+      <div class="farewell__sign">
+        <svg class="farewell__rings" viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+          {[0, 1, 2].map((k) => <ellipse cx="46" cy="50.4" rx="7" ry="2.3" style={`--k:${k}`} />)}
+        </svg>
+        <BrandMark size={72} class="farewell__mark" />
+      </div>
+      <h2 id="despedida" class="farewell__title">
+        {fwLead.map((w, i) => <><span class="fw" style={`--w:${i}`}><span>{w}</span></span>{' '}</>)}<span class="fw-phrase">{fwPhrase.map((w, i) => <><span class="fw" style={`--w:${i + fwLead.length}`}><span>{w}</span></span>{i < fwPhrase.length - 1 ? ' ' : ''}</>)}<svg class="fw-route" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 5C20 3 30 7 50 5S80 3 100 5" /></svg><span class="stamps" aria-hidden="true">{['01', '02', '03'].map((n, k) => <span class="stamp" style={`--k:${k}`}>{n}</span>)}</span></span>{' '}<span class="fw" style={`--w:${fwLead.length + fwPhrase.length}`}><span>importa.</span></span>
+      </h2>
       <p class="farewell__text">Rastragua es un prototipo. El escenario y las reglas son ilustrativos y están pensados para conversarlos con quienes recorren el campo.</p>
       <a class="farewell__link" href="#consola">Volver a la consola<span aria-hidden="true"> ↑</span></a>
     </div>
   </section>
 
-  <footer class="footer surface--ink surface--textured">
+  <footer class="footer surface--ink surface--textured" data-reveal-group>
+    <!-- Marca gigante decorativa: «Rastragua» ya se lee en el pie. -->
+    <p class="giant" aria-hidden="true">
+      {giantLetters.map((l, i) =>
+        i === giantLetters.length - 1 ? (
+          <span class="giant__l giant__l--last" style={`--i:${i}`}>{l}<span class="giant__fill">{l}</span><span class="giant__drop"></span><span class="giant__splash"></span></span>
+        ) : (
+          <span class="giant__l" style={`--i:${i}`}>{l}</span>
+        ),
+      )}
+    </p>
+    <svg class="footer__furrows" viewBox="0 0 1600 130" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+      <g class="furrows__a">{footerFurrows.map((d, k) => k % 2 === 0 && <path pathLength="1" d={d} style={`--k:${k}`} />)}</g>
+      <g class="furrows__b">{footerFurrows.map((d, k) => k % 2 === 1 && <path pathLength="1" d={d} style={`--k:${k}`} />)}</g>
+    </svg>
     <div class="footer__inner">
       <div class="footer__brand">
         <BrandMark size={34} />
@@ -428,9 +517,9 @@ const parcels = [0, 1].flatMap((r) =>
         <p class="footer__claim">Qué parcela revisar primero después de la lluvia.</p>
       </div>
       <ul class="footer__notes">
-        <li><span class="footer__label">Datos</span>Escenario y parcelas ficticias, preparados para la demostración.</li>
-        <li><span class="footer__label">Reglas</span>Ilustrativas. Un uso operativo requiere validarlas con especialistas agrarios.</li>
-        <li><span class="footer__label">Contexto</span><a href="https://www.senamhi.gob.pe/main.php?dp=lambayeque&p=fenomeno-el-nino" rel="noopener">SENAMHI Lambayeque, fenómeno El Niño</a></li>
+        <li class="footer__note" style="--k:0"><span class="footer__label">Datos</span>Escenario y parcelas ficticias, preparados para la demostración.</li>
+        <li class="footer__note" style="--k:1"><span class="footer__label">Reglas</span>Ilustrativas. Un uso operativo requiere validarlas con especialistas agrarios.</li>
+        <li class="footer__note" style="--k:2"><span class="footer__label">Contexto</span><a href="https://www.senamhi.gob.pe/main.php?dp=lambayeque&p=fenomeno-el-nino" rel="noopener">SENAMHI Lambayeque, fenómeno El Niño</a></li>
       </ul>
       <p class="footer__legal">Prototipo de Kirothon 2026.</p>
     </div>
@@ -438,29 +527,44 @@ const parcels = [0, 1].flatMap((r) =>
 </BaseLayout>
 
 <script>
+  import '../scripts/reveal';
+
   const hero = document.querySelector<HTMLElement>('[data-hero]');
   const scene = hero?.querySelector<HTMLElement>('[data-scene]');
   const bar = document.querySelector<HTMLElement>('[data-brandbar]');
   const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
   const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 
-  // Barra de marca: visible solo cuando la portada ya quedó atrás.
-  if (hero && bar) {
+  // Desde 48rem hay portada; por debajo la página es la consola (debe coincidir con SMALL_MEDIA y landing.css).
+  const wide = window.matchMedia('(min-width: 48rem)');
+
+  // Barra de marca: en escritorio, visible solo cuando la portada ya quedó atrás; en pantalla pequeña, siempre.
+  if (bar) {
     // Oculta = fuera del árbol accesible y del orden de foco (inert), para no exponer dos enlaces a la consola.
-    new IntersectionObserver(
-      ([entry]) => {
-        const shown = !entry.isIntersecting;
-        bar.classList.toggle('is-shown', shown);
-        bar.inert = !shown;
-        if (shown) bar.removeAttribute('aria-hidden');
-        else bar.setAttribute('aria-hidden', 'true');
-      },
-      { rootMargin: '-72px 0px 0px 0px' },
-    ).observe(hero);
-  } else if (bar) {
-    bar.classList.add('is-shown');
-    bar.inert = false;
-    bar.removeAttribute('aria-hidden');
+    const setBar = (shown: boolean) => {
+      bar.classList.toggle('is-shown', shown);
+      bar.inert = !shown;
+      if (shown) bar.removeAttribute('aria-hidden');
+      else bar.setAttribute('aria-hidden', 'true');
+    };
+    // Sin portada, «volver al inicio» lleva a la consola, que es el inicio en pantalla pequeña.
+    const home = bar.querySelector<HTMLAnchorElement>('.brandbar__home');
+    let heroOut = !hero;
+    const syncBar = () => {
+      setBar(!wide.matches || heroOut);
+      home?.setAttribute('href', wide.matches ? '#inicio' : '#consola');
+    };
+    if (hero) {
+      new IntersectionObserver(
+        ([entry]) => {
+          heroOut = !entry.isIntersecting;
+          syncBar();
+        },
+        { rootMargin: '-72px 0px 0px 0px' },
+      ).observe(hero);
+    }
+    syncBar();
+    wide.addEventListener('change', syncBar);
   }
   // Píldora de la barra: «Ir a la consola» en el cuaderno y «Volver arriba» ya en la consola. Nunca repite el «Abrir escenario» del hero.
   const barCta = bar?.querySelector<HTMLAnchorElement>('[data-bar-cta]');
@@ -529,7 +633,8 @@ const parcels = [0, 1].flatMap((r) =>
       schedule();
     };
     const sync = () => {
-      const next = !reduce.matches;
+      // Sin portada en pantalla pequeña: no hay escena que mover, así que no se escucha el scroll.
+      const next = !reduce.matches && wide.matches;
       if (next === active) return;
       active = next;
       const method = active ? 'addEventListener' : 'removeEventListener';
@@ -546,6 +651,7 @@ const parcels = [0, 1].flatMap((r) =>
     };
     sync();
     reduce.addEventListener('change', sync);
+    wide.addEventListener('change', sync);
 
     // Transición hacia la consola: el campo se desatura y se cuadricula mientras la página se desplaza.
     hero.querySelectorAll('[data-dive]').forEach((link) =>

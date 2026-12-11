@@ -1,0 +1,198 @@
+/* ───────────── Cierre: despedida y pie ─────────────
+   El agua se retira y la visita queda en orden. Ligado al scroll (view timelines --fw y --ft), así que el usuario lo
+   controla al bajar y al subir. Estado base = estado final: sin marea, símbolo dibujado, sellos puestos, surcos
+   trazados, etiquetas quietas y «RASTRAGUA» en su sitio. Sin animation-timeline, reveal.ts reproduce la secuencia por
+   umbrales (data-reveal-group + .is-in). Con movimiento reducido no se anima nada. */
+
+.farewell { view-timeline: --fw; content-visibility: auto; contain-intrinsic-size: auto 38rem; }
+.footer { view-timeline: --ft; content-visibility: auto; contain-intrinsic-size: auto 46rem; }
+
+/* Surcos secos del fondo: aparecen cuando la marea baja. */
+.farewell__dry { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
+.farewell__dry path { fill: none; stroke: rgba(236, 228, 211, .085); stroke-width: 1.25px; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.farewell__inner { position: relative; z-index: 1; }
+
+/* Marea: dos láminas de agua con la orilla ondulada arriba. Base: oculta (ya se retiró). */
+.ebb { position: absolute; inset: 0; z-index: 0; pointer-events: none; visibility: hidden; }
+.ebb__water { position: absolute; inset: -14% 0 0; -webkit-mask-repeat: repeat-x; mask-repeat: repeat-x; }
+.ebb__water--back {
+  background: linear-gradient(180deg, rgba(94, 116, 128, .5) 0, rgba(36, 65, 76, .82) 3rem, rgba(36, 65, 76, .7) 60%, rgba(20, 28, 23, .35) 100%);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='400' viewBox='0 0 960 400' preserveAspectRatio='none'%3E%3Cpath d='M0 34C120 18 240 50 360 34S600 18 720 34S840 50 960 34V400H0Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='400' viewBox='0 0 960 400' preserveAspectRatio='none'%3E%3Cpath d='M0 34C120 18 240 50 360 34S600 18 720 34S840 50 960 34V400H0Z'/%3E%3C/svg%3E");
+  -webkit-mask-size: 960px 100%; mask-size: 960px 100%;
+}
+.ebb__water--front {
+  top: calc(-14% + 1.6rem);
+  background: linear-gradient(180deg, rgba(214, 235, 240, .55) 0, rgba(94, 116, 128, .55) 1.1rem, rgba(36, 65, 76, .62) 22%, rgba(36, 65, 76, .4) 70%, rgba(20, 28, 23, 0) 100%);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='720' height='400' viewBox='0 0 720 400' preserveAspectRatio='none'%3E%3Cpath d='M0 30C90 14 180 46 270 30S450 14 540 30S630 46 720 30V400H0Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='720' height='400' viewBox='0 0 720 400' preserveAspectRatio='none'%3E%3Cpath d='M0 30C90 14 180 46 270 30S450 14 540 30S630 46 720 30V400H0Z'/%3E%3C/svg%3E");
+  -webkit-mask-size: 720px 100%; mask-size: 720px 100%;
+}
+
+/* Símbolo con tres ondas que salen del pin. */
+.farewell__sign { position: relative; width: 72px; height: 72px; }
+.farewell__rings { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.farewell__rings ellipse { fill: none; stroke: #a9cfdb; stroke-width: 1.25px; vector-effect: non-scaling-stroke; opacity: 0; transform-box: fill-box; transform-origin: center; }
+
+/* Titular palabra a palabra. Cada palabra sube tras su propio recorte; el texto accesible es el del h2 completo. */
+.farewell__title { padding-bottom: 1.25rem; }
+.fw { display: inline-block; clip-path: inset(-.35em -.3em -.2em -.3em); }
+.fw > span { display: inline-block; transform-origin: 0 100%; }
+/* «orden de la visita»: ruta discontinua bajo la frase y tres sellos numerados sobre ella, como la consola. */
+.fw-phrase { position: relative; display: inline-block; white-space: nowrap; }
+.fw-route { position: absolute; left: -.1em; right: -.1em; bottom: -.38em; width: calc(100% + .2em); height: .3em; overflow: visible; }
+.fw-route path { fill: none; stroke: #a9cfdb; stroke-width: 1.5px; stroke-dasharray: 5 5; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.stamps { position: absolute; left: 0; right: 0; bottom: -.24em; height: 0; }
+.stamp {
+  position: absolute; top: 0; left: calc(var(--k) * 50%);
+  display: grid; place-items: center; width: 1.45rem; height: 1.45rem; margin: -.725rem 0 0 -.725rem; border-radius: 50%;
+  font-family: var(--font-mono); font-size: .5625rem; font-weight: 700; font-style: normal; letter-spacing: .02em; line-height: 1;
+  color: var(--color-paper-light); background: var(--color-water-deep);
+  box-shadow: 0 0 0 3px var(--color-ink), inset 0 0 0 1.5px #a9cfdb, 0 6px 14px -6px rgba(0, 0, 0, .7);
+  rotate: calc(-8deg + var(--k) * 7deg);
+}
+
+/* Pie: marca gigante que brota de la tierra, surcos de borde a borde y notas colgadas como etiquetas de campo. */
+.giant {
+  position: relative; display: flex; justify-content: center; margin: 0; padding: var(--space-7) var(--space-4) 0;
+  font-family: var(--font-display); font-weight: 700; font-size: clamp(2.5rem, 13.5vw, 12.5rem); line-height: .8; letter-spacing: -.02em;
+  text-transform: uppercase; color: #ece4d3; user-select: none; -webkit-user-select: none;
+  clip-path: inset(-100vh -4vw 0 -4vw); view-timeline: --giant;
+}
+.giant::after { /* línea de tierra */
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, rgba(226, 196, 143, .6) 12%, rgba(226, 196, 143, .6) 88%, transparent);
+}
+.giant__l {
+  position: relative; display: block; transform-origin: 50% 100%;
+  background: linear-gradient(180deg, #f6f1e7 0%, #ddd0b6 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  transition: translate .6s var(--ease-spring);
+}
+/* La última A guarda agua, como el pin del símbolo. */
+.giant__fill {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, #d6ebf0 0%, #7c9cab 30%, #5e7480 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  clip-path: polygon(0 60%, 14% 57.5%, 28% 59.5%, 42% 57%, 56% 59.5%, 70% 57.5%, 84% 59.5%, 100% 57.5%, 100% 100%, 0 100%);
+}
+.giant__drop {
+  position: absolute; left: 50%; top: .03em; width: .09em; height: .09em; margin: -.09em 0 0 -.045em;
+  border-radius: 50% 0 50% 50%; transform: rotate(-45deg); background: #a9cfdb; opacity: 0; pointer-events: none;
+}
+.giant__splash {
+  position: absolute; left: 50%; top: .05em; width: .5em; height: .12em; margin: -.06em 0 0 -.25em;
+  border-radius: 50%; border: 2px solid #a9cfdb; opacity: 0; pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  /* La letra bajo el cursor se hunde en el barro y rebota al soltarla. */
+  .giant__l:hover { translate: 0 6px; transition: translate .14s var(--ease-out-expo); }
+}
+
+.footer__furrows { display: block; width: 100%; height: 6.5rem; overflow: visible; }
+.footer__furrows path { fill: none; stroke-width: 1.5px; vector-effect: non-scaling-stroke; stroke-linecap: round; }
+.footer__furrows path:nth-child(odd) { stroke: rgba(226, 196, 143, .42); }
+.footer__furrows path:nth-child(even) { stroke: rgba(169, 207, 219, .32); }
+.footer__inner { padding-top: var(--space-5); }
+
+.footer__note {
+  --string: calc(var(--space-5) + .35rem);
+  position: relative; padding: var(--space-4) var(--space-4) var(--space-4); border-radius: 4px 4px 12px 12px;
+  background: linear-gradient(180deg, rgba(251, 248, 241, .075), rgba(251, 248, 241, .03));
+  border: 1px solid rgba(236, 228, 211, .16); box-shadow: 0 14px 24px -18px rgba(0, 0, 0, .8);
+  transform-origin: 50% calc(-1 * var(--string));
+}
+.footer__label { display: block; width: max-content; }
+@media (min-width: 701px) {
+  .footer__note::before { /* cordel hasta el último surco */
+    content: ''; position: absolute; left: 50%; top: calc(-1 * var(--string)); width: 1px; height: calc(var(--string) + .55rem);
+    background: linear-gradient(180deg, rgba(226, 196, 143, .7), rgba(236, 228, 211, .35));
+  }
+  .footer__note::after { /* ojal de la etiqueta */
+    content: ''; position: absolute; left: 50%; top: .32rem; width: .5rem; height: .5rem; margin-left: -.25rem; border-radius: 50%;
+    background: var(--color-ink); box-shadow: inset 0 0 0 1px rgba(226, 196, 143, .7);
+  }
+  .footer__note { padding-top: calc(var(--space-4) + .5rem); }
+}
+
+/* ── Keyframes del cierre ── */
+@keyframes fw-ebb { from { visibility: visible; transform: translateY(0); } to { visibility: visible; transform: translateY(122%); } }
+@keyframes fw-swell-a { from { -webkit-mask-position: 0 0; mask-position: 0 0; } to { -webkit-mask-position: -960px 0; mask-position: -960px 0; } }
+@keyframes fw-swell-b { from { -webkit-mask-position: 0 0; mask-position: 0 0; } to { -webkit-mask-position: 720px 0; mask-position: 720px 0; } }
+@keyframes fw-ring { 0% { opacity: 0; transform: scale(.3); } 15% { opacity: .9; } 100% { opacity: 0; transform: scale(4.4); } }
+@keyframes fw-word { from { transform: translateY(118%) rotate(6deg); } to { transform: none; } }
+@keyframes fw-route { from { clip-path: inset(-1em 100% -1em -1em); } to { clip-path: inset(-1em -1em -1em -1em); } }
+@keyframes fw-stamp {
+  0% { transform: scale(1.7) rotate(-16deg); opacity: 0; }
+  50% { transform: scale(.9) rotate(2deg); opacity: 1; }
+  72% { transform: scale(1.05); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ft-sprout {
+  0% { transform: translateY(102%) scaleY(1.18); }
+  62% { transform: translateY(-5%) scaleY(.96); }
+  82% { transform: translateY(1%) scaleY(1.01); }
+  100% { transform: none; }
+}
+@keyframes ft-drip { 0% { opacity: 0; translate: 0 -1.6em; } 15% { opacity: 1; } 82% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: 0 .04em; } }
+@keyframes ft-splash { 0% { opacity: .95; transform: scale(.15); } 100% { opacity: 0; transform: scale(1.7); } }
+@keyframes ft-fill {
+  from { clip-path: polygon(0 100%, 14% 100%, 28% 100%, 42% 100%, 56% 100%, 70% 100%, 84% 100%, 100% 100%, 100% 100%, 0 100%); }
+  to { clip-path: polygon(0 60%, 14% 57.5%, 28% 59.5%, 42% 57%, 56% 59.5%, 70% 57.5%, 84% 59.5%, 100% 57.5%, 100% 100%, 0 100%); }
+}
+@keyframes ft-draw { from { stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0; } 2% { opacity: 1; } to { stroke-dasharray: 1; stroke-dashoffset: 0; } }
+@keyframes ft-drift-a { from { transform: translateX(-70px); } to { transform: translateX(40px); } }
+@keyframes ft-drift-b { from { transform: translateX(-24px); } to { transform: translateX(14px); } }
+@keyframes ft-swing {
+  0% { transform: translateY(-1.25rem) rotate(-9deg); opacity: 0; }
+  22% { opacity: 1; }
+  44% { transform: rotate(5deg); }
+  62% { transform: rotate(-2.6deg); }
+  78% { transform: rotate(1.2deg); }
+  90% { transform: rotate(-.4deg); }
+  100% { transform: none; opacity: 1; }
+}
+@keyframes ft-label { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -2px 0 0); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  /* ── Ligado al scroll ── */
+  @supports (animation-timeline: view()) {
+    .ebb { animation-name: fw-ebb; animation-timing-function: linear; animation-fill-mode: both; animation-duration: auto; animation-timeline: --fw; animation-range: cover 0% cover 46%; }
+    .ebb__water--back { animation-name: fw-swell-a; animation-timing-function: linear; animation-fill-mode: both; animation-duration: auto; animation-timeline: --fw; animation-range: cover 0% cover 46%; }
+    .ebb__water--front { animation-name: fw-swell-b; animation-timing-function: linear; animation-fill-mode: both; animation-duration: auto; animation-timeline: --fw; animation-range: cover 0% cover 46%; }
+    .farewell__mark [data-part="parcela"], .farewell__mark [data-part^="surco"] { stroke-dasharray: 1; animation-name: mark-draw; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --fw; animation-range: cover 12% cover 30%; }
+    .farewell__mark [data-part^="surco"] { animation-range: cover 20% cover 34%; }
+    .farewell__mark [data-part="pin"], .farewell__mark [data-part="pin-punto"] { animation-name: pin-drop; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --fw; animation-range: cover 30% cover 40%; }
+    .farewell__rings ellipse { animation-name: fw-ring; animation-timing-function: linear; animation-fill-mode: none; animation-duration: auto; animation-timeline: --fw; animation-range: cover calc(36% + var(--k) * 4%) cover calc(52% + var(--k) * 4%); }
+    .fw > span { animation-name: fw-word; animation-timing-function: var(--ease-out-expo); animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --fw; animation-range: cover calc(18% + var(--w) * 1.8%) cover calc(32% + var(--w) * 1.8%); }
+    .fw-route { animation-name: fw-route; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --fw; animation-range: cover 40% cover 50%; }
+    .stamp { animation-name: fw-stamp; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --fw; animation-range: cover calc(42% + var(--k) * 3%) cover calc(48% + var(--k) * 3%); }
+
+    /* Las letras empiezan a la vez fuera de pantalla y terminan escalonadas: brotan como una ola, de izquierda a derecha. */
+    .giant__l { animation-name: ft-sprout; animation-timing-function: linear; animation-fill-mode: none; animation-duration: auto; animation-timeline: --giant; animation-range: cover 0% cover calc(20% + var(--i) * 2.6%); }
+    .giant__drop { animation-name: ft-drip; animation-timing-function: linear; animation-fill-mode: none; animation-duration: auto; animation-timeline: --ft; animation-range: entry 84% entry 93%; }
+    .giant__splash { animation-name: ft-splash; animation-timing-function: linear; animation-fill-mode: none; animation-duration: auto; animation-timeline: --ft; animation-range: entry 91% entry 98%; }
+    .giant__fill { animation-name: ft-fill; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --ft; animation-range: entry 91% entry 99%; }
+    .footer__furrows path { animation-name: ft-draw; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --ft; animation-range: entry calc(8% + var(--k) * 7%) entry calc(50% + var(--k) * 7%); }
+    .furrows__a { animation-name: ft-drift-a; animation-timing-function: linear; animation-fill-mode: both; animation-duration: auto; animation-timeline: --ft; animation-range: entry 0% entry 100%; }
+    .furrows__b { animation-name: ft-drift-b; animation-timing-function: linear; animation-fill-mode: both; animation-duration: auto; animation-timeline: --ft; animation-range: entry 0% entry 100%; }
+    .footer__note { animation-name: ft-swing; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --ft; animation-range: entry calc(42% + var(--k) * 8%) entry calc(74% + var(--k) * 8%); }
+    .footer__label { animation-name: ft-label; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --ft; animation-range: entry calc(56% + var(--k) * 8%) entry calc(70% + var(--k) * 8%); }
+  }
+
+  /* ── Respaldo por umbrales (sin animation-timeline): unos 1,6 s por bloque, en pausa hasta .is-in ── */
+  .can-reveal .farewell .ebb { animation: fw-ebb 1.1s var(--ease-in-out) both paused; }
+  .can-reveal .farewell__mark [data-part="parcela"] { stroke-dasharray: 1; animation: mark-draw .4s ease-out .15s both paused; }
+  .can-reveal .farewell__mark [data-part^="surco"] { stroke-dasharray: 1; animation: mark-draw .3s ease-out .32s both paused; }
+  .can-reveal .farewell__mark :is([data-part="pin"], [data-part="pin-punto"]) { animation: pin-drop .38s .55s both paused; }
+  .can-reveal .farewell__rings ellipse { animation: fw-ring .8s ease-out both paused; animation-delay: calc(.78s + var(--k) * .12s); }
+  .can-reveal .fw > span { animation: fw-word .7s var(--ease-out-expo) both paused; animation-delay: calc(.35s + var(--w) * .06s); }
+  .can-reveal .fw-route { animation: fw-route .45s var(--ease-out-expo) 1s both paused; }
+  .can-reveal .stamp { animation: fw-stamp .42s ease-out both paused; animation-delay: calc(1.08s + var(--k) * .1s); }
+  .can-reveal .giant__l { animation: ft-sprout .75s cubic-bezier(.33, 1, .68, 1) both paused; animation-delay: calc(var(--i) * .06s); }
+  .can-reveal .giant__drop { animation: ft-drip .42s ease-in 1s both paused; }
+  .can-reveal .giant__splash { animation: ft-splash .5s ease-out 1.38s both paused; }
+  .can-reveal .giant__fill { animation: ft-fill .5s var(--ease-out-expo) 1.38s both paused; }
+  .can-reveal .footer__furrows path { animation: ft-draw .9s var(--ease-out-expo) both paused; animation-delay: calc(.1s + var(--k) * .08s); }
+  .can-reveal .footer__note { animation: ft-swing .95s ease-out both paused; animation-delay: calc(.45s + var(--k) * .1s); }
+  .can-reveal .footer__label { animation: ft-label .4s var(--ease-out-expo) both paused; animation-delay: calc(.8s + var(--k) * .1s); }
+  .can-reveal [data-reveal-group].is-in :is(.ebb, [data-part], ellipse, .fw > span, .fw-route, .stamp, .giant__l, .giant__drop, .giant__splash, .giant__fill, path, .footer__note, .footer__label) { animation-play-state: running; }
+}

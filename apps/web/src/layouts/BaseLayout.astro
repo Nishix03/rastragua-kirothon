@@ -4,6 +4,7 @@ import '../styles/tokens.css';
 import '../styles/global.css';
 import '../styles/surfaces.css';
 import '../styles/brand.css';
+import '../styles/settings.css';
 import BrandMark from './BrandMark.astro';
 
 interface Props {
@@ -21,6 +22,56 @@ const { title, description, shareTitle = title } = Astro.props;
 const siteUrl = Astro.site?.href ?? (import.meta.env.PUBLIC_SITE_URL as string | undefined) ?? '';
 const absolute = (path: string) => (siteUrl ? new URL(path, siteUrl).href : path);
 const canonical = siteUrl ? new URL(Astro.url.pathname, siteUrl).href : undefined;
+/*
+  Intro de apertura: la capa de tinta se abre en círculo desde la cabeza del pin.
+  clip-path circle() solo recorta hacia dentro, así que el «agujero» es un polígono evenodd: el rectángulo de la capa
+  y un círculo de N lados con centro en el pin. Los dos fotogramas tienen los mismos vértices, así que se interpolan.
+  Símbolo de 120 px centrado: la cabeza del pin está en (46, 41.7) de la retícula de 64 → (+26.25 px, +18.19 px).
+*/
+const HOLE_SIDES = 64;
+const hole = (r: string) => {
+  const pts = ['0 0', '100% 0', '100% 100%', '0 100%', '0 0'];
+  for (let k = 0; k <= HOLE_SIDES; k++) {
+    const a = (k / HOLE_SIDES) * Math.PI * 2;
+    pts.push(`calc(50% + 26.25px + ${Math.cos(a).toFixed(4)} * ${r}) calc(50% + 18.19px + ${Math.sin(a).toFixed(4)} * ${r})`);
+  }
+  return `polygon(evenodd, ${pts.join(',')})`;
+};
+const introCss = `
+.intro{display:none}
+.has-intro{--intro-delay:.95s}
+.has-intro .intro{display:block;position:fixed;inset:0;z-index:100;contain:strict}
+.intro__ink,.intro__water{position:absolute;inset:0;animation:intro-open .42s cubic-bezier(.65,0,.35,1) .72s both}
+.intro__water{background:radial-gradient(circle at calc(50% + 26px) calc(50% + 18px),#d6ebf0 0,#5e7480 9vmax,#24414c 40vmax);animation-delay:.78s}
+.intro__ink{background:radial-gradient(70% 60% at 50% 45%,#1d2a24 0,#141c17 70%)}
+.intro__sign{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;animation:intro-sign .42s cubic-bezier(.65,0,.35,1) .72s both}
+.intro svg{position:absolute;inset:0;width:120px;height:120px;overflow:visible}
+.intro .brand-mark path{fill:none;stroke:#fbf8f1;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1}
+.intro .brand-mark [data-part=parcela]{animation:intro-draw .34s cubic-bezier(.25,.46,.45,.94) both}
+.intro .brand-mark [data-part^=surco]{animation:intro-draw .2s ease-out both}
+.intro .brand-mark [data-part=surco-1]{animation-delay:.2s}.intro .brand-mark [data-part=surco-2]{animation-delay:.27s}.intro .brand-mark [data-part=surco-3]{animation-delay:.34s}
+.intro .brand-mark [data-part=pin]{stroke-dasharray:none;fill:#5e7480;animation:intro-pin .3s .44s both,intro-fill .16s ease-out .62s both}
+.intro .brand-mark [data-part=pin-punto]{stroke:none;stroke-dasharray:none;fill:#fbf8f1;transform-box:fill-box;transform-origin:center;animation:intro-dot .12s ease-out .66s both}
+.intro ellipse{fill:none;stroke:#a9cfdb;stroke-width:.8;transform-box:fill-box;transform-origin:center;opacity:0;animation:intro-ring .5s cubic-bezier(.16,1,.3,1) .6s}
+.intro ellipse+ellipse{animation-delay:.68s}
+.intro__word{position:absolute;left:50%;top:136px;translate:-50% 0;font:700 .8125rem/1 'Fraunces','Fraunces Fallback',Georgia,serif;letter-spacing:.42em;text-transform:uppercase;color:#ece4d3;white-space:nowrap;animation:intro-word .5s cubic-bezier(.16,1,.3,1) .22s both}
+@keyframes intro-draw{from{stroke-dashoffset:1;opacity:0}2%{opacity:1}to{stroke-dashoffset:0}}
+@keyframes intro-pin{0%{opacity:0;transform:translateY(-22px);animation-timing-function:cubic-bezier(.32,0,.72,1)}62%{opacity:1;transform:translateY(0);animation-timing-function:ease-out}82%{transform:translateY(-2.6px);animation-timing-function:ease-in}100%{opacity:1;transform:none}}
+@keyframes intro-fill{from{fill:transparent}}
+@keyframes intro-dot{from{opacity:0;transform:scale(.2)}}
+@keyframes intro-ring{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(3.2)}}
+@keyframes intro-word{from{opacity:0;translate:-50% .5rem}}
+@keyframes intro-sign{to{opacity:0;transform:scale(1.12)}}
+@keyframes intro-open{from{clip-path:${hole('0vmax')}}to{clip-path:${hole('120vmax')}}}
+`.replace(/\n/g, '');
+// Configuración: engranaje (Lucide «settings», licencia ISC) y opciones de tema (Requirement 12.1).
+const gearPath =
+  'M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z';
+const themeOptions = [
+  { value: 'light', label: 'Claro', hint: 'Papel y tinta.' },
+  { value: 'dark', label: 'Oscuro', hint: 'Tinta de noche, menos brillo.' },
+  { value: 'system', label: 'Según el sistema', hint: 'Sigue el ajuste del dispositivo.' },
+];
 const og = {
   image: absolute('/og/rastragua-og.jpg'),
   alt: 'Campo de maíz visto desde arriba, mitad antes y mitad después de la lluvia, con el titular «Después de la lluvia, decide qué parcela revisar primero» y una ficha de la parcela P01 de prioridad alta.',
@@ -31,9 +82,21 @@ const og = {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- Tema: las metas van antes del script para que pueda ajustarlas; el script las corrige antes del primer pintado. -->
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#f6f1e7" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#141c17" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f6f1e7" />
+    <!--
+      Tema antes del primer pintado. Versión minificada de applyTheme() y watchSystemTheme() de src/lib/theme.ts:
+      deben ir a la par (clave 'rastragua.theme', valores light|dark|system, data-theme, data-theme-pref,
+      colores #f6f1e7 / #141c17 y evento 'rastragua:theme' en window).
+    -->
+    <script is:inline>try{(function(){var d=document.documentElement,q=matchMedia('(prefers-color-scheme: dark)');function p(){var v;try{v=localStorage.getItem('rastragua.theme')}catch(e){}return v==='light'||v==='dark'?v:'system'}function a(){var f=p(),t=f==='system'?(q.matches?'dark':'light'):f,m;d.dataset.theme=t;d.dataset.themePref=f;m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=t;m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='dark'?'#141c17':'#f6f1e7';return{pref:f,theme:t}}a();q.addEventListener('change',function(){if(p()==='system')dispatchEvent(new CustomEvent('rastragua:theme',{detail:a()}))})})()}catch(e){}</script>
+    <!--
+      Intro: se decide antes del primer pintado (una vez por sesión, sin movimiento reducido y solo desde 48rem:
+      en pantalla pequeña la página abre directamente en la consola, sin portada).
+    -->
+    <script is:inline>try{var d=document.documentElement,s=sessionStorage;if(!s.getItem('rastragua.intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&matchMedia('(min-width: 48rem)').matches){d.classList.add('has-intro');s.setItem('rastragua.intro','1')}}catch(e){}</script>
+    <style is:inline set:html={introCss}></style>
     <meta name="description" content={description} />
     {canonical && <link rel="canonical" href={canonical} />}
 
@@ -63,18 +126,89 @@ const og = {
     <title>{title}</title>
   </head>
   <body>
+    <!-- Capa de la intro: decorativa; la retira el script al terminar, al primer gesto o a los 2 s. -->
+    <div class="intro" id="intro" aria-hidden="true">
+      <div class="intro__water"></div>
+      <div class="intro__ink">
+        <div class="intro__sign">
+          <svg viewBox="0 0 64 64" focusable="false">
+            <ellipse cx="46" cy="50.4" rx="6" ry="2" />
+            <ellipse cx="46" cy="50.4" rx="6" ry="2" />
+          </svg>
+          <BrandMark size={120} />
+          <span class="intro__word">Rastragua</span>
+        </div>
+      </div>
+    </div>
+    <script is:inline>(function(){var i=document.getElementById('intro'),d=document.documentElement,E=['pointerdown','keydown','wheel','touchstart'];if(!i)return;if(!d.classList.contains('has-intro')){i.remove();return}function end(skip){if(!i)return;i.remove();i=null;if(skip)d.classList.remove('has-intro');E.forEach(function(e){removeEventListener(e,sk,true)})}function sk(){end(true)}E.forEach(function(e){addEventListener(e,sk,{capture:true,passive:true})});i.addEventListener('animationend',function(e){if(e.target.className==='intro__water')end(false)});setTimeout(function(){if(i)i.style.pointerEvents='none'},750);setTimeout(function(){end(false)},2000)})()</script>
+    <!-- En pantalla pequeña se oculta (landing.css): la consola ya es lo primero. -->
     <a class="skip-link" href="#consola">Saltar a la consola</a>
-    <!-- Barra de marca: oculta (e inerte) mientras se ve la portada; la página la muestra al dejarla atrás (data-brandbar). -->
-    <header class="brandbar" data-brandbar inert aria-hidden="true">
+    <!--
+      Barra de marca. Desde 48rem queda oculta (visibility: hidden en brand.css, fuera del foco y del árbol accesible)
+      mientras se ve la portada, y la página la muestra al dejarla atrás (data-brandbar; inert lo gestiona el script).
+      En pantalla pequeña no hay portada: se ve desde el primer pintado, sin esperar a JavaScript (landing.css).
+    -->
+    <header class="brandbar" data-brandbar>
       <a class="brandbar__home" href="#inicio" aria-label="Rastragua, volver al inicio">
         <BrandMark size={30} />
         <span class="brand-word brandbar__word">Rastragua</span>
       </a>
-      <a class="brandbar__cta" href="#consola" data-bar-cta>
-        <span data-bar-label>Ir a la consola</span>
-        <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M8 2.5v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
-      </a>
+      <div class="brandbar__actions">
+        <a class="brandbar__cta" href="#consola" data-bar-cta>
+          <span data-bar-label>Ir a la consola</span>
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false"><path d="M8 2.5v10M3.5 8.5 8 13l4.5-4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+        </a>
+        <!-- Engranaje: abre el diálogo de Configuración (delegación en src/scripts/settings.ts). Icono: Lucide «settings», ISC. -->
+        <button type="button" class="settings-gear settings-gear--bar" data-open-settings aria-label="Configuración" aria-haspopup="dialog" aria-controls="ajustes" aria-expanded="false">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" focusable="false"><path d={gearPath} /><circle cx="12" cy="12" r="3" /></svg>
+        </button>
+      </div>
     </header>
     <slot />
+
+    <!--
+      Configuración (Requirement 11): <dialog> nativo fuera de la isla React. Lo abre cualquier [data-open-settings].
+      Escape, el botón de cerrar o un clic en el fondo lo cierran; el foco vuelve al botón que lo abrió.
+    -->
+    <dialog id="ajustes" class="settings" aria-labelledby="ajustes-titulo">
+      <div class="settings__sheet">
+        <header class="settings__head">
+          <p class="settings__kicker" aria-hidden="true">Ajustes</p>
+          <h2 id="ajustes-titulo" class="settings__title">Configuración</h2>
+          <button type="button" class="settings__close" data-settings-close aria-label="Cerrar la configuración">
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg>
+          </button>
+        </header>
+        <svg class="settings__furrow" viewBox="0 0 320 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 5 C40 1 80 9 120 5 S200 1 240 5 S300 9 320 5" /></svg>
+
+        <fieldset class="settings__group settings__themes">
+          <legend class="settings__label">Tema</legend>
+          {themeOptions.map((o) => (
+            <label class={`settings__theme settings__theme--${o.value}`}>
+              <input type="radio" name="tema" value={o.value} checked={o.value === 'system'} />
+              <span class="settings__swatch" aria-hidden="true"></span>
+              <span class="settings__theme-text">
+                <span class="settings__theme-name">{o.label}</span>
+                <span class="settings__hint">{o.hint}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+
+        <div class="settings__group settings__links">
+          <button type="button" class="settings__action" data-settings-tour>
+            <span class="settings__action-name">Ver la guía otra vez</span>
+            <span class="settings__hint">Surco te enseña la consola paso a paso.</span>
+          </button>
+          <button type="button" class="settings__action" data-settings-credits>
+            <span class="settings__action-name">Créditos</span>
+            <span class="settings__hint">El equipo y las tecnologías del proyecto.</span>
+          </button>
+        </div>
+      </div>
+    </dialog>
+    <script>
+      import '../scripts/settings';
+    </script>
   </body>
 </html>
