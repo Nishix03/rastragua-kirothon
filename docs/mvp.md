@@ -1,4 +1,4 @@
-# MVP · Surco Alerta
+# MVP · Ronda de Parcelas
 
 ## Decisión en los primeros 30 minutos
 
