@@ -1,0 +1,43 @@
+{
+  "scenarioId": "lluvias-lambayeque",
+  "name": "Lluvias intensas en Lambayeque",
+  "simulated": true,
+  "parcels": [
+    {
+      "id": "p01",
+      "name": "Parcela 01",
+      "crop": "Maíz",
+      "observations": {
+        "standingWater": true,
+        "recentHeavyRain": true,
+        "drainageLimited": true
+      },
+      "priority": "ALTA",
+      "reasons": ["STANDING_WATER", "RECENT_HEAVY_RAIN", "DRAINAGE_LIMITED"]
+    },
+    {
+      "id": "p02",
+      "name": "Parcela 02",
+      "crop": "Hortalizas",
+      "observations": {
+        "standingWater": false,
+        "recentHeavyRain": true,
+        "drainageLimited": false
+      },
+      "priority": "MEDIA",
+      "reasons": ["RECENT_HEAVY_RAIN"]
+    },
+    {
+      "id": "p03",
+      "name": "Parcela 03",
+      "crop": "Camote",
+      "observations": {
+        "standingWater": false,
+        "recentHeavyRain": false,
+        "drainageLimited": false
+      },
+      "priority": "BAJA",
+      "reasons": ["NO_SIGNALS"]
+    }
+  ]
+}

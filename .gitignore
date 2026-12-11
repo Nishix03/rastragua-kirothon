@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.astro/
+coverage/
+cdk.out/
+.env
+.env.*
+!.env.example
+*.log
+*.pem
+*.key
+.local/
