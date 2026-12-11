@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import BrandMark from '../layouts/BrandMark.astro';
+import scenario from '@contracts/scenario.example.json';
 import ParcelConsole from '../features/parcels/ParcelConsole';
 import '../styles/landing.css';
 
@@ -13,6 +14,17 @@ const route = [
   { title: 'Programa la inspección', text: 'Elige la parcela que va primero y programa su inspección en la consola.', link: 'Programar en la consola' },
 ];
 // Señales A, B y C encendidas según el escenario de ejemplo del contrato (alta: las tres; media: B; baja: ninguna).
+// Ficha de vista previa del hero: la primera parcela del escenario de ejemplo compartido con la API, tal cual.
+const first = scenario.parcels[0];
+const firstSignals = Object.values(first.observations);
+const preview = {
+  code: `P${first.name.replace(/\D/g, '')}`,
+  number: first.name.replace(/\D/g, ''),
+  crop: first.crop,
+  priority: first.priority.toLowerCase(),
+  on: firstSignals.filter(Boolean).length,
+  total: firstSignals.length,
+};
 const urgency = [
   { level: 'alta', label: 'Alta', from: 2, on: [true, true, true] },
   { level: 'media', label: 'Media', from: 0, on: [false, true, false] },
@@ -184,6 +196,15 @@ const parcels = [0, 1].flatMap((r) =>
               <span class="hero__tag hero__tag--before">Antes de la lluvia</span>
             </div>
           </div>
+          <a class="peek" href="#consola" style={`--px:${px(1360)};--py:${py(300)}`} data-dive>
+            <span class="peek__pin" aria-hidden="true"></span>
+            <span class="peek__card">
+              <span class="peek__head"><span class="peek__code">{preview.code}</span> · {preview.crop}</span>
+              <span class={`peek__priority peek__priority--${preview.priority}`}>Prioridad {preview.priority}</span>
+              <span class="peek__signals">{preview.on} de {preview.total} señales</span>
+              <span class="peek__go">Ver la parcela {preview.number} en la consola<span aria-hidden="true"> →</span></span>
+            </span>
+          </a>
         </div>
         <div class="hero__veil" aria-hidden="true"></div>
       </div>
@@ -264,6 +285,7 @@ const parcels = [0, 1].flatMap((r) =>
               )}
               {i === 2 && (
                 <div class="drop" aria-hidden="true">
+                  <span class="drop__kicker">Ficha de campo</span>
                   <svg class="drop__plot" viewBox="0 0 64 64" focusable="false">
                     <path d="M 17 13 H 47 L 59 51 H 5 Z" />
                     <path class="drop__furrow" d="M 14.16 22 C 23 19.8 29 24.8 37 23.2 C 42 22.2 45 21.7 49.84 22" />
@@ -305,7 +327,7 @@ const parcels = [0, 1].flatMap((r) =>
 
     <section id="consola" class="console surface--paper-deep" aria-label="Consola de inspección">
       <div class="console__inner">
-        <p class="kicker console__kicker"><span class="console__dot" aria-hidden="true"></span>03 · Consola</p>
+        <p class="kicker console__kicker"><span class="console__dot" aria-hidden="true"></span>04 · Consola</p>
         <ParcelConsole client:load mode={mode} apiBaseUrl={apiBaseUrl} />
       </div>
     </section>
@@ -337,13 +359,23 @@ const parcels = [0, 1].flatMap((r) =>
 
   // Barra de marca: visible solo cuando la portada ya quedó atrás.
   if (hero && bar) {
-    new IntersectionObserver(([entry]) => bar.classList.toggle('is-shown', !entry.isIntersecting), {
-      rootMargin: '-72px 0px 0px 0px',
-    }).observe(hero);
-  } else {
-    bar?.classList.add('is-shown');
+    // Oculta = fuera del árbol accesible y del orden de foco (inert), para no exponer dos enlaces a la consola.
+    new IntersectionObserver(
+      ([entry]) => {
+        const shown = !entry.isIntersecting;
+        bar.classList.toggle('is-shown', shown);
+        bar.inert = !shown;
+        if (shown) bar.removeAttribute('aria-hidden');
+        else bar.setAttribute('aria-hidden', 'true');
+      },
+      { rootMargin: '-72px 0px 0px 0px' },
+    ).observe(hero);
+  } else if (bar) {
+    bar.classList.add('is-shown');
+    bar.inert = false;
+    bar.removeAttribute('aria-hidden');
   }
-  // Ya en la consola, la píldora deja de invitar a abrirla y se convierte en «Volver arriba» (cambia también su nombre).
+  // Píldora de la barra: «Ir a la consola» en el cuaderno y «Volver arriba» ya en la consola. Nunca repite el «Abrir escenario» del hero.
   const barCta = bar?.querySelector<HTMLAnchorElement>('[data-bar-cta]');
   const barLabel = barCta?.querySelector<HTMLElement>('[data-bar-label]');
   const consoleSection = document.getElementById('consola');
@@ -353,7 +385,7 @@ const parcels = [0, 1].flatMap((r) =>
         const inConsole = entry.isIntersecting;
         barCta.classList.toggle('is-up', inConsole);
         barCta.setAttribute('href', inConsole ? '#inicio' : '#consola');
-        barLabel.textContent = inConsole ? 'Volver arriba' : 'Abrir escenario';
+        barLabel.textContent = inConsole ? 'Volver arriba' : 'Ir a la consola';
       },
       { rootMargin: '-40% 0px -40% 0px' },
     ).observe(consoleSection);
@@ -427,10 +459,12 @@ const parcels = [0, 1].flatMap((r) =>
     reduce.addEventListener('change', sync);
 
     // Transición hacia la consola: el campo se desatura y se cuadricula mientras la página se desplaza.
-    hero.querySelector('[data-dive]')?.addEventListener('click', () => {
-      if (reduce.matches) return;
-      hero.classList.add('is-diving');
-      window.setTimeout(() => hero.classList.remove('is-diving'), 1400);
-    });
+    hero.querySelectorAll('[data-dive]').forEach((link) =>
+      link.addEventListener('click', () => {
+        if (reduce.matches) return;
+        hero.classList.add('is-diving');
+        window.setTimeout(() => hero.classList.remove('is-diving'), 1400);
+      }),
+    );
   }
 </script>

@@ -237,6 +237,57 @@
   .hero__act { gap: var(--space-3); }
 }
 
+/* Vista previa del producto sobre la zona inundada (solo escritorio apaisado): pin de marca, línea guía y ficha mínima
+   con los datos de la primera parcela del escenario de ejemplo. Aparece tras el icon reveal y cede al plano con el scroll. */
+.peek { display: none; }
+@media (min-width: 900px) and (orientation: landscape) {
+  .peek {
+    position: absolute; z-index: 3; left: var(--px); top: var(--py); width: 0; height: 0; display: block;
+    color: var(--color-ink); text-decoration: none; opacity: calc(1 - var(--plan) * 2.2);
+  }
+  .peek::before { /* línea guía del pin a la ficha */
+    content: ''; position: absolute; left: -.5px; bottom: 26px; width: 1px; height: 3.25rem;
+    background: linear-gradient(180deg, rgba(255, 255, 255, .95), rgba(255, 255, 255, .35));
+  }
+  .peek__pin {
+    position: absolute; left: -12px; top: -30px; width: 24px; height: 24px; border-radius: 50% 50% 50% 0; rotate: -45deg;
+    background: var(--color-water); border: 2px solid var(--color-paper-light);
+    box-shadow: -2px 2px 10px rgba(0, 0, 0, .45);
+  }
+  .peek__pin::after { content: ''; position: absolute; inset: 6px; border-radius: 50%; background: var(--color-paper-light); }
+  .peek__card {
+    position: absolute; right: -2.75rem; bottom: calc(26px + 3.25rem); width: 17.5rem;
+    display: grid; grid-template-columns: 1fr auto; gap: .35rem .75rem; align-items: center;
+    padding: .8rem .95rem .75rem; border-radius: 10px;
+    background: linear-gradient(180deg, rgba(251, 248, 241, .97), rgba(243, 236, 223, .97));
+    border: 1px solid rgba(255, 255, 255, .7); box-shadow: 0 18px 40px -16px rgba(0, 0, 0, .7);
+    transition: translate var(--dur-3) var(--ease-out-expo), box-shadow var(--dur-3) var(--ease-out-expo);
+  }
+  .peek__head { font-family: var(--font-mono); font-size: .8125rem; font-weight: 600; letter-spacing: .04em; color: var(--color-ink); }
+  .peek__code { font-weight: 700; }
+  .peek__priority { justify-self: end; font-family: var(--font-mono); font-size: .6875rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase;
+    padding: .2rem .45rem; border-radius: 3px; color: var(--color-alta); border: 1px solid currentColor; }
+  .peek__priority--media { color: var(--color-media); }
+  .peek__priority--baja { color: var(--color-baja); }
+  .peek__signals { grid-column: 1 / -1; font-size: .875rem; color: var(--color-ink-soft); }
+  .peek__go { grid-column: 1 / -1; padding-top: .45rem; border-top: 1px dashed rgba(29, 42, 36, .2);
+    font-family: var(--font-mono); font-size: .75rem; font-weight: 600; letter-spacing: .02em; white-space: nowrap; color: var(--color-water-deep); }
+  .peek__go span { display: inline-block; transition: transform var(--dur-2) var(--ease-spring); }
+  .peek:hover .peek__card, .peek:focus-visible .peek__card { translate: 0 -3px; box-shadow: 0 24px 44px -16px rgba(0, 0, 0, .75); }
+  .peek:hover .peek__go span, .peek:focus-visible .peek__go span { transform: translateX(4px); }
+  .peek:focus-visible { outline: none; }
+  .peek:focus-visible .peek__card { outline: 3px solid #fff; outline-offset: 3px; }
+  .hero.is-diving .peek { opacity: 0; transition: opacity var(--dur-2); }
+  @media (prefers-reduced-motion: no-preference) {
+    .peek__card { animation: peek-in .6s var(--ease-out-expo) 1.15s both; }
+    .peek::before { transform-origin: bottom; animation: guide-in .4s var(--ease-out-expo) 1.05s both; }
+    .peek__pin { animation: peek-pin .5s var(--ease-spring) .95s both; }
+  }
+}
+@keyframes peek-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes guide-in { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+@keyframes peek-pin { from { opacity: 0; translate: 0 -14px; } to { opacity: 1; translate: 0 0; } }
+
 /* ───────────── Transiciones y cuaderno ───────────── */
 .kicker { display: inline-flex; align-items: center; gap: var(--space-2); font-family: var(--font-mono); font-size: .75rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--color-earth-dark); }
 
@@ -264,7 +315,7 @@
 @keyframes swell-a { to { -webkit-mask-position: 720px 0; mask-position: 720px 0; } }
 @keyframes swell-b { to { -webkit-mask-position: -960px 0; mask-position: -960px 0; } }
 
-.notebook { border-bottom: 1px solid var(--color-line); overflow: clip; }
+.notebook { overflow: clip; }
 .notebook__inner { max-width: var(--measure); margin: 0 auto; padding: calc(7.75rem + var(--space-5)) var(--space-4) var(--space-8); }
 .notebook__head { display: grid; gap: var(--space-6); margin-bottom: var(--space-7); }
 .notebook__title { display: grid; gap: var(--space-2); align-content: start; }
@@ -332,15 +383,21 @@
 .stack__dot.is-on { color: var(--color-paper-light); background: var(--color-water-deep); border: 1px solid var(--color-water-deep); box-shadow: 0 0 0 3px rgba(94, 116, 128, .18); }
 
 /* 03 · El pin de inspección cae sobre la parcela y deja ondas de agua. Estado base: el pin ya está en su sitio. */
-.drop { display: grid; grid-template-columns: auto minmax(0, 15rem); align-items: center; gap: var(--space-4); margin-top: var(--space-5); }
-.drop__plot { width: 9rem; height: 9rem; flex: none; overflow: visible; }
+.drop {
+  position: relative; display: grid; justify-items: center; gap: var(--space-3); width: min(100%, 24rem); margin-top: var(--space-5);
+  padding: var(--space-4) var(--space-5) var(--space-5); border-radius: var(--radius-3); rotate: .6deg;
+  background: linear-gradient(180deg, #fffdf8, #fbf6ea); border: 1px solid rgba(29, 42, 36, .1);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .8) inset, 0 20px 34px -22px rgba(29, 42, 36, .5);
+}
+.drop__kicker { justify-self: start; font-family: var(--font-mono); font-size: .6875rem; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: var(--color-earth-dark); }
+.drop__plot { width: min(100%, 13rem); height: auto; aspect-ratio: 1; overflow: visible; }
 .drop__plot path { fill: none; stroke: var(--color-ink); stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .drop__plot .drop__furrow { stroke: var(--color-olive); stroke-width: 1.8; }
 .drop__pin path { fill: var(--color-water); stroke: var(--color-ink); stroke-width: 2; }
 .drop__pin circle { fill: var(--color-paper-light); }
 .drop__ripple { fill: none; stroke: var(--color-water); stroke-width: 1.2; opacity: .5; transform-box: fill-box; transform-origin: center; }
 .drop__ripple--2 { transform: scale(1.6); opacity: .25; }
-.drop__caption { font-family: var(--font-mono); font-size: .8125rem; line-height: 1.5; letter-spacing: .02em; color: var(--color-ink-soft); text-wrap: balance; }
+.drop__caption { font-family: var(--font-mono); font-size: .8125rem; line-height: 1.5; letter-spacing: .02em; color: var(--color-ink-soft); text-align: center; text-wrap: balance; padding-top: var(--space-2); border-top: 1px dashed rgba(29, 42, 36, .18); width: 100%; }
 .notebook__list { display: grid; gap: var(--space-7); margin-top: var(--space-6); }
 .sheet { display: flex; flex-direction: column; gap: var(--space-3); max-width: 22rem; }
 .sheet--a { rotate: -1.5deg; }
@@ -366,7 +423,14 @@
 
 /* ───────────── Consola: antesala mínima, la consola pinta su propio título ───────────── */
 .console { scroll-margin-top: 4.5rem; }
-.console__inner { position: relative; max-width: var(--measure); margin: 0 auto; padding: var(--space-6) var(--space-4) var(--space-8); }
+.console__inner { position: relative; max-width: var(--measure); margin: 0 auto; padding: var(--space-7) var(--space-4) var(--space-8); }
+/* Pliegue entre el cuaderno y la consola: el borde rasgado de la hoja cae sobre un papel más profundo con sombra. */
+.console { box-shadow: inset 0 26px 28px -26px rgba(29, 42, 36, .38); }
+.console::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 18px; z-index: 0; pointer-events: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='18' viewBox='0 0 600 18' preserveAspectRatio='none'%3E%3Cpath fill='%23e3dbcc' d='M0 0H600V9.3L594 11.2L579 9.4L564 12.5L542 12.4L533 10.0L515 8.1L500 8.2L482 7.8L473 11.3L458 12.1L443 10.7L428 7.6L416 12.6L404 9.5L386 10.3L371 10.0L349 8.4L327 11.0L318 7.7L303 11.5L281 7.7L269 9.2L247 10.8L235 9.0L223 10.9L214 13.8L205 11.1L183 13.6L161 11.4L149 7.9L127 10.0L105 8.7L96 10.0L87 8.5L65 7.4L43 7.7L21 7.5L12 9.8L0 9.3Z'/%3E%3C/svg%3E") 0 0 / 600px 18px repeat-x;
+  filter: drop-shadow(0 3px 2px rgba(29, 42, 36, .16));
+}
 .console__kicker { margin: 0 0 var(--space-4) calc(var(--space-4) - .3rem); }
 .console__dot { width: .8rem; height: .8rem; border-radius: 50% 50% 50% 0; rotate: -45deg; background: var(--color-water-deep); box-shadow: 0 0 0 4px rgba(94, 116, 128, .18); }
 
@@ -392,6 +456,7 @@
   .route__stop--1, .route__stop--3 { display: grid; grid-template-columns: minmax(0, 34rem) minmax(18rem, 24rem); grid-template-rows: auto auto 1fr; column-gap: var(--space-8); align-items: start; }
   .route__stop--1 > :not(.stack), .route__stop--3 > :not(.drop):not(.route__num) { grid-column: 1; }
   .route__stop--1 .stack, .route__stop--3 .drop { grid-column: 2; grid-row: 1 / span 3; margin-top: 0; }
+  .route__stop--3 { grid-template-columns: minmax(0, 30rem) minmax(20rem, 24rem); }
   .route__stop--1 .route__link, .route__stop--3 .route__link { justify-self: start; }
   .notebook__list { grid-template-columns: repeat(3, 1fr); align-items: start; gap: var(--space-6); }
   .sheet { max-width: none; margin-left: 0; }
