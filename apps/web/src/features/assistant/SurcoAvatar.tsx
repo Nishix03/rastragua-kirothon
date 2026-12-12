@@ -56,8 +56,11 @@ function usePrefersReduced() {
   return reduced;
 }
 
-export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interactive = false, blink = true, sheet, frame = 0 }: {
-  sheet?: 'guia' | 'voz'; frame?: number;
+const moods: AvatarMood[] = ['idle', 'greeting', 'thinking', 'explaining', 'success', 'warning'];
+const tileSize = { chat: 160, guia: 192, voz: 224 };
+
+export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interactive = false, blink = true, sheet = 'chat', frame = moods.indexOf(mood) }: {
+  sheet?: 'guia' | 'voz' | 'chat'; frame?: number;
   mood?: AvatarMood; size?: number; className?: string;
   /** Parallax con el puntero (solo escritorio con puntero fino y sin reduced-motion). */
   interactive?: boolean;
@@ -166,11 +169,12 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
       <span className="sv-avatar__float">
         <span className="sv-avatar__tilt">
           {!illustrated && status !== 'ok' ? <FallbackPin /> : null}
-          {sheet && <span className="sv-sprite" data-sheet={sheet} data-frame={frame} hidden={!illustrated}>
-            <img key={sheet} src={`/assistant/surco-${sheet}.webp`} width={sheet === 'guia' ? 648 : 900} height={sheet === 'guia' ? 432 : 600} alt="" draggable={false}
-              decoding="async" onLoad={() => setReadySheet(sheet)} onError={() => setReadySheet(undefined)}
-              style={{ transform: `translate(${-(frame % 3) * 100 / 3}%, ${-Math.floor(frame / 3) * 50}%)` }} />
-          </span>}
+          <span className="sv-sprite" data-sheet={sheet} data-frame={frame} hidden={!illustrated}
+            style={{ '--sprite-row': `${-frame * 100 / 6}%` } as CSSProperties}>
+            <img key={sheet} src={`/assistant/surco-${sheet}-24.webp`} width={tileSize[sheet] * 4} height={tileSize[sheet] * 6}
+              alt="" draggable={false} decoding="async" fetchPriority={sheet === 'chat' ? 'low' : 'auto'}
+              onLoad={() => setReadySheet(sheet)} onError={() => setReadySheet(undefined)} />
+          </span>
           {!illustrated && useImages ? keys.map(k => <img key={k} className={`sv-avatar__img${k === shown ? ' is-shown' : ''}`} src={AVATAR_ASSETS[k].src} srcSet={AVATAR_ASSETS[k].srcSet} sizes={`${size}px`} alt=""
             width={size} height={size} draggable={false}
             decoding={k === 'idle' ? 'sync' : 'async'} loading={k === 'idle' ? 'eager' : 'lazy'}

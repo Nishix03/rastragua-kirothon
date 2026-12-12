@@ -121,7 +121,7 @@ describe('AssistantDock · saludo y montaje diferido', () => {
   });
 });
 
-describe('AssistantDock · cabecera y espacio reservado', () => {
+describe('AssistantDock · cabecera y ventana flotante', () => {
   it('la pastilla de la cabecera abre el panel y Escape le devuelve el foco', async () => {
     const { user } = setup();
     const pill = await screen.findByRole('button', { name: /Pregúntale a Surco\s*, abrir desde la cabecera/ });
@@ -130,8 +130,8 @@ describe('AssistantDock · cabecera y espacio reservado', () => {
     expect(document.documentElement.style.getPropertyValue('--surco-dock-w')).toBe('');
     await user.click(pill);
     await screen.findByRole('dialog', { name: 'Surco' });
-    expect(document.documentElement.dataset.surco).toBe('dock');
-    expect(document.documentElement.style.getPropertyValue('--surco-dock-w')).toBe(`${Math.round(Math.min(27 * 16, window.innerWidth - 40) + 20)}px`);
+    expect(document.documentElement.dataset.surco).toBe('floating');
+    expect(document.documentElement.style.getPropertyValue('--surco-dock-w')).toBe('');
     await user.click(screen.getByRole('button', { name: 'Ampliar el asistente' }));
     expect(document.documentElement.dataset.surco).toBe('immersive');
     await user.keyboard('{Escape}');
@@ -218,7 +218,7 @@ describe('AssistantDock · acciones directas y límites', () => {
 
   it('fuera de alcance responde con honestidad', async () => {
     const { user, schedule } = setup();
-    await openAndAsk(user, '¿Va a llover mañana?');
+    await openAndAsk(user, '¿Qué temperatura hace?');
     expect(await screen.findByText('Fuera de mi alcance', {}, LONG)).toBeInTheDocument();
     expect(schedule).not.toHaveBeenCalled();
   });

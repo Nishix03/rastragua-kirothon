@@ -5,9 +5,6 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import VoiceOrb, { turnOf } from '../src/features/assistant/VoiceOrb';
 
 beforeAll(() => {
-  // jsdom no implementa el diálogo modal ni matchMedia.
-  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.setAttribute('open', ''); };
-  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.removeAttribute('open'); };
   window.matchMedia ??= ((query: string) => ({ matches: false, media: query, onchange: null,
     addEventListener: () => { }, removeEventListener: () => { }, addListener: () => { }, removeListener: () => { },
     dispatchEvent: () => false })) as unknown as typeof window.matchMedia;
@@ -23,6 +20,15 @@ function setup(phase: string, line = '') {
 }
 
 describe('VoiceOrb', () => {
+  it('integra la voz sin modal y devuelve el control al chat con Escape', () => {
+    const { stop } = setup('Abriendo…');
+    const room = screen.getByRole('region', { name: /Conversación por voz/ });
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(room).toHaveFocus();
+    fireEvent.keyDown(room, { key: 'Escape' });
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
   it('traduce las fases de live-voice al turno visible', () => {
     expect(turnOf('Abriendo el micrófono…')).toBe('open');
     expect(turnOf('Te escucho · Haz una pausa para enviar')).toBe('listen');
@@ -39,7 +45,7 @@ describe('VoiceOrb', () => {
     expect(container.querySelector('.vr')).toHaveAttribute('data-state', 'listen');
     expect(orb.current).toHaveClass('vr-pond');
     expect(screen.getByRole('button', { name: 'Interrumpir' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Terminar conversación' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Volver al chat' })).toBeEnabled();
     // Surco v3 en lugar de la esfera.
     expect(container.querySelector('.sv-avatar')).not.toBeNull();
   });
@@ -57,7 +63,7 @@ describe('VoiceOrb', () => {
     expect(screen.getByText('Surco', { selector: '.vr-caption__who' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Interrumpir' }));
     expect(interrupt).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByRole('button', { name: 'Terminar conversación' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Volver al chat' }));
     expect(stop).toHaveBeenCalledTimes(1);
   });
 });

@@ -180,24 +180,23 @@ test('en móvil la ficha se abre como hoja inferior sin salir del plano', async 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
-test('con el dock de Surco abierto (≥ 1280 px) la consola cede sitio sin solaparse', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'El dock que empuja solo existe en escritorio ancho.');
+test('mover a Surco no desplaza el plano ni la ficha', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Arrastre de escritorio.');
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/#consola');
+  const launcher = page.locator('.sv-launcher[data-ready=true]');
+  await expect(launcher).toBeVisible();
   const consoleBox = page.locator('.parcel-console');
-  await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
-  // El dock se monta en diferido y publica su modo al montarse: se espera a que esté listo antes de forzarlo.
-  await expect(page.locator('[data-ready="true"]').first()).toBeAttached();
-  await page.evaluate(() => { document.documentElement.dataset.surco = 'dock'; });
-  await expect(consoleBox).toHaveClass(/is-docked/);
-  const reserve = 28 * 16;
-  await expect.poll(() => consoleBox.evaluate(el => Math.round(el.getBoundingClientRect().right))).toBeLessThanOrEqual(1440 - reserve);
-  // El plano y la ficha siguen lado a lado.
-  const map = await page.getByRole('region', { name: 'Plano de parcelas' }).boundingBox();
-  const sheet = await page.getByRole('region', { name: 'Parcela 01', exact: true }).boundingBox();
-  expect(sheet!.x).toBeGreaterThan(map!.x + map!.width - 1);
-  await page.evaluate(() => { document.documentElement.dataset.surco = 'immersive'; });
-  await expect(consoleBox).not.toHaveClass(/is-docked/);
+  const initial = (await consoleBox.boundingBox())!;
+  await launcher.click();
+  await page.locator('.sv-head__name').hover();
+  await page.mouse.down();
+  await page.mouse.move(200, 120, { steps: 5 });
+  await page.mouse.up();
+  const after = (await consoleBox.boundingBox())!;
+  expect(after.width).toBe(initial.width);
+  expect(after.x).toBe(initial.x);
+  expect((await page.locator('.sv-panel').boundingBox())!.x).toBeLessThan(300);
 });
 
 test('las texturas esperan al reposo en móvil y a la vista del plano en escritorio', async ({ page, isMobile }) => {

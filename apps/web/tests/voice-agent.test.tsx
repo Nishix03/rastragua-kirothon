@@ -68,7 +68,7 @@ async function openPanel(user: ReturnType<typeof userEvent.setup>) {
 }
 async function openVoiceMode(user: ReturnType<typeof userEvent.setup>) {
   const dialog = await openPanel(user);
-  await user.click(within(dialog).getByRole('button', { name: 'Hablar con Surco' }));
+  await user.click(within(dialog).getByRole('button', { name: 'Voz por turnos' }));
   const view = await within(dialog).findByRole('region', { name: 'Modo voz con Surco' }, LONG);
   return { dialog, view };
 }

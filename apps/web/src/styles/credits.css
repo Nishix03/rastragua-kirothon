@@ -647,3 +647,17 @@
     transition: none;
   }
 }
+.credits__surco-img { overflow: hidden; }
+.credits__surco-img img {
+  width: 400%;
+  height: 600%;
+  max-width: none;
+  transform: translate(-75%, -16.666667%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .credits[open] .credits__surco-img img { animation: credits-frames .8s steps(3, end) .2s backwards; }
+}
+@keyframes credits-frames {
+  from { transform: translate(0, -16.666667%); }
+  to { transform: translate(-75%, -16.666667%); }
+}

@@ -51,11 +51,9 @@
   scroll-margin-top: 2rem;
 }
 
-/* El parte de lluvia y las parcelas ceden el mismo espacio al dock de Surco. */
 .console__intro,
 .parcel-console {
-  margin-left: calc(max(0px, (100% - 88rem) / 2) - var(--pc-dock-pull, 0px));
-  margin-right: calc(max(0px, (100% - 88rem) / 2) + var(--pc-dock-push, 0px));
+  margin-inline: auto;
   max-width: 88rem;
 }
 
@@ -1945,7 +1943,7 @@
 /* Tableta y escritorio: el plano manda (map-first); la cola va debajo en fila y la ficha, con su acción en el flujo, acompaña fija al lado. */
 @container pc (min-width: 44rem) {
 
-  /* Una sola plantilla con columna lateral fluida (cqi): abrir el dock no cambia de plantilla, solo encoge con continuidad. */
+  /* Una sola plantilla con columna lateral fluida (cqi): la ficha se adapta al ancho disponible. */
   .pc-workspace {
     grid-template-columns: minmax(0, 1fr) clamp(16rem, 32cqi, 21.5rem);
     grid-template-areas: 'map side' 'queue side';
@@ -2640,54 +2638,6 @@
   }
 }
 
-/* ── Dock de Surco que empuja (≥ 1280 px): plano y ficha lado a lado, ficha fija y botón a la vista ── */
-@container pc (min-width: 40rem) {
-  .parcel-console.is-docked .pc-workspace {
-    grid-template-columns: minmax(0, 1fr) clamp(16rem, 32cqi, 21.5rem);
-    grid-template-areas: 'map side' 'queue side';
-    grid-template-rows: auto 1fr;
-    column-gap: clamp(1rem, 2.6cqi, 1.75rem);
-  }
-
-  .parcel-console.is-docked .pc-side {
-    position: sticky;
-    top: var(--pc-safe-top);
-  }
-
-  .parcel-console.is-docked .pc-list {
-    grid-template-columns: repeat(auto-fill, minmax(11.5rem, 1fr));
-  }
-
-  .parcel-console.is-docked .pc-layer__label {
-    font-size: .8125rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .console__intro,
-  .parcel-console {
-    transition: none;
-  }
-}
-
-/* Con el dock abierto, capas con nombre corto para que quepan en una fila. */
-.parcel-console.is-docked .pc-layers__title {
-  display: none;
-}
-
-.parcel-console.is-docked .pc-layer__full {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
-.parcel-console.is-docked .pc-layer__tiny {
-  display: inline;
-}
-
 /* Chips del resumen en móvil: compactos y en una sola fila. */
 @container pc (max-width: 43.99rem) {
   .pc-tally {
@@ -2978,11 +2928,6 @@
 
 .pc-nowrap {
   white-space: nowrap;
-}
-
-/* Con el dock, margen interior más justo para no caer en la disposición móvil a 1280 px. */
-.parcel-console.is-docked {
-  --pc-pad: 1.25rem;
 }
 
 /* ── Texturas cenitales en el plano (fotografía bajo el esquema) ──────────── */
@@ -3756,5 +3701,33 @@
   body:has(> .tour-overlay) .parcel-console[data-view="map"] .pc-head {
     position: relative;
     top: auto;
+  }
+}
+
+.pc-locate {
+  display: flex;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline: .9rem;
+  margin-block: .5rem;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  color: var(--pc-ink);
+  background: var(--pc-sheet);
+  font: 700 .94rem var(--pc-sans);
+}
+.pc-locate__arrow { width: 1rem; height: 1rem; }
+@media (max-width: 47.99rem) {
+  .parcel-console :is(.pc-reasons-toggle, .pc-views__tab, .pc-layer, .pc-peek) { min-height: 44px; }
+  .parcel-console :is(.pc-item, .pc-layer, .pc-locate, .pc-views__tab, .pc-peek, .pc-cta) {
+    touch-action: manipulation;
+    scroll-margin-block: calc(var(--pc-head-h, 10rem) + 4rem) calc(var(--pc-actionbar-rest, 8rem) + 1rem);
+  }
+  .parcel-console :is(.pc-item, .pc-layer, .pc-locate, .pc-views__tab, .pc-peek, .pc-cta):focus-visible {
+    outline: 3px solid var(--pc-ink);
+    outline-offset: -4px;
   }
 }

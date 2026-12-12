@@ -33,20 +33,29 @@
   76% { transform: translateY(-1.5%) rotate(2deg); }
 }
 
-/* Cambios discretos entre las dos poses de cada turno, sin interpolar el atlas. */
+/* Cada turno combina dos filas. Se mantiene la pose de escucha entre asentimientos. */
 @media (prefers-reduced-motion: no-preference) {
-  .sv-avatar:not(.motion-off) .sv-sprite[data-sheet='voz'][data-frame='1'] img {
-    animation: voz-asiente 3.4s step-end infinite;
-  }
-  .sv-avatar:not(.motion-off) .sv-sprite[data-sheet='voz'][data-frame='4'] img {
-    animation: voz-enfatiza 2.4s step-end infinite;
-  }
+  .sv-sprite[data-sheet='voz'][data-frame='1'] img { animation: voz-asiente 3.4s step-end infinite; }
+  .sv-sprite[data-sheet='voz'][data-frame='4'] img { animation: voz-enfatiza 2.4s step-end infinite; }
+  .sv-sprite[data-sheet='voz'][data-frame='3'] img { animation: sv-frames 1.2s steps(3, end) infinite alternate; }
 }
 @keyframes voz-asiente {
-  0%, 70%, 100% { transform: translate(-33.333333%, 0); }
-  62% { transform: translate(-66.666667%, 0); }
+  0% { transform: translate(0, -16.666667%); }
+  5% { transform: translate(-25%, -16.666667%); }
+  10% { transform: translate(-50%, -16.666667%); }
+  15%, 85% { transform: translate(-75%, -16.666667%); }
+  58% { transform: translate(0, -33.333333%); }
+  63%, 80% { transform: translate(-25%, -33.333333%); }
+  68%, 75% { transform: translate(-50%, -33.333333%); }
+  71% { transform: translate(-75%, -33.333333%); }
 }
 @keyframes voz-enfatiza {
-  0%, 77%, 100% { transform: translate(-33.333333%, -50%); }
-  54% { transform: translate(-66.666667%, -50%); }
+  0% { transform: translate(0, -66.666667%); }
+  10% { transform: translate(-25%, -66.666667%); }
+  20% { transform: translate(-50%, -66.666667%); }
+  30% { transform: translate(-75%, -66.666667%); }
+  50% { transform: translate(0, -83.333333%); }
+  60% { transform: translate(-25%, -83.333333%); }
+  70%, 90% { transform: translate(-50%, -83.333333%); }
+  80% { transform: translate(-75%, -83.333333%); }
 }
