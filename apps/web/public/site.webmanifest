@@ -42,6 +42,7 @@
     }
   ],
   "shortcuts": [
+    { "name": "Mi agenda", "url": "/#agenda", "description": "Fechas y recordatorios de visitas a parcelas." },
     {
       "name": "Parte de lluvia",
       "short_name": "Lluvia",

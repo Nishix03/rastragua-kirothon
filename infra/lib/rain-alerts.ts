@@ -1,4 +1,6 @@
-import { Duration } from 'aws-cdk-lib';
+import { CfnScheduleGroup } from 'aws-cdk-lib/aws-scheduler';
+import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
+import { Duration, Stack } from 'aws-cdk-lib';
 import { Construct } from 'constructs';
 import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { Code, Function, Runtime } from 'aws-cdk-lib/aws-lambda';
@@ -28,6 +30,26 @@ export function rainAlerts(scope: Construct, api: HttpApi, assets: string, origi
   seed.grantRead(worker);
   api.addRoutes({ path: '/v1/rain', methods: [HttpMethod.POST],
     integration: new HttpLambdaIntegration('RainEndpoint', worker, {timeout: Duration.seconds(12)}) });
+  const stack = Stack.of(scope);
+  const group = new CfnScheduleGroup(scope, 'VisitSchedules');
+  const role = new Role(scope, 'VisitDeliveryRole', {
+    assumedBy: new ServicePrincipal('scheduler.amazonaws.com', {
+      conditions: { StringEquals: { 'aws:SourceAccount': stack.account, 'aws:SourceArn': group.attrArn } },
+    }),
+  });
+  worker.grantInvoke(role);
+  worker.addEnvironment('VISIT_GROUP', group.ref);
+  worker.addEnvironment('VISIT_ROLE', role.roleArn);
+  worker.addToRolePolicy(new PolicyStatement({
+    actions: ['scheduler:CreateSchedule', 'scheduler:DeleteSchedule'],
+    resources: [stack.formatArn({ service: 'scheduler', resource: 'schedule', resourceName: group.ref + '/visit-*' })],
+  }));
+  worker.addToRolePolicy(new PolicyStatement({
+    actions: ['iam:PassRole'], resources: [role.roleArn],
+    conditions: { StringEquals: { 'iam:PassedToService': 'scheduler.amazonaws.com' } },
+  }));
+  api.addRoutes({ path: '/v1/agenda', methods: [HttpMethod.POST],
+    integration: new HttpLambdaIntegration('VisitEndpoint', worker, { timeout: Duration.seconds(20) }) });
   new Rule(scope, 'RainEveryHalfHour', {
     schedule: Schedule.rate(Duration.minutes(30)),
     targets: [new LambdaFunction(worker, {event: RuleTargetInput.fromObject({source:'surco.schedule'}),retryAttempts:1})],

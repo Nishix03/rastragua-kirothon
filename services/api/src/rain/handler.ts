@@ -1,7 +1,8 @@
+import { agenda, remind } from './agenda';
 import { createECDH, createHash, randomUUID } from "node:crypto";
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, DeleteCommand, PutCommand, UpdateCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
+import { DynamoDBDocumentClient, GetCommand, DeleteCommand, PutCommand, UpdateCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
 import { sendNotification, type PushSubscription } from "web-push";
 import { forecast, location, placeName, type Point } from "./forecast";
 
@@ -12,7 +13,7 @@ const hash = (key: string) => createHash("sha256").update(key).digest("hex");
 const seconds = () => Math.floor(Date.now() / 1000);
 type Subscriber = { pk: string; subscription: PushSubscription; point: Point; expires: number;
   lastSent?: number; level?: number; version: string };
-type Request = { source?: string; headers?: Record<string,string>; body?: string; requestContext?: { http?: {sourceIp?:string} } };
+type Request = { rawPath?: string; pk?: string; version?: string; at?: number; source?: string; headers?: Record<string,string>; body?: string; requestContext?: { http?: {sourceIp?:string} } };
 type Vapid = { publicKey: string; privateKey: string; subject: string };
 let vapid: Vapid | undefined;
 async function keys() {
@@ -89,28 +90,67 @@ async function dispatch() {
 function response(statusCode:number, body:object = {}) {
   return { statusCode, headers: {"Content-Type":"application/json","Cache-Control":"no-store"}, body:JSON.stringify(body) };
 }
-export async function handler(event:Request) {
-  if (event.source === "surco.schedule" && !event.requestContext) return dispatch();
-  const ip = event.requestContext?.http?.sourceIp;
-  if (!ip || event.headers?.origin !== origin || !event.body || event.body.length > 4096) return response(403);
-  let body;
-  try {body=JSON.parse(event.body);} catch {return response(400);}
-  if (body?.action === "config") return response(200,{publicKey:(await keys()).publicKey});
-  if (!validSubscription(body?.subscription)) return response(400);
-  const {endpoint,keys: { p256dh,auth }} = body.subscription;
-  const pk = "sub:" + hash(endpoint+"|"+auth);
-  if (body.action==="unsubscribe") { await forget(pk); return response(200); }
-  const point = location(body.point);
-  if (body.action!=="subscribe" || !point) return response(400);
+async function allowed(ip: string) {
   const day = Math.floor(seconds()/86400);
   try {
     await db.send(new UpdateCommand({TableName:table,Key:{pk:"limit:"+hash(day+ip)},
       UpdateExpression:"SET expires = :ttl ADD attempts :one", ConditionExpression:"attribute_not_exists(attempts) OR attempts < :max",
       ExpressionAttributeValues:{":ttl":(day+2)*86400,":one":1,":max":50}}));
   } catch (error) {
-    if ((error as Error).name === "ConditionalCheckFailedException") return response(429);
+    if ((error as Error).name === "ConditionalCheckFailedException") return false;
     throw error;
   }
-  await db.send(new PutCommand({ TableName:table, Item:{pk,versionId:randomUUID(),subscription:{endpoint,keys:{p256dh,auth}},point,expires:seconds()+90*86400} }));
-  return response(200);
+  return true;
+}
+
+export async function handler(event:Request, context?: {invokedFunctionArn:string}) {
+  if (!event.requestContext && event.source === 'surco.schedule') return dispatch();
+  if (!event.requestContext && event.source === 'surco.visit') {
+    return remind(db, event, async (sub, parcel, at) => {
+      await sendNotification(sub, JSON.stringify({ kind: 'visit', parcel, at }), {
+        vapidDetails: await keys(), urgency: 'high', TTL: 3600, timeout: 6000, topic: 'visit-' + parcel + '-' + at,
+      });
+    });
+  }
+  const ip = event.requestContext?.http?.sourceIp;
+  if (!ip || event.headers?.origin !== origin || !event.body || event.body.length > 4096) return response(403);
+  let body;
+  try {body=JSON.parse(event.body);} catch {return response(400);}
+  if (!body || typeof body !== 'object') return response(400);
+  if (body.subscription !== undefined) {
+    if (!validSubscription(body.subscription)) return response(400);
+    const {endpoint,keys:{p256dh,auth}} = body.subscription;
+    body.subscription = {endpoint,keys:{p256dh,auth}};
+  }
+  if (event.rawPath === '/v1/agenda' && context) {
+    return agenda(db, body, context.invokedFunctionArn, () => allowed(ip), response);
+  }
+  if (body.action === 'config') return response(200,{publicKey:(await keys()).publicKey});
+  if (!body.subscription) return response(400);
+  const sub = body.subscription as PushSubscription;
+  const pk = 'sub:' + hash(sub.endpoint+'|'+sub.keys.auth);
+  if (body.action === 'unsubscribe') { await forget(pk); return response(200); }
+  const {Item} = await db.send(new GetCommand({TableName:table, Key:{pk}, ConsistentRead:true}));
+  const active = !!Item && Item.expires > seconds();
+  if (body.action === 'status') return response(200,{active,expires:active ? Item.expires : 0});
+  if (!await allowed(ip)) return response(429);
+  if (body.action === 'test' && active) {
+    try {
+      await sendNotification(sub,JSON.stringify({kind:'test'}),{vapidDetails:await keys(),TTL:120,timeout:6000,topic:'surco-test'});
+      return response(200,{accepted:true});
+    } catch (error) {
+      if ([404,410].includes((error as {statusCode:number}).statusCode)) {
+        await forget(pk,Item.versionId);
+        return response(410);
+      }
+      return response(503);
+    }
+  }
+  const point = location(body.point);
+  if (body.action !== 'subscribe' || !point) return response(400);
+  const same = active && Item.point.lat === point.lat && Item.point.lon === point.lon;
+  const expires = seconds()+90*86400;
+  await db.send(new PutCommand({ TableName:table, Item:{pk, versionId:randomUUID(),subscription:sub,point,expires,
+    ...(same && Item.lastSent ? {lastSent: Item.lastSent, level: Item.level} : {})} }));
+  return response(200,{expires});
 }

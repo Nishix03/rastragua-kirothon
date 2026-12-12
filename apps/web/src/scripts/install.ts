@@ -27,15 +27,25 @@ buttons.forEach(btn => btn.onclick = async () => {
     buttons.forEach(b=>delete b.dataset.installReady);
     await event.prompt();
     const choice = await event.userChoice?.catch(()=>undefined);
-    if (choice?.outcome === 'accepted') say(btn, 'Listo: Rastragua queda en tu pantalla de inicio, con avisos de lluvia.');
+    if (choice?.outcome === 'accepted') say(btn, 'Rastragua instalada. Puedes activar los avisos en el parte de lluvia.');
   } else {
     say(btn, /iPhone|iPad|iPod/.test(navigator.userAgent)
       ? 'En Safari, toca Compartir y luego «Agregar a inicio». Rastragua se abrirá como app.'
       : 'Abre el menú del navegador y elige «Instalar aplicación» o «Añadir a pantalla de inicio».');
   }
 });
+// La consola solo se hidrata al entrar en la ventana.
+function revealAgenda() {
+  if (/^#agenda(?:-p0[1-3])?$/.test(location.hash)) document.getElementById('consola')?.scrollIntoView();
+}
+revealAgenda();
+window.addEventListener('hashchange',revealAgenda);
 if('serviceWorker' in navigator && import.meta.env.PROD){
   navigator.serviceWorker.addEventListener('message',e=>{
+    if (typeof e.data === 'string' && /^agenda-p0[1-3]$/.test(e.data)) {
+      if (location.hash === '#'+e.data) window.dispatchEvent(new Event('hashchange'));
+      else location.hash=e.data;
+    }
     if(e.data==='open-rain'){
       location.hash='lluvia';
       document.getElementById('lluvia')?.scrollIntoView();

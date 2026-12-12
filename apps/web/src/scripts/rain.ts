@@ -1,16 +1,21 @@
 import { chiclayo, forecast, location, placeName, rainLevel, type Point } from '../../../../services/api/src/rain/forecast';
+import { manager, enablePush, pushCapable, postNotice, NoticeError } from '../lib/web-push';
 import { currentZone, zoneKey, selectedZone } from '../lib/rain-location';
 
 const byId = (id: string) => document.getElementById('rain-' + id)!;
 const root = document.getElementById('lluvia')!;
-const base = root.dataset.api?.replace(/\/+$/, '');
+const opt = byId('optin');
+const test = byId('test') as HTMLButtonElement;
+const locate = byId('locate') as HTMLButtonElement;
+const choice = 'rastragua.rain.gps';
+const post = (body: object) => postNotice('rain', body);
 const note = byId('note');
 const details = byId('details');
 const notify = byId('notify') as HTMLButtonElement;
 const gps = byId('gps') as HTMLButtonElement;
 const frame = byId('frame');
 const open = byId('open');
-const subKey = 'rastragua.rain.until';
+
 const localTime = new Intl.DateTimeFormat('es-PE', {hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 // Presentación: nombre del nivel y frase de cuándo llega o para la lluvia (umbral leve, 50 %).
 const levelName = ['Sin alerta', 'Alerta leve', 'Alerta alta'];
@@ -36,7 +41,10 @@ function expand(show: boolean) {
   open.setAttribute('aria-expanded',String(show));
   if (!show) frame.replaceChildren();
 }
-open.onclick = () => expand(details.hidden);
+open.onclick = () => {
+  if (!details.hidden) note.textContent='';
+  expand(details.hidden);
+};
 if (window.location.hash === '#lluvia') expand(true);
 window.addEventListener('hashchange', () => {if (window.location.hash === '#lluvia') expand(true)});
 
@@ -90,58 +98,54 @@ async function refresh() {
   }
 }
 byId('refresh').onclick = () => { void refresh(); };
-async function post(body: object) {
-  if (!base) throw new Error('Sin API');
-  const result = await fetch(base+'/v1/rain', {method:'POST', headers:{'Content-Type':'application/json'},
-    body:JSON.stringify(body),signal:AbortSignal.timeout(15000)});
-  if (!result.ok) throw new Error('Sin servicio');
-  return result.json();
-}
 function renderPush(value: boolean) {
   enabled = value;
+  test.hidden = !value;
   notify.textContent = value ? 'Desactivar avisos' : 'Activar avisos';
   notify.setAttribute('aria-pressed',String(value));
 }
-const supports = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
-async function manager() {
-  const ready = await Promise.race([navigator.serviceWorker.ready,
-    new Promise<never>((_,reject)=>setTimeout(()=>reject(new Error('Sin conexión')),9000))]);
-  return ready.pushManager;
+const save = (subscription:PushSubscription, point:Point) => post({action:'subscribe',subscription,point});
+function preference(value: string) {
+  try {localStorage.setItem(choice, value);} catch { /* sesión privada */ }
+  opt.hidden = true;
 }
-async function save(subscription:PushSubscription, point:Point) {
-  await post({action:'subscribe',subscription,point});
-  localStorage.setItem(subKey,String(Date.now()+90*86400000));
-}
-async function change(point:Point, reset=false) {
+byId('skip').onclick = () => preference('off');
+async function change(point:Point, reset=false, automatic=false) {
   if (pending) return;
   pending = true;
   try {
-    if (enabled) {
+    if (enabled && (zone.lat !== point.lat || zone.lon !== point.lon)) {
       const sub = await (await manager()).getSubscription();
       if (sub) await save(sub,point); else renderPush(false);
     }
     if (reset) localStorage.removeItem(zoneKey); else localStorage.setItem(zoneKey,JSON.stringify(point));
+    preference(reset ? 'off' : 'on');
     zone = point;
     frame.replaceChildren();
-    note.textContent = enabled ? 'Zona de avisos actualizada.' : '';
-    expand(true);
+    if (!automatic) {
+      note.textContent = enabled ? 'Zona de avisos actualizada.' : 'Zona actualizada. Puedes activar los avisos de lluvia.';
+      expand(true);
+    }
     await refresh();
   } catch { note.textContent = 'No se pudo cambiar la zona. Intenta de nuevo.'; }
   finally { pending = false; }
 }
-gps.onclick = () => {
+function locateUser(automatic = false) {
+  if (pending || gps.disabled) return;
   if (!navigator.geolocation) { note.textContent='Tu navegador no permite ubicación. Se conserva la zona actual.'; return; }
-  gps.disabled=true;
-  note.textContent='Buscando tu zona aproximada…';
+  gps.disabled = locate.disabled = true;
+  if (!automatic) note.textContent='Buscando tu zona aproximada…';
   navigator.geolocation.getCurrentPosition(({coords})=>{
-    gps.disabled=false;
+    gps.disabled = locate.disabled = false;
     const point=location({lat:coords.latitude,lon:coords.longitude});
-    if(point) void change(point);
-  },()=>{
-    gps.disabled=false;
+    if (point) void change(point, false, automatic);
+  },(error)=>{
+    gps.disabled = locate.disabled = false;
+    if (error.code === 1) preference('off');
     note.textContent='Ubicación no disponible. Se conserva la zona actual.';
   },{enableHighAccuracy:false,maximumAge:300000,timeout:12000});
-};
+}
+gps.onclick = locate.onclick = () => locateUser();
 byId('reset').onclick=()=>void change(chiclayo,true);
 byId('map').onclick=()=>{
   if (frame.firstChild) {frame.replaceChildren();return}
@@ -153,42 +157,84 @@ byId('map').onclick=()=>{
   frame.append(map);
 };
 notify.onclick=async()=>{
-  if (pending) return;
-  if (!supports || !base) {note.textContent='Instala la app y abre un navegador compatible con avisos.';return}
-  pending = true;
-  notify.disabled = true;
+  if (pending || gps.disabled) return;
+  if (!pushCapable()) {note.textContent='Instala la app en la pantalla de inicio y ábrela en un navegador compatible.';return}
+  pending = notify.disabled = true;
   try {
-    if (!enabled && await Notification.requestPermission() !== 'granted') {
-      note.textContent='Avisos desactivados. Puedes permitirlos en los ajustes de tu navegador.';
-      return;
-    }
-    const push=await manager();
-    let sub=await push.getSubscription();
     if (enabled) {
-      if (sub) {
-        await post({action:'unsubscribe',subscription:sub});
-        await sub.unsubscribe();
-      }
-      localStorage.removeItem(subKey);
+      const sub = await (await manager()).getSubscription();
+      if (sub) await post({action:'unsubscribe',subscription:sub});
       renderPush(false);
-      note.textContent='Avisos desactivados.';
+      note.textContent='Avisos de lluvia desactivados. Tu agenda se conserva.';
     } else {
-      const {publicKey}=await post({action:'config'});
-      const fresh = !sub;
-      sub ??= await push.subscribe({userVisibleOnly:true,applicationServerKey:publicKey});
-      try {await save(sub,zone);}
-      catch(error) {if (fresh) await sub.unsubscribe(); throw error;}
+      const sub = await enablePush();
+      if (!sub) {note.textContent='Avisos desactivados. Puedes permitirlos en los ajustes de tu navegador.';return;}
+      await save(sub,zone);
       renderPush(true);
+      // Una suscripción nueva puede tardar unos segundos en propagarse al proveedor.
+      test.disabled = true;
+      test.textContent = 'Preparando prueba…';
+      setTimeout(() => {
+        test.disabled = false;
+        test.textContent = 'Probar aviso';
+      }, 12000);
       note.textContent='Avisos activos desde el 50 % de probabilidad de lluvia.';
     }
   } catch {note.textContent='No se pudo completar el cambio. Comprueba tu conexión y los permisos.';}
-  finally {notify.disabled = false; pending = false;}
+  finally {notify.disabled = pending = false;}
 };
-if (supports && Notification.permission === 'granted') {
-  void manager().then(push=>push.getSubscription()).then(sub=>{
-    if (!pending) renderPush(!!sub && Number(localStorage.getItem(subKey))>Date.now());
-  }).catch(()=>{});
+test.onclick=async()=>{
+  if (pending) return;
+  pending = test.disabled = true;
+  try {
+    const sub = await (await manager()).getSubscription();
+    if (!sub) throw new NoticeError(410);
+    const sent = Date.now();
+    await post({action:'test',subscription:sub});
+    note.textContent='Prueba enviada. Comprueba las notificaciones del dispositivo.';
+    const ready = await navigator.serviceWorker.ready;
+    if (!ready.getNotifications) return;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      if (!enabled || details.hidden) break;
+      if ((await ready.getNotifications({tag:'rastragua-test'})).some(n=>n.data?.receivedAt >= sent)) {
+        note.textContent='Prueba recibida en este dispositivo.';
+        break;
+      }
+      await new Promise(resolve=>setTimeout(resolve,700));
+    }
+  } catch (error) {
+    if (error instanceof NoticeError && error.status===410) {
+      renderPush(false);
+      await (await manager()).getSubscription().then(s=>s?.unsubscribe()).catch(()=>{});
+    }
+    note.textContent='No se pudo enviar la prueba. Revisa los permisos y vuelve a activar los avisos.';
+  } finally {test.disabled = pending = false;}
+};
+
+async function restore() {
+  let selected: string | null = null;
+  try { selected = localStorage.getItem(choice); } catch { /* pedir la elección en esta sesión */ }
+  if (pushCapable() && Notification.permission === 'granted') {
+    notify.disabled = true;
+    try {
+      const subscription = await (await manager()).getSubscription();
+      if (subscription) {
+        const result = await post({action:'status', subscription});
+        renderPush(result.active === true);
+        if (enabled && result.expires*1000 < Date.now()+7*86400000) await save(subscription,zone);
+      }
+    } catch {note.textContent='No se pudo verificar el estado de los avisos. Revisa la conexión.';}
+    finally { notify.disabled = false; }
+  }
+  // Solo se vuelve a consultar automáticamente si ya aceptó en la web y el sistema mantiene el permiso.
+  if (selected === 'on' && navigator.permissions) {
+    const geo = await navigator.permissions.query({name:'geolocation'}).catch(()=>undefined);
+    if (geo?.state === 'granted') { locateUser(true); return; }
+    selected = null;
+  }
+  opt.hidden = selected !== null || !navigator.geolocation;
 }
+void restore();
 void refresh();
 function resume() { if (!document.hidden && Date.now()-lastCheck>900000) void refresh(); }
 document.addEventListener('visibilitychange',resume);
