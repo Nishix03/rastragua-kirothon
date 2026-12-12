@@ -509,6 +509,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
         </div>
       </div>
     </div> : null}
-    <LazyAssistantDock snapshot={snapshot} actions={actions} />
+    <LazyAssistantDock snapshot={snapshot} actions={actions}
+      apiBaseUrl={mode === 'live' ? (import.meta.env.PUBLIC_SURCO_API_BASE_URL?.trim() || undefined) : undefined} />
   </section>;
 }

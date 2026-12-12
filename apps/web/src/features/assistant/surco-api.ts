@@ -53,35 +53,3 @@ export function createSurcoApi(baseUrl: string) {
 }
 
 export type SurcoApi = ReturnType<typeof createSurcoApi>;
-
-export const RECORD_SECONDS = 15;
-const SAMPLE_RATE = 16_000;
-
-export async function encodeWav(recording: Blob): Promise<string> {
-  if (!recording.size) throw new Error('No se grabó audio.');
-  const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
-  const audio = await decoder.decodeAudioData(await recording.arrayBuffer());
-  const length = Math.min(audio.length, RECORD_SECONDS * SAMPLE_RATE);
-  const channels = Array.from({ length: audio.numberOfChannels }, (_, channel) => audio.getChannelData(channel));
-  const bytes = new Uint8Array(44 + length * 2);
-  const view = new DataView(bytes.buffer);
-  const tag = (offset: number, label: string) => bytes.set(new TextEncoder().encode(label), offset);
-
-  tag(0, 'RIFF'); view.setUint32(4, bytes.length - 8, true);
-  tag(8, 'WAVE'); tag(12, 'fmt '); view.setUint32(16, 16, true);
-  view.setUint16(20, 1, true); view.setUint16(22, 1, true);
-  view.setUint32(24, SAMPLE_RATE, true); view.setUint32(28, SAMPLE_RATE * 2, true);
-  view.setUint16(32, 2, true); view.setUint16(34, 16, true);
-  tag(36, 'data'); view.setUint32(40, length * 2, true);
-
-  for (let index = 0; index < length; index++) {
-    const mix = channels.reduce((sum, channel) => sum + channel[index], 0) / channels.length;
-    const sample = Math.max(-1, Math.min(1, mix));
-    view.setInt16(44 + index * 2, Math.round(sample * (sample < 0 ? 32768 : 32767)), true);
-  }
-  let binary = '';
-  for (let offset = 0; offset < bytes.length; offset += 8192) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 8192));
-  }
-  return btoa(binary);
-}
