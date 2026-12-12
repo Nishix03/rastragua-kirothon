@@ -1,5 +1,6 @@
+import { asksForecast } from '../../../services/api/src/surco/prediction';
 import { describe, expect, it } from 'vitest';
-import { projectInfo } from '../../../services/api/src/surco/project-info';
+import { projectInfo, projectReference, isExplanation } from '../../../services/api/src/surco/project-info';
 
 import { reporterScope, reporterAnswer } from '../../../services/api/src/surco/reporters';
 
@@ -44,4 +45,18 @@ describe('Surco ante el jurado', () => {
     'Pronóstico de lluvia para hoy', 'Programa tres parcelas', '¿Quién hizo el reporte de P03?',
     '¿Qué parcela reviso primero?', 'Activa la capa de drenaje', '¿Quién hizo el reporte?',
   ])('delega al flujo habitual: %s', question => expect(projectInfo(question, now)).toBeUndefined());
+});
+
+it('envía preguntas abiertas al modelo con información pública y sin datos de identidad', () => {
+  const guide = projectReference(Date.now());
+  expect(guide.guia.every(Boolean)).toBe(true);
+  expect(guide.aws).toContain('DynamoDB');
+  expect(guide.guia.join(' ')).toContain('micrófono');
+  for (const q of ['¿Cómo cambiaría la cola si deja de llover?', '¿Y si solo puedo hacer una visita?',
+    '¿Qué diferencia hay entre AWS Lambda y Bedrock?', '¿Por qué usan DynamoDB en vez de una hoja de cálculo?']) {
+    expect(projectInfo(q, Date.now())).toBeUndefined();
+    expect(isExplanation(q)).toBe(true);
+    expect(asksForecast(q)).toBe(false);
+  }
+  expect(isExplanation('Programa las tres parcelas')).toBe(false);
 });

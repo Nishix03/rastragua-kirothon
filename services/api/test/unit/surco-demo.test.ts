@@ -313,3 +313,15 @@ test("lee solo los reportes de la sesión, sin UUID, modelo ni acciones", async 
   expect((await ask('¿Quién hizo el último reporte?', client)).text).toBe('José Ejemplo reportó en Parcela 03.');
   expect(deps.invokeRuntime).not.toHaveBeenCalled();
 });
+
+test('una pregunta hipotética no aprueba ni propone una acción del modelo', async () => {
+  const { deps, handle } = setup();
+  deps.invokeRuntime.mockResolvedValue({ text: 'Ya se programó', suggestedActions: [
+    { type: 'SCHEDULE_INSPECTION', parcelId: 'p01', requiresConfirmation: true },
+  ] });
+  const message = '¿Qué pasaría si programo P01 antes de recibir el reporte?';
+  const answer = JSON.parse((await handle(request('chat', { message }))).body!);
+  expect(deps.invokeRuntime.mock.calls[0][2].readOnly).toBe(true);
+  expect(answer.suggestedActions).toBeUndefined();
+  expect(answer.text).not.toContain('Ya se programó');
+});

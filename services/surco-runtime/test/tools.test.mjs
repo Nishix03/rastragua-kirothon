@@ -30,3 +30,19 @@ test('solo una llamada estructurada de Nova propone acciones', async t => {
   assert.deepEqual((await ask(call('delete', {}))).suggestedActions, []);
   assert.equal((await ask({ text: JSON.stringify(show) })).suggestedActions, undefined);
 });
+
+test('responde preguntas abiertas con contexto y sin herramientas de acción', async t => {
+  const bedrock = { async send({ input }) {
+    assert.equal(input.toolConfig, undefined);
+    assert.match(input.system[0].text, /preguntas abiertas/);
+    assert.match(JSON.stringify(input.messages), /Dos visitas/);
+    return { stopReason: 'end_turn', output: { message: { content: [{ text: 'Falta saber cuánto tarda cada visita.' }] } } };
+  } };
+  const app = createSurcoServer({ bedrock, modelId: 'mock' });
+  await new Promise(resolve => app.listen(0, '127.0.0.1', resolve));
+  t.after(() => app.close());
+  const response = await fetch('http://127.0.0.1:' + app.address().port + '/invocations', {
+    method: 'POST', body: JSON.stringify({ message: '¿Qué dato falta para estimar la duración?', context: { readOnly: true, rastragua: { ejemplo: 'Dos visitas' } } }),
+  });
+  assert.deepEqual(await response.json(), { text: 'Falta saber cuánto tarda cada visita.' });
+});

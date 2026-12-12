@@ -16,6 +16,35 @@ const topics = {
   impact: 'Una alerta de lluvia describe una zona. Rastragua añade lo observado en cada parcela y lo convierte en una cola de visitas explicable. Para medir el impacto compararíamos el tiempo hasta atender los casos urgentes y cuántos se confirman en campo. Aún no tenemos métricas de un piloto real.',
 };
 
+// Solo datos públicos del producto. La sesión y el clima se adjuntan por separado.
+export function projectReference(now: number) {
+  return {
+    ...topics,
+    horaPeru: new Intl.DateTimeFormat('es-PE', {
+      dateStyle: 'full', timeStyle: 'short', timeZone: 'America/Lima', hourCycle: 'h23',
+    }).format(now),
+    guia: ['la consola', 'la cola', 'el plano', 'el qr', 'la ficha', 'la agenda', 'la voz', 'el padron', 'reiniciar la demo']
+      .map(topic => basicHelp('como usar ' + topic)),
+    vigencia: 'Cada parcela muestra su último reporte vigente en la sesión. Los reportes y las inspecciones de la demo duran 24 horas. Programar una inspección no fija una fecha de agenda.',
+  };
+}
+
+const normalized = (message: string) => message.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+export function isExplanation(message: string) {
+  const q = normalized(message).replace(/^(hola )?surco /, '');
+  return /^(?:por favor )?(?:me puedes explicar|puedes explicarme|explica\w*|ayudame a entender|describ\w*|resum\w*|cuentame|analiza|razona|justifica|que pas\w*|que ocurr\w*|que cambi\w*|que har\w*|que es|que son|que diferencia\w*|que relacion|que implic\w*|que signific\w*|que opin\w*|por que|como|de que manera|en que|cual es|cuales son|y si|si tuviera\w*|si solo)\b/.test(q);
+}
+
+function needsReasoning(q: string) {
+  return /\b(si|hipotesis|pasaria|ocurriria|relacion|diferencias? (hay |existen? )?entre|implicaciones|alternativas|ventajas y|en comun|en vez de|a diferencia de|ejemplos?|en detalle|con tus palabras|resum\w*|justifica|analiza|profundiza|en otras palabras|a que te refieres|lo anterior)\b/.test(q)
+    || /\b(y|pero)\s+(como|por que|para que|que pasa|cuando|donde|en que)\b/.test(q)
+    || /\b(para que|por que|como|cuanto|que papel|que rol)\b.*\b(lambda|dynamodb|agentcore|bedrock|amplify|cloudwatch|api gateway|elevenlabs)\b/.test(q)
+    || /^(que es|para que sirve|donde se usa|explica\w*) (aws|amazon web services|bedrock|agentcore|lambda|dynamodb|kiro|la inteligencia artificial)\b/.test(q)
+    || /\b(p0[123]|parcela (?:0?[123]|uno|dos|tres))\b/.test(q);
+}
+
 function basicHelp(q: string) {
   if (/\b(primera|urgente|reviso|revisar primero|primero en la cola|quien reporto|quienes reportaron|selecciona|abre|enciende|apaga|compara|muestra|p0[123])\b/.test(q)) return;
   if (!/\b(como|que es|que son|para que|donde|explica\w*|ayuda\w*|guia\w*|ensena\w*|por donde|que significa\w*|que hago|que puedo|puedo|quiero aprender|que sabes|tutorial)\b/.test(q)) return;
@@ -42,8 +71,8 @@ function basicHelp(q: string) {
 }
 
 export function projectInfo(message: string, now: number): string | undefined {
-  const q = message.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ').trim();
+  const q = normalized(message);
+  if (needsReasoning(q)) return;
   if (!/\b(programa|confirma|cancela|omite|activa|desactiva|oculta|muestrame|llovera|pronostico|prediccion|aws|arquitectura|tecnologias|creadores|creo|hora|impacto|kiro|privacidad|qr de la parcela 0[123])\b/.test(q)) {
     const help = basicHelp(q);
     if (help) return help;

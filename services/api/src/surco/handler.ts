@@ -1,5 +1,5 @@
 import { reporterAnswer, reporterScope } from "./reporters";
-import { projectInfo } from "./project-info";
+import { isExplanation, projectInfo } from "./project-info";
 import { describePlan } from "./actions";
 import { requestPlan } from "./request-plan";
 import { asksForecast, rainReport } from "./prediction";
@@ -316,10 +316,11 @@ export function createSurcoHandler(deps: SurcoDependencies) {
         const selectedId = body.selectedId;
         const selection = typeof selectedId === "string" && /^p0[1-3]$/.test(selectedId)
           ? { ...context, selectedId } : context;
-        const enriched = forecast ? { ...selection, weather: forecast } : selection;
+        const readOnly = isExplanation(message);
+        const enriched = { ...selection, ...(forecast ? { weather: forecast } : {}), ...(readOnly ? { readOnly: true } : {}) };
         const plan = requestPlan(message, context, typeof selectedId === "string" ? selectedId : undefined);
-        const result = plan.clarification ?? await deps.invokeRuntime(runtimeSessionId, message, enriched, turns);
-        const actions = typeof result !== "string" && !asksForecast(message)
+        const result = (readOnly ? undefined : plan.clarification) ?? await deps.invokeRuntime(runtimeSessionId, message, enriched, turns);
+        const actions = !readOnly && typeof result !== "string" && !asksForecast(message)
           ? plan.reconcile(result.suggestedActions) : [];
         const response = typeof result === "string" ? plainText(result) : describePlan(actions);
         const text = route.demo && response.length > maxSpeechText

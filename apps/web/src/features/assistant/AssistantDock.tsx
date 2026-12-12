@@ -5,7 +5,7 @@ import { type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo
 import { createPortal, flushSync } from 'react-dom';
 import { BlockView, ConfirmCard, PlanCard, RunOutcome, type BlockEnv } from './blocks';
 import { reporterAnswer, reporterScope } from '../../../../../services/api/src/surco/reporters';
-import { projectInfo } from '../../../../../services/api/src/surco/project-info';
+import { isExplanation, projectInfo } from '../../../../../services/api/src/surco/project-info';
 import { asksForecast, predictOnRequest, RAIN_QUESTION } from './prediction';
 import { respond, suggestionsFor, type Procedure, type RevealTarget } from './engine';
 import { ASSISTANT_NAME, layerLabel, plotCode, priorityShort, ruleClause, signals } from './knowledge';
@@ -1058,7 +1058,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       const snapshot = snapRef.current;
       const options = scope ? { sessionId: sessionFor(snapshot), selectedId: snapshot?.selectedId ?? undefined } : undefined;
       const info = scope
-        ? snapshot ? reporterAnswer(scope, snapshot.parcels, snapshot.selectedId) : 'Espera a que cargue la consola.'
+        ? snapshot ? reporterAnswer(scope, snapshot.parcels, snapshot.selectedId, actionsRef.current.reporterName) : 'Espera a que cargue la consola.'
         : projectInfo(text, Date.now());
       if (info) {
         // Una Lambda anterior puede contestar con texto libre o acciones. Solo aceptamos la ficha firmada.
@@ -1095,7 +1095,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       }
       let answer: SurcoChatAnswer | undefined;
       const plan = respond(text, snapRef.current);
-      let localPlan = plan.intent === 'schedule-batch' || plan.intent === 'clarify';
+      const readOnly = isExplanation(text);
+      let localPlan = !readOnly && (plan.intent === 'schedule-batch' || plan.intent === 'clarify');
       if (!localPlan && surcoApi && text.length <= MAX_SURCO_MESSAGE) {
         try { answer = await surcoApi.chat(text, request.signal, { sessionId: sessionFor(snapRef.current), selectedId: snapRef.current?.selectedId ?? undefined, history: historyRef.current }); }
         catch (error) {
@@ -1107,6 +1108,10 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       } else if (!localPlan) await sleep(latencyFor(text));
       if (!alive.current || request.signal.aborted) return;
       const reply = localPlan ? plan : respond(text, snapRef.current);
+      if (readOnly && reply.procedure) {
+        delete reply.procedure;
+        reply.blocks = [{ type: 'text', text: 'Necesito consultar a Surco para explicar ese caso. No se hizo ningún cambio.' }];
+      }
       // Una firma de voz nunca debe acompañar una propuesta distinta de la tarjeta.
       if (reply.procedure && answer?.suggestedActions?.length) {
         const local = reply.procedure;
@@ -1118,7 +1123,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
             : proposed.length === Object.keys(local.changes).length && proposed.every(a => a.type === 'SET_LAYER' && local.changes[a.layer] === a.visible);
         if (!matches) { answer = undefined; localPlan = true; }
       }
-      const option = applySuggestedAction(reply, answer);
+      const option = readOnly ? undefined : applySuggestedAction(reply, answer);
       let runId: string | undefined;
       if (reply.procedure) {
         runId = nextId('run');

@@ -299,3 +299,21 @@ test('tres parcelas con permisos independientes', async ({ page, isMobile }) => 
   await expect(dialog.getByText('3 inspecciones programadas')).toBeVisible();
   if (!isMobile) await expect(dialog.locator('.sv-chip').first()).toBeVisible();
 });
+
+test('Surco lee el nombre del reporte de la consola sin mostrar su UUID', async ({ page }) => {
+  programs();
+  const session = '8a504529-04b5-4121-9c54-6effd3d062f3';
+  const id = '39841661-ec6a-49e8-884c-912999499549';
+  await page.addInitScript(({ session, id }) => {
+    localStorage.setItem('rastragua.sessionId', session);
+    localStorage.setItem(`rastragua.reports.${session}`, JSON.stringify([{
+      parcelId: 'p03', reportedAt: new Date().toISOString(), reporter: { id, name: 'Ana Ejemplo' },
+      observations: { standingWater: true, recentHeavyRain: false, drainageLimited: false },
+      priority: 'ALTA', reasons: ['STANDING_WATER'],
+    }]));
+  }, { session, id });
+  const dialog = await openSurco(page);
+  await ask(page, '¿Quién reportó en la parcela tres?');
+  await expect(dialog).toContainText('Ana Ejemplo reportó en Parcela 03.');
+  await expect(dialog).not.toContainText(id);
+});
