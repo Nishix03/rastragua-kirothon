@@ -19,7 +19,7 @@ Reporte de ejemplo
 
 Las rutas de reportes son aditivas: las cuatro rutas anteriores no cambian. `drainageLimited` se pregunta al agricultor como «¿el canal o el dren saca el agua?». Un cuerpo inválido devuelve `400` con `INVALID_REPORT`.
 
-**Identificación opcional del cosechador.** El PUT acepta además `"reporter":{"name":"Ana López","id":"C-A19F30BE"}`. Solo admite esas dos claves. El nombre normalizado a NFC lleva de 2 a 80 unidades UTF-16, empieza con una letra y admite letras, marcas diacríticas, espacios, puntos, apóstrofos y guiones. El cliente genera el ID aleatorio con prefijo `C-` y ocho dígitos hexadecimales en mayúsculas. Es una etiqueta de demo sin autenticación. Un objeto inválido produce `400 INVALID_REPORT`.
+**Identificación del cosechador.** El formulario exige nombre completo y envía `"reporter":{"name":"Ana López","id":"550e8400-e29b-41d4-a716-446655440000"}`. Solo admite esas dos claves. El nombre normalizado a NFC lleva de 3 a 80 unidades UTF-16, contiene al menos dos palabras que empiezan con letra y admite letras, marcas diacríticas, espacios, puntos, apóstrofos y guiones. El cliente genera un UUID v4 aleatorio. Es una etiqueta de demo sin autenticación. Por compatibilidad con clientes v1 anteriores, solo el servidor admite la ausencia del objeto completo. Un objeto inválido produce `400 INVALID_REPORT`.
 
 El PUT y la parcela en el GET de la sesión devuelven `reporter` solo si se incluyó en el último reporte. Comparte su caducidad de 24 h y es visible para quien tenga el QR de esa sesión. Usar nombres ficticios. Se excluye del catálogo público, las reglas de prioridad, los mensajes a modelos y los registros de diagnóstico. El resto de claves permitidas sigue siendo el mismo.
 
