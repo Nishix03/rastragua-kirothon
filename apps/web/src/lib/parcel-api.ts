@@ -75,14 +75,20 @@ export function createLiveApi(baseUrl: string, fetcher: typeof fetch = fetch): P
     submitReport: async (id, parcelId, input) => {
       const url = `/sessions/${encodeURIComponent(id)}/reports/${encodeURIComponent(parcelId)}`;
       const payload = { ...input.observations, details: input.details };
-      try {
-        return await request(url, isFieldReport, 'PUT', { ...payload, reporter: input.reporter });
-      } catch (error) {
-        // Durante el despliegue escalonado la API v1 anterior rechaza la clave nueva.
-        // Solo se reintenta ante un rechazo explícito, nunca tras un fallo de red.
-        if (!input.reporter || !(error instanceof ApiError) || error.status !== 400 || error.code !== 'INVALID_REPORT') throw error;
-        return request(url, isFieldReport, 'PUT', payload);
+      // Hay tres versiones de Lambda. Preservar tanto detalle como acepte la sesión.
+      const formats = [
+        ...(input.reporter ? [{ ...payload, reporter: input.reporter }] : []),
+        ...(input.details ? [payload] : []),
+      ];
+      for (const body of formats) {
+        try {
+          return await request(url, isFieldReport, 'PUT', body);
+        } catch (error) {
+          // Nunca repetir un envío con resultado incierto (red, 5xx o respuesta dañada).
+          if (!(error instanceof ApiError) || error.status !== 400 || error.code !== 'INVALID_REPORT') throw error;
+        }
       }
+      return request(url, isFieldReport, 'PUT', input.observations);
     },
     getInspections: async id => {
       const result = await request(path(id), (v): v is { inspections: Inspection[] } => record(v) && Array.isArray(v.inspections) && v.inspections.every(isInspection));
