@@ -306,6 +306,20 @@
   overflow: hidden;
 }
 
+/* El intercambio conserva las medidas y la posición de lectura del chat. */
+.sv-panel__inner > .sv-modes {
+  position: relative;
+  min-height: 0;
+  flex: 1 1 auto;
+  contain: layout size;
+}
+.sv-chat {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+}
+.sv-chat > *,
 .sv-panel__inner>* {
   flex: none;
 }

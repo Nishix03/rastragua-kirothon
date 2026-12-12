@@ -74,6 +74,19 @@
   contain: paint;
 }
 
+.hero[data-offscreen] .hero__seam-flow,
+.hero[data-offscreen] .hero__cue-line::after,
+.tide[data-offscreen] .tide__water {
+  animation-play-state: paused;
+}
+
+/* Conserva las fotos y el recorte en sus propias capas durante el recorrido. */
+@media (min-width: 48rem) and (prefers-reduced-motion: no-preference) {
+  .hero:not([data-offscreen]) :is(.hero__dry, .hero__dry-photo, .hero__seam) {
+    will-change: transform;
+  }
+}
+
 .hero__stage {
   --sw: max(100cqw, 100cqh * 16 / 9);
   position: absolute;
