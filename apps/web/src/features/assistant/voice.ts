@@ -15,6 +15,8 @@
   Errores con la forma de api-v1: {"code","message","requestId"} y cabecera X-Request-Id.
 */
 
+import { createSurcoApi, encodeWav, RECORD_SECONDS, SurcoRequestError } from './surco-api';
+
 export type VoiceMode = 'fixture' | 'api';
 export type VoiceErrorCode = 'permission' | 'unsupported' | 'network' | 'rate' | 'server' | 'timeout' | 'empty' | 'aborted';
 
@@ -29,6 +31,8 @@ export interface Transcript { text: string; simulated: boolean }
 
 export interface VoiceAdapter {
   readonly mode: VoiceMode;
+  readonly recordingLimit?: number;
+  ask?: (message: string, signal: AbortSignal) => Promise<string>;
   /** `hint`: lo que el reconocimiento del navegador escuchó en paralelo (solo lo usa `fixture`). */
   transcribe(audio: Blob, options?: { signal?: AbortSignal; hint?: string }): Promise<Transcript>;
   /** Resuelve cuando termina de hablar. Abortar la señal detiene la reproducción y resuelve sin error. */
@@ -135,18 +139,7 @@ export function createApiVoice(baseUrl: string): VoiceAdapter {
       }, options.signal);
       if (!res.ok) throw errorFromStatus(res.status, await readRequestId(res));
       const blob = await res.blob();
-      if (options.signal?.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      await new Promise<void>((resolve, reject) => {
-        const finish = () => { options.signal?.removeEventListener('abort', stop); URL.revokeObjectURL(url); resolve(); };
-        const stop = () => { audio.pause(); finish(); };
-        audio.onplaying = () => options.onStart?.();
-        audio.onended = finish;
-        audio.onerror = () => { options.signal?.removeEventListener('abort', stop); URL.revokeObjectURL(url); reject(new VoiceError('server', messages.server)); };
-        options.signal?.addEventListener('abort', stop, { once: true });
-        audio.play().catch(() => { options.signal?.removeEventListener('abort', stop); URL.revokeObjectURL(url); reject(new VoiceError('server', messages.server)); });
-      });
+      return playBlob(blob, options);
     },
   };
 }
@@ -192,4 +185,61 @@ interface SpeechRecognitionLike {
   onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
   onerror: (() => void) | null;
   start(): void; stop(): void; abort(): void;
+}
+
+async function playBlob(blob: Blob, options: { signal?: AbortSignal; onStart?: () => void }) {
+  if (options.signal?.aborted) return;
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  await new Promise<void>((resolve, reject) => {
+    const finish = () => { options.signal?.removeEventListener('abort', stop); URL.revokeObjectURL(url); resolve(); };
+    const stop = () => { audio.pause(); finish(); };
+    audio.onplaying = () => options.onStart?.();
+    audio.onended = finish;
+    audio.onerror = () => { options.signal?.removeEventListener('abort', stop); URL.revokeObjectURL(url); reject(new VoiceError('server', messages.server)); };
+    options.signal?.addEventListener('abort', stop, { once: true });
+    audio.play().catch(() => { options.signal?.removeEventListener('abort', stop); URL.revokeObjectURL(url); reject(new VoiceError('server', messages.server)); });
+  });
+}
+
+// El token firma el texto original, incluidos los saltos de línea.
+export function createSurcoVoice(baseUrl: string): VoiceAdapter {
+  const api = createSurcoApi(baseUrl);
+  const clips = new Map<string, { text: string; token: string; audio?: Blob }>();
+  return {
+    mode: 'api',
+    recordingLimit: RECORD_SECONDS,
+    async ask(message, signal) {
+      const { text, speechToken } = await api.chat(message, signal);
+      const key = text.replace(/\s+/g, ' ').replace(/\.\./g, '.').trim();
+      if (speechToken && !signal.aborted) {
+        clips.delete(key);
+        clips.set(key, { text, token: speechToken });
+        if (clips.size > 10) clips.delete(clips.keys().next().value!);
+      }
+      return text;
+    },
+    async transcribe(audio, { signal = new AbortController().signal } = {}) {
+      try {
+        const wav = await encodeWav(audio);
+        signal.throwIfAborted();
+        return { text: await api.transcribe(wav, signal), simulated: false };
+      } catch (error) {
+        if (error instanceof SurcoRequestError) throw errorFromStatus(error.status);
+        throw error;
+      }
+    },
+    async speak(text, options = {}) {
+      const clip = clips.get(text);
+      if (!clip) return speakWithBrowser(text, options);
+      const signal = options.signal ?? new AbortController().signal;
+      try {
+        clip.audio ??= await api.speech({ text: clip.text, speechToken: clip.token }, signal);
+      } catch {
+        if (signal.aborted) return;
+        return speakWithBrowser(text, options);
+      }
+      return playBlob(clip.audio, options);
+    },
+  };
 }

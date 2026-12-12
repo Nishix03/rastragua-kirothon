@@ -116,7 +116,7 @@ export default function LazyAssistantDock(props: AssistantDockProps) {
   const still = mounted && !ready ? <>
     {createPortal(<div className={`sv-root${compact ? ' is-compact' : ''}${reduced ? ' is-reduced' : ''}`} style={{ '--sv-actionbar-h': actionbar } as CSSProperties}>
       <button type="button" className={`sv-launcher${inView ? '' : ' is-away'}${dropping ? ' is-dropping' : ''}`}
-        aria-label={`Abrir ${ASSISTANT_NAME}, asistente simulado`} aria-expanded={false}
+        aria-label={`Abrir ${ASSISTANT_NAME}, ${import.meta.env.PUBLIC_SURCO_API_BASE_URL && import.meta.env.PUBLIC_DATA_MODE === 'live' ? 'asistente con IA' : 'asistente simulado'}`} aria-expanded={false}
         aria-keyshortcuts="/ Control+K Meta+K" tabIndex={inView ? 0 : -1} aria-hidden={!inView ? true : undefined}
         aria-busy={openOnMount === 'launcher' ? true : undefined}
         onPointerEnter={warm} onFocus={warm} onClick={() => mount('launcher')}>
