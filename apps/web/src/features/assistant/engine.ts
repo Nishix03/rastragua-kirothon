@@ -9,7 +9,7 @@ import type { ConsoleSnapshot, SignalLayer } from './types';
 
 export type Intent =
   | 'first' | 'why' | 'compare' | 'define' | 'count' | 'simulated' | 'rules'
-  | 'show' | 'schedule' | 'schedule-batch' | 'layers'
+  | 'clarify' | 'show' | 'schedule' | 'schedule-batch' | 'layers'
   | 'out-of-scope' | 'dates' | 'help' | 'no-data' | 'fallback';
 
 export interface Trace { from: string; items: string[]; to: string; quote?: string }
@@ -183,8 +183,25 @@ export function respond(input: string, snapshot: ConsoleSnapshot | null): Reply 
     return reply('no-data', [text('Todavía no tengo el escenario cargado en la consola. Cuando aparezcan las parcelas podré responder sobre ellas.')]);
   }
   const c = context(s);
-  const refs = findParcels(input, c.parcels);
   const selected = c.byId(s.selectedId);
+
+  const numbered = t.replace(/\b(?:parcelas?|lotes?) ((?:\d+ (?:y |o )?)+\d+)\b/g,
+    (_, list: string) => list.replace(/\d+/g, n => 'p' + n));
+  const refs = findParcels(numbered, c.parcels);
+  const unknown = [...numbered.matchAll(/\b(?:p|parcela|lote) ?0*(\d+)\b/g)]
+    .find(m => !c.parcels.some(p => Number(c.code(p).slice(1)) === Number(m[1])));
+  const schedule = has(t, RE.schedule) && !has(t, RE.count) && !has(t, RE.define);
+  const visual = has(t, RE.show) || has(t, RE.layerVerbOn) || has(t, RE.layerVerbOff);
+  const prohibited = /\b(?:no|nunca) (?:me |se )?(?:abras|muestres|ocultes|apagues|enciendas|actives|desactives|cambies|toques|selecciones|programes|agendes|mandes|envies)\b/.test(t);
+  if (schedule || visual || prohibited) {
+    if (unknown) return reply('clarify', [text('Esa parcela no figura en la cola. ¿Qué código quieres revisar?')]);
+    if (refs.length > 1 && (/\bo\b/.test(t) || (!schedule && !has(t, RE.compare)))) {
+      return reply('clarify', [text('¿Qué parcela quieres revisar? Indica un código o pide programar ambas con «y».')]);
+    }
+    if (prohibited || /\b(no|nunca|excepto|menos|salvo)\b/.test(t)) {
+      return reply('clarify', [text('Dejé la consola sin cambios. Indícame solo las parcelas o capas que quieres modificar.')]);
+    }
+  }
 
   // Capas del plano.
   const layerWords = [...t.matchAll(/\b(agua|lluvias?|drenajes?)\b/g)].map(m => layerOf(m[1])).filter((l): l is SignalLayer => !!l);
@@ -206,23 +223,17 @@ export function respond(input: string, snapshot: ConsoleSnapshot | null): Reply 
   }
 
   // Una cantidad toma pendientes de la cola. Una lista explícita conserva el orden indicado.
-  const quantity = t.match(/\b(\d+|dos|tres|cuatro|cinco) (?:primeras |siguientes )?(?:parcelas|inspecciones)\b/);
+  const quantity = t.match(/\b(\d+|dos|tres|cuatro|cinco) (?:primeras |siguientes )?(?:parcelas|inspecciones|visitas)\b/);
   const words: Record<string, number> = { dos: 2, tres: 3, cuatro: 4, cinco: 5 };
   const limit = quantity ? words[quantity[1]] ?? Number(quantity[1]) : undefined;
-  const numbered = t.replace(/\bparcelas? ((?:\d+ (?:y )?)+\d+)\b/g,
-    (_, list: string) => list.replace(/\d+/g, n => 'p' + n));
-  const listed = findParcels(numbered, c.parcels);
-  const unknown = [...numbered.matchAll(/\b(?:p|parcela|lote) ?0*(\d+)\b/g)]
-    .find(m => !c.parcels.some(p => Number(c.code(p).slice(1)) === Number(m[1])));
-  const schedule = has(t, RE.schedule) && !has(t, RE.count) && !has(t, RE.define);
-  if (schedule && (unknown || limit === 0 || /\b(no|excepto|menos|salvo)\b/.test(t))) {
+  if (schedule && limit === 0) {
     return reply('schedule-batch', [text('Indícame las parcelas que sí quieres revisar, por ejemplo «Programa P02 y P01». No envié ninguna solicitud.')]);
   }
-  if (schedule && (has(t, RE.all) || limit !== undefined || listed.length > 1)) {
+  if (schedule && (has(t, RE.all) || limit !== undefined || refs.length > 1)) {
     const priority: Priority | undefined = /\balta/.test(t) ? 'ALTA' : /\bmedia/.test(t) ? 'MEDIA' : /\bbaja/.test(t) ? 'BAJA' : undefined;
     const reportedOnly = /\b(reportad[ao]s?|con reportes?|del qr)\b/.test(t);
     const scope = (reportedOnly ? 'reportadas ' : '') + (priority ? `de prioridad ${priorityShort[priority].toLowerCase()}` : 'del escenario');
-    const matching = (listed.length ? listed : c.parcels).filter(p => (!reportedOnly || p.reportedAt) && (!priority || p.priority === priority));
+    const matching = (refs.length ? refs : c.parcels).filter(p => (!reportedOnly || p.reportedAt) && (!priority || p.priority === priority));
     const targets = matching.filter(p => !c.done.has(p.id)).slice(0, limit);
     const trace: Trace = { from: 'la cola de la API', items: matching.map(p => `${c.code(p)} ${priorityShort[p.priority].toLowerCase()}${c.done.has(p.id) ? ' (programada)' : ''}`), to: `${targets.length} por programar` };
     if (!matching.length) return reply('schedule-batch', [text(`No hay parcelas ${scope} en este escenario.`), { type: 'trace', trace }]);
@@ -235,7 +246,7 @@ export function respond(input: string, snapshot: ConsoleSnapshot | null): Reply 
   }
 
   // Programar una.
-  if (has(t, RE.schedule) && !has(t, RE.count) && !has(t, RE.define)) {
+  if (schedule) {
     let target: Parcel | undefined = refs[0];
     let note = '';
     if (!target && has(t, RE.top)) {

@@ -74,21 +74,10 @@ export function createLiveApi(baseUrl: string, fetcher: typeof fetch = fetch): P
     getScenario: id => request(id ? `/sessions/${encodeURIComponent(id)}/scenario` : '/scenario', isScenario),
     submitReport: async (id, parcelId, input) => {
       const url = `/sessions/${encodeURIComponent(id)}/reports/${encodeURIComponent(parcelId)}`;
-      const payload = { ...input.observations, details: input.details };
-      // Hay tres versiones de Lambda. Preservar tanto detalle como acepte la sesión.
-      const formats = [
-        ...(input.reporter ? [{ ...payload, reporter: input.reporter }] : []),
-        ...(input.details ? [payload] : []),
-      ];
-      for (const body of formats) {
-        try {
-          return await request(url, isFieldReport, 'PUT', body);
-        } catch (error) {
-          // Nunca repetir un envío con resultado incierto (red, 5xx o respuesta dañada).
-          if (!(error instanceof ApiError) || error.status !== 400 || error.code !== 'INVALID_REPORT') throw error;
-        }
-      }
-      return request(url, isFieldReport, 'PUT', input.observations);
+      // Un rechazo requiere corregir los datos, nunca reenviar el reporte sin identidad.
+      return request(url, isFieldReport, 'PUT', {
+        ...input.observations, details: input.details, reporter: input.reporter,
+      });
     },
     getInspections: async id => {
       const result = await request(path(id), (v): v is { inspections: Inspection[] } => record(v) && Array.isArray(v.inspections) && v.inspections.every(isInspection));

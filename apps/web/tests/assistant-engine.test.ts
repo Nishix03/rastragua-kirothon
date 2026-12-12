@@ -229,3 +229,9 @@ it('propone únicamente las parcelas reportadas que siguen pendientes', () => {
   expect(suggestionsFor(current)).toContain(prompt);
   expect(respond(prompt, current).procedure).toEqual({ kind: 'schedule', parcelIds: ['p03'], batch: true });
 });
+
+it.each(['Programa P01 o P02', 'Programa las parcelas 1 o 3', 'Muestra P99', 'No abras P03', 'No ocultes la capa de lluvia', 'Nunca programes P02'])('pide aclarar sin actuar ante %s', question => {
+  const result = respond(question, snap());
+  expect(result.intent).toBe('clarify');
+  expect(result.procedure).toBeUndefined();
+});
