@@ -1,0 +1,257 @@
+/*
+  Modo voz de Surco. Viaja con el chunk diferido de VoiceModeView.
+  Solo variables del panel (--sv-*, definidas en .sv-root de SurcoLauncher.css) con respaldo en los tokens
+  globales, para que el tema oscuro funcione al redefinirlas. La onda solo anima transform y opacity.
+*/
+.sv-voice {
+  --vv-ink: var(--sv-ink, var(--color-ink, #1d2a24));
+  --vv-ink-soft: var(--sv-ink-soft, var(--color-ink-soft, #3d4a43));
+  --vv-paper: var(--sv-paper-light, var(--color-paper-light, #fbf8f1));
+  --vv-line: var(--sv-line, rgb(29 42 36 / .12));
+  --vv-olive: var(--sv-olive, var(--color-olive, #4d5a2f));
+  --vv-leaf: var(--sv-leaf, var(--color-olive, #6b7a35));
+  --vv-agua: var(--sv-agua, var(--color-water-deep, #2b6678));
+  --vv-alta: var(--sv-alta, var(--color-alta, #a8321f));
+  --vv-focus: var(--sv-focus, var(--vv-agua));
+  --vv-stage: 13rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: .75rem;
+  min-height: 100%;
+  padding: 1rem 1rem calc(1rem + var(--sv-safe-b, 0px));
+  color: var(--vv-ink);
+  font-family: var(--sv-sans, system-ui, sans-serif);
+  text-align: center;
+  outline: none;
+}
+.sv-voice :is(p, ol) { margin: 0; }
+.sv-voice ol { list-style: none; padding: 0; }
+
+.sv-voice__tag {
+  align-self: center;
+  padding: .2rem .6rem;
+  border: 1px dashed var(--vv-line);
+  border-radius: 999px;
+  color: var(--vv-ink-soft);
+  font: 600 .72rem/1.3 var(--sv-mono, ui-monospace, monospace);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+/* Escenario: avatar centrado con la onda detrás. */
+.sv-voice__stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: var(--vv-stage);
+  height: var(--vv-stage);
+  flex: none;
+}
+.sv-voice__stage > .sv-avatar { position: relative; z-index: 1; }
+.sv-voice__ring, .sv-voice__wave {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.sv-voice__wave {
+  opacity: 0;
+  transform: scale(1);
+  will-change: transform, opacity;
+}
+.sv-voice__wave--in {
+  background: radial-gradient(circle, transparent 54%, color-mix(in srgb, var(--vv-agua) 22%, transparent) 62%, transparent 71%);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--vv-agua) 55%, transparent);
+}
+.sv-voice__wave--out {
+  background: radial-gradient(circle, transparent 54%, color-mix(in srgb, var(--vv-leaf) 26%, transparent) 62%, transparent 71%);
+  box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--vv-olive) 55%, transparent);
+}
+
+/* Estado en texto grande. */
+.sv-voice__state {
+  font: 600 clamp(1.4rem, 1.1rem + 1.2vw, 1.85rem)/1.15 var(--sv-display, Georgia, serif);
+  letter-spacing: -.01em;
+}
+.sv-voice--listening .sv-voice__state { color: var(--vv-agua); }
+.sv-voice--speaking .sv-voice__state { color: var(--vv-olive); }
+.sv-voice--error .sv-voice__state { color: var(--vv-alta); }
+.sv-voice__sub {
+  margin-top: .2rem;
+  color: var(--vv-ink-soft);
+  font: 500 .8rem/1.3 var(--sv-mono, ui-monospace, monospace);
+}
+
+/* Indicador estático con movimiento reducido: 5 segmentos sin transición. */
+.sv-voice__meter {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: .25rem;
+  height: 1.5rem;
+}
+.sv-voice__seg {
+  width: .5rem;
+  border-radius: 2px;
+  background: var(--vv-line);
+}
+.sv-voice__seg:nth-child(1) { height: 30%; }
+.sv-voice__seg:nth-child(2) { height: 45%; }
+.sv-voice__seg:nth-child(3) { height: 60%; }
+.sv-voice__seg:nth-child(4) { height: 80%; }
+.sv-voice__seg:nth-child(5) { height: 100%; }
+.sv-voice__meter--input .sv-voice__seg.is-on { background: var(--vv-agua); }
+.sv-voice__meter--output .sv-voice__seg.is-on { background: var(--vv-olive); }
+
+/* Error con referencia copiable. */
+.sv-voice__alert:empty { display: none; }
+.sv-voice__error {
+  max-width: 28rem;
+  padding: .75rem .9rem;
+  border: 1px solid color-mix(in srgb, var(--vv-alta) 40%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--vv-alta) 7%, var(--vv-paper));
+  font-size: .92rem;
+  line-height: 1.45;
+  text-align: left;
+}
+.sv-voice__ref {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  margin-top: .5rem;
+  color: var(--vv-ink-soft);
+  font-size: .8rem;
+}
+.sv-voice__reqid {
+  padding: .1rem .35rem;
+  border-radius: 6px;
+  background: var(--vv-paper);
+  color: var(--vv-ink);
+  font: .78rem/1.4 var(--sv-mono, ui-monospace, monospace);
+  user-select: all;
+  word-break: break-all;
+}
+.sv-voice__copy {
+  min-height: 44px;
+  padding: 0 .75rem;
+  border: 1px solid var(--vv-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--vv-agua);
+  font: 600 .8rem/1 var(--sv-sans, system-ui, sans-serif);
+  cursor: pointer;
+}
+
+/* Transcripción: las dos últimas líneas. */
+.sv-voice__transcript {
+  display: grid;
+  gap: .4rem;
+  width: 100%;
+  max-width: 30rem;
+  text-align: left;
+}
+.sv-voice__line {
+  display: grid;
+  grid-template-columns: 3.2rem 1fr;
+  gap: .5rem;
+  padding: .45rem .7rem;
+  border: 1px solid var(--vv-line);
+  border-radius: 12px;
+  background: var(--vv-paper);
+  font-size: .92rem;
+  line-height: 1.4;
+}
+.sv-voice__line--user { border-inline-start: 3px solid var(--vv-agua); }
+.sv-voice__line--agent { border-inline-start: 3px solid var(--vv-leaf); }
+.sv-voice__who {
+  color: var(--vv-ink-soft);
+  font: 600 .72rem/1.6 var(--sv-mono, ui-monospace, monospace);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+.sv-voice__line.is-partial .sv-voice__text { color: var(--vv-ink-soft); font-style: italic; }
+.sv-voice__text {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* Controles de 44 px o más. */
+.sv-voice__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .5rem;
+  margin-top: auto;
+}
+.sv-voice__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-width: 44px;
+  min-height: 48px;
+  padding: 0 1rem;
+  border: 1px solid var(--vv-line);
+  border-radius: 999px;
+  background: var(--vv-paper);
+  color: var(--vv-ink);
+  font: 600 .9rem/1 var(--sv-sans, system-ui, sans-serif);
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s;
+}
+.sv-voice__btn svg {
+  width: 1.15rem;
+  height: 1.15rem;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.sv-voice__btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--vv-ink) 35%, transparent); }
+.sv-voice__btn:disabled { opacity: .5; cursor: not-allowed; }
+.sv-voice__btn--mute[aria-pressed='true'] {
+  border-color: var(--vv-agua);
+  background: color-mix(in srgb, var(--vv-agua) 12%, var(--vv-paper));
+  color: var(--vv-agua);
+}
+.sv-voice__btn--end, .sv-voice__btn--primary {
+  border-color: var(--vv-ink);
+  background: var(--vv-ink);
+  color: var(--vv-paper);
+}
+.sv-voice__btn--end svg { fill: currentColor; stroke: none; }
+.sv-voice__back {
+  min-height: 44px;
+  padding: 0 .9rem;
+  border: 0;
+  background: transparent;
+  color: var(--vv-agua);
+  font: 600 .88rem/1 var(--sv-sans, system-ui, sans-serif);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.sv-voice :is(button, [tabindex]):focus-visible {
+  outline: 2px solid var(--vv-focus);
+  outline-offset: 2px;
+}
+
+/* Pantalla pequeña: cabe en la hoja a media altura (52dvh). */
+.sv-voice.is-compact {
+  --vv-stage: 7.5rem;
+  gap: .5rem;
+  padding: .6rem .75rem calc(.6rem + var(--sv-safe-b, 0px));
+}
+.sv-voice.is-compact .sv-voice__state { font-size: 1.3rem; }
+.sv-voice.is-compact .sv-voice__line { padding: .35rem .6rem; font-size: .86rem; }
+.sv-voice.is-compact .sv-voice__text { -webkit-line-clamp: 2; }
+.sv-voice.is-compact .sv-voice__btn { padding: 0 .75rem; font-size: .84rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sv-voice__btn { transition: none; }
+  .sv-voice__ring { display: none; }
+}

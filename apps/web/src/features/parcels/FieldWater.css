@@ -1,0 +1,72 @@
+/* Agua realista del plano: canal de riego, reservorio y charcos de agua acumulada.
+   Capas de cada lámina (de abajo arriba): filete de orilla húmeda desenfocado, color base, textura,
+   degradado de profundidad, sombra interior de la orilla y brillo especular.
+
+   Corriente: se anima con CSS el transform de un <g> que contiene la textura, dentro de un clipPath con
+   la forma del cauce. Se eligió así porque el transform CSS sobre elementos SVG funciona igual en Chrome,
+   Firefox y Safari, respeta prefers-reduced-motion y la pausa de .pc-field[data-live='false'], cosa que
+   no hace SMIL (<animateTransform> sobre patternTransform ignora la media query y no se pausa con CSS).
+   El <g> avanza exactamente un azulejo (128 unidades) por ciclo, así que el bucle no tiene salto.
+
+   Solo variables de color: el tema oscuro (15.3) redefine los tokens y aquí no hay que tocar nada. */
+.pc-field {
+  --fw-deep: var(--color-water-deep, #24414c);
+  --fw-mid: var(--pc-water-deep, #2f5f73);
+  --fw-base: var(--pc-water-bright, #4f8aa0);
+  --fw-light: var(--color-water-light, #d6ebf0);
+  --fw-mud: var(--color-mud, #3a2f22);
+  --fw-earth: var(--color-earth-dark, #6b4220);
+  --fw-glint: var(--color-paper-light, #fbf8f1);
+}
+
+/* Color base bajo la textura: si la imagen aún no llega, el agua ya se lee como agua. */
+.pc-water__base { fill: var(--fw-base); }
+.pc-water__tex { opacity: .92; }
+.pc-water__depth { mix-blend-mode: multiply; }
+.pc-water__stop--deep { stop-color: var(--fw-deep); stop-opacity: .38; }
+.pc-water__stop--mid { stop-color: var(--fw-mid); stop-opacity: .14; }
+.pc-water__stop--edge { stop-color: var(--fw-mid); stop-opacity: 0; }
+
+/* Orilla del canal: la tira de tierra mojada que bordea el agua. */
+.pc-water__edge { opacity: .85; }
+
+/* Filete de orilla húmeda: barro oscuro y desenfocado que oscurece la tierra pegada al agua. */
+.pc-water__shore { fill: none; stroke: var(--fw-mud); stroke-linejoin: round; stroke-linecap: round; }
+.pc-water__shore--canal { stroke-width: 31; opacity: .32; }
+.pc-water__shore--pond { stroke-width: 7; opacity: .42; }
+.pc-water__shore--pool { stroke-width: 4.5; opacity: .38; }
+
+/* Sombra interior: la orilla proyecta un borde más oscuro dentro del agua. */
+.pc-water__inner { fill: none; stroke: var(--fw-deep); stroke-width: 5; opacity: .28; }
+/* Charco: agua turbia poco profunda; deja intuir el suelo y se aclara para no parecer un agujero. */
+.pc-water--pool .pc-water__base { fill: var(--fw-light); }
+.pc-water--pool .pc-water__tex { opacity: .82; }
+.pc-water--pool .pc-water__inner { stroke: var(--fw-mud); stroke-width: 4; opacity: .3; }
+
+/* El reservorio y los charcos ya tienen su propio borde; el de la capa anterior se suaviza. */
+.pc-field .pc-reservoir__rim { stroke: var(--fw-earth); stroke-width: 1; opacity: .45; }
+
+/* Brillo especular: trazo fino casi blanco, muy translúcido, con pulso lento. */
+.pc-field .pc-water__glint { fill: none; stroke: var(--fw-glint); stroke-width: 1; stroke-linecap: round; opacity: .35; animation: fw-shimmer 6s ease-in-out infinite; }
+.pc-field .pc-water__glint--canal { stroke-dasharray: 26 64 8 90; animation: fw-shimmer 6s ease-in-out infinite, fw-glide 22s linear infinite; }
+.pc-field .pc-water__glint--late { stroke-dasharray: 14 110 30 70; animation-delay: -3s, -9s; }
+.pc-field .pc-reservoir__ripple.pc-water__glint { stroke-width: 1; }
+.pc-field .pc-sig-water__glint { stroke: var(--fw-glint); stroke-width: 1.1; animation: fw-shimmer 5.5s ease-in-out infinite; }
+
+/* Corriente del canal (izquierda a derecha) y deriva lenta del reservorio. */
+.pc-water__drift--canal { animation: fw-drift-x 24s linear infinite; }
+.pc-water__drift--pond { animation: fw-drift-xy 70s linear infinite; }
+
+@keyframes fw-drift-x { from { transform: translate(0, 0); } to { transform: translate(128px, 0); } }
+@keyframes fw-drift-xy { from { transform: translate(0, 0); } to { transform: translate(128px, 128px); } }
+@keyframes fw-glide { to { stroke-dashoffset: -188; } }
+@keyframes fw-shimmer { 0%, 100% { opacity: .14; } 50% { opacity: .5; } }
+
+/* Tema oscuro: la textura se suma a la luz para que se siga leyendo sobre fondos oscuros. */
+:root[data-theme='dark'] .pc-water__tex { mix-blend-mode: screen; }
+
+/* Movimiento reducido: agua quieta con la misma textura y los brillos en su punto medio. */
+@media (prefers-reduced-motion: reduce) {
+  .pc-water__drift, .pc-field .pc-water__glint, .pc-field .pc-sig-water__glint { animation: none !important; }
+  .pc-field .pc-water__glint, .pc-field .pc-sig-water__glint { opacity: .3; }
+}

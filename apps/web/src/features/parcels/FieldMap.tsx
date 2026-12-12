@@ -3,6 +3,7 @@ import type { Parcel, Priority } from '../../lib/types';
 import type { SignalKey } from './copy';
 import { plotCode, priorityLabel, priorityShort, signalDefs } from './copy';
 import { BRAND_PATHS, PIN_TIP } from './BrandMark';
+import './FieldWater.css';
 
 // Plano cenital esquemático. Cada parcela es un cuadrilátero algo irregular con surcos,
 // y las tres señales se dibujan a partir de los datos: manchas de agua, estrías de lluvia
@@ -26,6 +27,8 @@ const useIsoLayoutEffect = typeof window === 'undefined' ? useEffect : useLayout
 const PAD = 26;
 const CANAL = 46;
 const FALLBACK_WIDTH = 560;
+// Media anchura del agua del canal; la orilla de tierra (trazo de 30) asoma 2 unidades por cada lado.
+const CANAL_WATER = 13;
 
 function hash(text: string): number {
   let h = 2166136261;
@@ -160,14 +163,29 @@ function useLayout(parcels: Parcel[], width: number) {
     });
     let canal = `M0 ${canalY}`;
     const step = 110;
-    for (let x = 0, k = 0; x < width; x += step, k += 1) canal += ` Q${x + step / 2} ${canalY + (k % 2 ? 4 : -4)} ${x + step} ${canalY}`;
+    const waves: Array<{ x: number; cy: number }> = [];
+    for (let x = 0, k = 0; x < width; x += step, k += 1) {
+      canal += ` Q${x + step / 2} ${canalY + (k % 2 ? 4 : -4)} ${x + step} ${canalY}`;
+      waves.push({ x, cy: canalY + (k % 2 ? 4 : -4) });
+    }
+    // Cauce como superficie cerrada: la misma curva desplazada ±h, ida por arriba y vuelta por abajo.
+    // Sirve de clipPath para la textura del agua, que sigue la ondulación del canal.
+    const band = (h: number) => {
+      let d = `M0 ${r1(canalY - h)}`;
+      for (const w of waves) d += ` Q${r1(w.x + step / 2)} ${r1(w.cy - h)} ${r1(w.x + step)} ${r1(canalY - h)}`;
+      const end = waves.length ? waves[waves.length - 1].x + step : 0;
+      d += ` L${r1(end)} ${r1(canalY + h)}`;
+      for (const w of [...waves].reverse()) d += ` Q${r1(w.x + step / 2)} ${r1(w.cy + h)} ${r1(w.x)} ${r1(canalY + h)}`;
+      return `${d} Z`;
+    };
+    const canalBed = { water: band(CANAL_WATER), end: waves.length ? waves[waves.length - 1].x + step : width };
     const contours = [0.18, 0.42, 0.66, 0.9].map((f, k) => {
       const y = height * f;
       let d = `M-10 ${r1(y)}`;
       for (let x = 0; x < width + 120; x += 120) d += ` q60 ${k % 2 ? 14 : -12} 120 ${k % 2 ? 4 : -6}`;
       return d;
     });
-    return { cols, rows, cw, ch, gap, width, height, canalY, canal, plots, fallow, contours };
+    return { cols, rows, cw, ch, gap, width, height, canalY, canal, canalBed, plots, fallow, contours };
   }, [parcels, width]);
 }
 
@@ -182,6 +200,20 @@ export function textureFor(parcel: Parcel, waterLayer: boolean): string | null {
   if (!base) return null;
   return base === 'parcela-maiz' && parcel.observations.standingWater && waterLayer ? 'parcela-maiz-anegada' : base;
 }
+
+// Texturas de agua vista desde arriba. Cada archivo existe en un solo tamaño, así que no hay variante móvil:
+// la superficie (512, enlosable) cubre canal y reservorio, la orilla (256, enlosable en horizontal) hace el
+// borde húmedo del canal y el charco (256, enlosable) rellena el agua acumulada en las parcelas.
+export const WATER_TEXTURES = {
+  surface: `${FIELD}agua-superficie-512.webp`,
+  shore: `${FIELD}agua-orilla-256.webp`,
+  pool: `${FIELD}agua-charco-256.webp`,
+} as const;
+// Tamaño del azulejo en unidades del plano. La corriente se desplaza exactamente un azulejo por ciclo
+// (ver FieldWater.css), así el bucle no tiene salto.
+const SURFACE_TILE = 128;
+const POOL_TILE = 96;
+const SHORE_TILE = { w: 40, h: 9 };
 
 export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, freshId, layers, labelledBy, describedBy, onSelect, onLink }: FieldMapProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -268,6 +300,40 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
           <image href={`${FIELD}canal-riego-${res === 256 ? 512 : 1024}.webp`} width={canalTile.w} height={canalTile.h} preserveAspectRatio="none" />
         </pattern> : null}
         {seen ? layout.fallow.map((f, k) => <clipPath key={k} id={`${uid}-hole-${k}`}><path d={f.kind === 'reservoir' ? f.pond : f.d} /></clipPath>) : null}
+        {/* Agua: solo se piden las texturas cuando el plano entra en vista. */}
+        {seen ? <g data-water-defs="">
+          <pattern id={`${uid}-w-surface`} width={SURFACE_TILE} height={SURFACE_TILE} patternUnits="userSpaceOnUse">
+            <image href={WATER_TEXTURES.surface} width={SURFACE_TILE} height={SURFACE_TILE} preserveAspectRatio="none" />
+          </pattern>
+          <pattern id={`${uid}-w-pool`} width={POOL_TILE} height={POOL_TILE} patternUnits="userSpaceOnUse">
+            <image href={WATER_TEXTURES.pool} width={POOL_TILE} height={POOL_TILE} preserveAspectRatio="none" />
+          </pattern>
+          {/* Orilla del canal: tierra arriba y agua abajo en el archivo; la orilla inferior es la misma tira volteada. */}
+          <pattern id={`${uid}-w-shore-top`} width={SHORE_TILE.w} height={SHORE_TILE.h} patternUnits="userSpaceOnUse" patternTransform={`translate(0 ${r1(layout.canalY - CANAL_WATER)})`}>
+            <image href={WATER_TEXTURES.shore} width={SHORE_TILE.w} height={SHORE_TILE.h} preserveAspectRatio="none" />
+          </pattern>
+          <pattern id={`${uid}-w-shore-low`} width={SHORE_TILE.w} height={SHORE_TILE.h} patternUnits="userSpaceOnUse" patternTransform={`translate(0 ${r1(layout.canalY + CANAL_WATER)}) scale(1 -1)`}>
+            <image href={WATER_TEXTURES.shore} width={SHORE_TILE.w} height={SHORE_TILE.h} preserveAspectRatio="none" />
+          </pattern>
+          {/* Profundidad: más oscuro en el eje del cauce y en el centro de los charcos y del reservorio. */}
+          <linearGradient id={`${uid}-w-depth-lin`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" className="pc-water__stop pc-water__stop--edge" />
+            <stop offset=".5" className="pc-water__stop pc-water__stop--deep" />
+            <stop offset="1" className="pc-water__stop pc-water__stop--edge" />
+          </linearGradient>
+          <radialGradient id={`${uid}-w-depth-rad`} cx=".5" cy=".55" r=".55">
+            <stop offset="0" className="pc-water__stop pc-water__stop--deep" />
+            <stop offset=".75" className="pc-water__stop pc-water__stop--mid" />
+            <stop offset="1" className="pc-water__stop pc-water__stop--edge" />
+          </radialGradient>
+          <filter id={`${uid}-w-soft`} x="-10%" y="-30%" width="120%" height="160%">
+            <feGaussianBlur stdDeviation="1.6" />
+          </filter>
+          <clipPath id={`${uid}-w-canal`}><path d={layout.canalBed.water} /></clipPath>
+          {layout.plots.filter(plot => plot.water).map(plot => <clipPath key={plot.parcel.id} id={`${uid}-w-pool-${plot.index}`}>
+            {plot.water!.pools.map((d, k) => <path key={k} d={d} />)}
+          </clipPath>)}
+        </g> : null}
       </defs>
 
       <rect className="pc-ground" x="0" y="0" width={W} height={H} />
@@ -289,9 +355,27 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
 
       <g className="pc-canal" aria-hidden="true">
         <path d={layout.canal} className="pc-canal__bank" />
-        {seen ? <path d={layout.canal} className="pc-canal__photo" stroke={`url(#${uid}-canal)`} /> : null}
-        <path d={layout.canal} className={`pc-canal__water${seen ? ' is-tint' : ''}`} />
-        <path d={layout.canal} className="pc-canal__flow" />
+        {seen ? <>
+          <path d={layout.canal} className="pc-canal__photo" stroke={`url(#${uid}-canal)`} />
+          {/* Filete de orilla húmeda: barro oscuro desenfocado justo fuera del agua. */}
+          <path d={layout.canal} className="pc-water__shore pc-water__shore--canal" filter={`url(#${uid}-w-soft)`} />
+          <g className="pc-water pc-water--canal" clipPath={`url(#${uid}-w-canal)`} data-water="canal">
+            <rect x="0" y={r1(layout.canalY - CANAL_WATER - 6)} width={r1(layout.canalBed.end)} height={CANAL_WATER * 2 + 12} className="pc-water__base" />
+            {/* Corriente: el <g> se traslada un azulejo por ciclo dentro del recorte del cauce. */}
+            <g className="pc-water__drift pc-water__drift--canal">
+              <rect x={-SURFACE_TILE} y={r1(layout.canalY - CANAL_WATER - 6)} width={r1(layout.canalBed.end + SURFACE_TILE * 2)} height={CANAL_WATER * 2 + 12} fill={`url(#${uid}-w-surface)`} className="pc-water__tex" />
+            </g>
+            <rect x="0" y={r1(layout.canalY - CANAL_WATER)} width={r1(layout.canalBed.end)} height={CANAL_WATER * 2} fill={`url(#${uid}-w-depth-lin)`} className="pc-water__depth" />
+            <rect x="0" y={r1(layout.canalY - CANAL_WATER - 1)} width={r1(layout.canalBed.end)} height={SHORE_TILE.h + 1} fill={`url(#${uid}-w-shore-top)`} className="pc-water__edge" />
+            <rect x="0" y={r1(layout.canalY + CANAL_WATER - SHORE_TILE.h)} width={r1(layout.canalBed.end)} height={SHORE_TILE.h + 1} fill={`url(#${uid}-w-shore-low)`} className="pc-water__edge" />
+          </g>
+          {/* Brillo especular: un trazo fino y discontinuo, algo por encima del eje, que avanza con la corriente. */}
+          <path d={layout.canal} transform="translate(0 -3.5)" className="pc-water__glint pc-water__glint--canal" />
+          <path d={layout.canal} transform="translate(0 4)" className="pc-water__glint pc-water__glint--canal pc-water__glint--late" />
+        </> : <>
+          <path d={layout.canal} className="pc-canal__water" />
+          <path d={layout.canal} className="pc-canal__flow" />
+        </>}
         <text x={W - PAD - 6} y={layout.canalY + 4} className="pc-canal__label">Canal de riego</text>
       </g>
 
@@ -299,10 +383,20 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
         ? <g key={`f${k}`} className="pc-reservoir" aria-hidden="true">
           {f.toCanal ? <path d={`M${r1(f.channel.x)} ${r1(f.channel.from)} L${r1(f.channel.x)} ${r1(f.channel.to)}`} className="pc-reservoir__channel" /> : null}
           <path d={f.bank} className="pc-reservoir__bank" />
-          <path d={f.pond} className="pc-reservoir__water" />
-          {seen ? <image href={tex('terreno-reservorio')} x={r1(f.cx - 130)} y={r1(f.cy - 90)} width="260" height="180" preserveAspectRatio="xMidYMid slice" clipPath={`url(#${uid}-hole-${k})`} className="pc-photo pc-reservoir__photo" /> : null}
+          {seen ? <>
+            <path d={f.pond} className="pc-water__shore pc-water__shore--pond" filter={`url(#${uid}-w-soft)`} />
+            <g className="pc-water pc-water--pond" clipPath={`url(#${uid}-hole-${k})`} data-water="reservoir">
+              <path d={f.pond} className="pc-water__base" />
+              {/* Deriva lenta en diagonal: el viento mueve la lámina del reservorio. */}
+              <g className="pc-water__drift pc-water__drift--pond">
+                <rect x={r1(f.cx - 300)} y={r1(f.cy - 220)} width="600" height="440" fill={`url(#${uid}-w-surface)`} className="pc-water__tex" />
+              </g>
+              <path d={f.pond} fill={`url(#${uid}-w-depth-rad)`} className="pc-water__depth" />
+              <path d={f.pond} className="pc-water__inner" filter={`url(#${uid}-w-soft)`} />
+            </g>
+          </> : <path d={f.pond} className="pc-reservoir__water" />}
           <path d={f.pond} className="pc-reservoir__rim" />
-          {f.ripples.map((d, i) => <path key={i} d={d} className="pc-reservoir__ripple" />)}
+          {f.ripples.map((d, i) => <path key={i} d={d} className={`pc-reservoir__ripple${seen ? ' pc-water__glint' : ''}`} style={seen ? { animationDelay: `${i * 2.1}s` } : undefined} />)}
           <text x={f.cx} y={f.label.y} className="pc-terrain-label">Reservorio</text>
         </g>
         : <g key={`f${k}`} className="pc-fallow" aria-hidden="true">
@@ -333,49 +427,58 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
         return <g key={parcel.id} data-plot-id={parcel.id}
           className={`pc-plot pc-plot--${p}${photo ? ' has-photo' : ''}${selected ? ' is-selected' : ''}${linkedId === parcel.id ? ' is-linked' : ''}${scheduled ? ' is-scheduled' : ''}${freshId === parcel.id ? ' is-fresh' : ''}`}>
           <g className="pc-plot__visual" aria-hidden="true">
-          <g className={`pc-outlet${limited ? ' pc-outlet--blocked' : ' pc-outlet--open'}`}>
-            <path d={`M${r1(plot.outlet.from[0])} ${r1(plot.outlet.from[1])} L${r1(plot.outlet.to[0])} ${r1(plot.outlet.to[1])}`} className="pc-outlet__bed" />
-            {limited
-              ? <g transform={`translate(${r1(plot.outlet.mid[0])} ${r1(plot.outlet.mid[1])}) rotate(${r1(angle + 90)})`} className="pc-outlet__dam">
-                <rect x="-12" y="-3.6" width="24" height="7.2" rx="1.6" />
-                <path d="M-4.5 -10.5 4.5 -1.5M4.5 -10.5 -4.5 -1.5" transform="translate(0 -3)" className="pc-outlet__x" />
-              </g>
-              : <path d={`M${r1(plot.outlet.from[0])} ${r1(plot.outlet.from[1])} L${r1(plot.outlet.to[0])} ${r1(plot.outlet.to[1])}`} className="pc-outlet__flow" />}
-          </g>
-          <path d={plot.d} className="pc-plot__shadow" filter={`url(#${uid}-lift)`} />
-          <g className="pc-plot__body">
-            <path d={plot.d} className="pc-plot__soil" />
-            <g clipPath={`url(#${uid}-clip-${plot.index})`}>
-              <g transform={`rotate(${plot.angle} ${r1(plot.centre[0])} ${r1(plot.centre[1])})`}>
-                {photo ? <image href={tex(photo)} x={r1(plot.centre[0] - side / 2)} y={r1(plot.centre[1] - side / 2)} width={r1(side)} height={r1(side)} preserveAspectRatio="xMidYMid slice" className="pc-photo" />
-                  : <><path d={plot.furrows} className="pc-plot__furrows" /><path d={plot.furrows} className="pc-plot__sprouts" /></>}
-              </g>
-              {photo ? <path d={plot.d} className="pc-plot__veil" /> : null}
-              {plot.water ? <g className="pc-sig-water">
-                <path d={plot.water.wet} className="pc-sig-water__wet" />
-                {plot.water.pools.map((d, k) => <path key={k} d={d} className="pc-sig-water__pool" />)}
-                {plot.water.glints.map((d, k) => <path key={k} d={d} className="pc-sig-water__glint" style={{ animationDelay: `${k * 1.3}s` }} />)}
-              </g> : null}
-              {parcel.observations.recentHeavyRain ? <g className="pc-sig-rain">
-                <rect x={plot.bbox.x - 18} y={plot.bbox.y - 34} width={plot.bbox.w + 36} height={plot.bbox.h + 68} fill={`url(#${uid}-rain)`} />
-              </g> : null}
-              {hatch ? <path d={plot.d} stroke={`url(#${uid}-hatch-${hatch})`} className="pc-plot__hatch" /> : null}
+            <g className={`pc-outlet${limited ? ' pc-outlet--blocked' : ' pc-outlet--open'}`}>
+              <path d={`M${r1(plot.outlet.from[0])} ${r1(plot.outlet.from[1])} L${r1(plot.outlet.to[0])} ${r1(plot.outlet.to[1])}`} className="pc-outlet__bed" />
+              {limited
+                ? <g transform={`translate(${r1(plot.outlet.mid[0])} ${r1(plot.outlet.mid[1])}) rotate(${r1(angle + 90)})`} className="pc-outlet__dam">
+                  <rect x="-12" y="-3.6" width="24" height="7.2" rx="1.6" />
+                  <path d="M-4.5 -10.5 4.5 -1.5M4.5 -10.5 -4.5 -1.5" transform="translate(0 -3)" className="pc-outlet__x" />
+                </g>
+                : <path d={`M${r1(plot.outlet.from[0])} ${r1(plot.outlet.from[1])} L${r1(plot.outlet.to[0])} ${r1(plot.outlet.to[1])}`} className="pc-outlet__flow" />}
             </g>
-            <path d={plot.d} className="pc-plot__edge-halo" />
-            <path d={plot.d} className="pc-plot__edge" />
-            <path d={plot.outline} className="pc-plot__trace" pathLength={1} />
-          </g>
+            <path d={plot.d} className="pc-plot__shadow" filter={`url(#${uid}-lift)`} />
+            <g className="pc-plot__body">
+              <path d={plot.d} className="pc-plot__soil" />
+              <g clipPath={`url(#${uid}-clip-${plot.index})`}>
+                <g transform={`rotate(${plot.angle} ${r1(plot.centre[0])} ${r1(plot.centre[1])})`}>
+                  {photo ? <image href={tex(photo)} x={r1(plot.centre[0] - side / 2)} y={r1(plot.centre[1] - side / 2)} width={r1(side)} height={r1(side)} preserveAspectRatio="xMidYMid slice" className="pc-photo" />
+                    : <><path d={plot.furrows} className="pc-plot__furrows" /><path d={plot.furrows} className="pc-plot__sprouts" /></>}
+                </g>
+                {photo ? <path d={plot.d} className="pc-plot__veil" /> : null}
+                {plot.water ? <g className="pc-sig-water">
+                  <path d={plot.water.wet} className="pc-sig-water__wet" />
+                  {seen ? <>
+                    {plot.water.pools.map((d, k) => <path key={`s${k}`} d={d} className="pc-water__shore pc-water__shore--pool" filter={`url(#${uid}-w-soft)`} />)}
+                    {/* Charco: textura propia recortada con la forma del charco, oscurecida hacia el centro. */}
+                    <g className="pc-water pc-water--pool" clipPath={`url(#${uid}-w-pool-${plot.index})`} data-water="pool">
+                      <rect x={r1(plot.bbox.x)} y={r1(plot.bbox.y)} width={r1(plot.bbox.w)} height={r1(plot.bbox.h)} className="pc-water__base" />
+                      <rect x={r1(plot.bbox.x)} y={r1(plot.bbox.y)} width={r1(plot.bbox.w)} height={r1(plot.bbox.h)} fill={`url(#${uid}-w-pool)`} className="pc-water__tex" />
+                      {plot.water.pools.map((d, k) => <path key={`d${k}`} d={d} fill={`url(#${uid}-w-depth-rad)`} className="pc-water__depth" />)}
+                      {plot.water.pools.map((d, k) => <path key={`i${k}`} d={d} className="pc-water__inner" filter={`url(#${uid}-w-soft)`} />)}
+                    </g>
+                  </> : plot.water.pools.map((d, k) => <path key={k} d={d} className="pc-sig-water__pool" />)}
+                  {plot.water.glints.map((d, k) => <path key={k} d={d} className="pc-sig-water__glint" style={{ animationDelay: `${k * 1.3}s` }} />)}
+                </g> : null}
+                {parcel.observations.recentHeavyRain ? <g className="pc-sig-rain">
+                  <rect x={plot.bbox.x - 18} y={plot.bbox.y - 34} width={plot.bbox.w + 36} height={plot.bbox.h + 68} fill={`url(#${uid}-rain)`} />
+                </g> : null}
+                {hatch ? <path d={plot.d} stroke={`url(#${uid}-hatch-${hatch})`} className="pc-plot__hatch" /> : null}
+              </g>
+              <path d={plot.d} className="pc-plot__edge-halo" />
+              <path d={plot.d} className="pc-plot__edge" />
+              <path d={plot.outline} className="pc-plot__trace" pathLength={1} />
+            </g>
           </g>
           {/* Zona interactiva: solo la forma de la parcela (su caja no cambia con la lluvia animada ni con la foto rotada). */}
           <g className="pc-plot__hit"
-          ref={node => { if (node) plotRefs.current.set(parcel.id, node); else plotRefs.current.delete(parcel.id); }}
-          role="button" tabIndex={parcel.id === tabbable ? 0 : -1} aria-pressed={selected} aria-label={name}
-          onClick={() => { setFocusId(parcel.id); onSelect(parcel.id); }}
-          onKeyDown={event => move(event, plot.index)}
-          onFocus={() => { setFocusId(parcel.id); onLink(parcel.id); }} onBlur={() => onLink(null)}
-          onPointerEnter={() => onLink(parcel.id)} onPointerLeave={() => onLink(null)}>
-          <path d={plot.focus} className="pc-plot__focus-halo" />
-          <path d={plot.focus} className="pc-plot__focus" />
+            ref={node => { if (node) plotRefs.current.set(parcel.id, node); else plotRefs.current.delete(parcel.id); }}
+            role="button" tabIndex={parcel.id === tabbable ? 0 : -1} aria-pressed={selected} aria-label={name}
+            onClick={() => { setFocusId(parcel.id); onSelect(parcel.id); }}
+            onKeyDown={event => move(event, plot.index)}
+            onFocus={() => { setFocusId(parcel.id); onLink(parcel.id); }} onBlur={() => onLink(null)}
+            onPointerEnter={() => onLink(parcel.id)} onPointerLeave={() => onLink(null)}>
+            <path d={plot.focus} className="pc-plot__focus-halo" />
+            <path d={plot.focus} className="pc-plot__focus" />
             <path d={plot.d} className="pc-plot__hitarea" />
           </g>
           {/* Rótulos fuera del botón: el nombre accesible viene de aria-label y el texto visible es decorativo. */}

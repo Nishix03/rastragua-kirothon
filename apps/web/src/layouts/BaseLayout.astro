@@ -6,6 +6,7 @@ import '../styles/surfaces.css';
 import '../styles/brand.css';
 import '../styles/settings.css';
 import BrandMark from './BrandMark.astro';
+import CreditsPanel from '../components/CreditsPanel.astro';
 
 interface Props {
   title: string;
@@ -210,5 +211,6 @@ const og = {
     <script>
       import '../scripts/settings';
     </script>
+    <CreditsPanel />
   </body>
 </html>

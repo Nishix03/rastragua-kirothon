@@ -1,0 +1,119 @@
+---
+/*
+  Créditos (Requirement 13.1–13.5): <dialog> nativo fuera de la isla React.
+  Lo abren el evento window 'rastragua:credits' (desde Configuración) y cualquier [data-open-credits].
+  Escape, el botón de cerrar o un clic en el fondo lo cierran; el foco vuelve a quien lo abrió (src/scripts/credits.ts).
+  Contenido: el equipo (fuente única en src/data/team.ts), Servicios de AWS y Tecnologías (src/assets/logos).
+  Los logos son SVG monocromos con currentColor, decorativos (aria-hidden): el nombre siempre va en texto.
+*/
+import '../styles/credits.css';
+import { team } from '../data/team';
+import { awsLogos, devLogos } from '../assets/logos';
+
+const groups = [
+  { id: 'aws', title: 'Servicios de AWS', items: awsLogos },
+  { id: 'dev', title: 'Tecnologías', items: devLogos },
+] as const;
+---
+<dialog id="creditos" class="credits" aria-labelledby="creditos-kicker creditos-titulo">
+  <div class="credits__sheet">
+    <div class="credits__bar">
+      <p id="creditos-kicker" class="credits__kicker">Créditos</p>
+      <button type="button" class="credits__close" data-credits-close autofocus aria-label="Cerrar los créditos">
+        <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3.5 3.5l9 9M12.5 3.5l-9 9" /></svg>
+      </button>
+    </div>
+
+    <header class="credits__head">
+      <div class="credits__lead">
+        <h2 id="creditos-titulo" class="credits__title">KiroLab USAT</h2>
+        <p class="credits__intro">Equipo de Kirothon 2026. El nombre del equipo no implica ninguna alianza institucional.</p>
+      </div>
+      <div class="credits__portrait">
+        <figure class="credits__avatar">
+          <img src="/team/kirolab-usat.webp" width="640" height="640" loading="lazy" decoding="async" alt="Avatar del equipo KiroLab USAT" />
+        </figure>
+        <!-- Surco saludando: decorativo, el saludo ya lo dice el título. -->
+        <div class="credits__surco" aria-hidden="true">
+          <p class="credits__bubble">¡Hola! Somos KiroLab USAT</p>
+          <img class="credits__surco-img" src="/assistant/surco-saludo-256.webp" srcset="/assistant/surco-saludo-256.webp 256w, /assistant/surco-saludo-512.webp 512w" sizes="104px" width="256" height="256" loading="lazy" decoding="async" alt="" />
+        </div>
+      </div>
+    </header>
+
+    <svg class="credits__furrow" viewBox="0 0 320 10" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path d="M0 5 C40 1 80 9 120 5 S200 1 240 5 S300 9 320 5" /></svg>
+
+    <section class="credits__section" aria-labelledby="creditos-equipo">
+      <h3 id="creditos-equipo" class="credits__heading">Equipo <span class="credits__count" aria-hidden="true">{String(team.length).padStart(2, '0')}</span></h3>
+      <ul class="credits__team">
+        {team.map((m, i) => (
+          <li class={`member member--${m.tone}`} data-member={i}>
+            <div class="member__top">
+              <span class="member__badge" aria-hidden="true">
+                <svg class="member__icon" viewBox="0 0 40 40" focusable="false">
+                  {m.icon === 'nube' && (
+                    <>
+                      <path d="M12 22.5a6 6 0 0 1 1.2-11.9A8 8 0 0 1 28.4 12a5.3 5.3 0 0 1-.4 10.5Z" />
+                      <path class="member__icon-accent" d="M8 30c2.4-1.6 4.4-1.6 6.8 0s4.4 1.6 6.8 0 4.4-1.6 6.8 0 4.4 1.6 3.6.6" />
+                      <path d="M16 22.5v4M24 22.5v4" />
+                    </>
+                  )}
+                  {m.icon === 'consola' && (
+                    <>
+                      <rect x="5" y="8" width="30" height="22" rx="3" />
+                      <path d="M5 13.5h30M15 34h10M20 30v4" />
+                      <path class="member__icon-accent" d="M22 27c-1.3-1.6-4-3.6-4-5.8a4 4 0 0 1 8 0c0 2.2-2.7 4.2-4 5.8Z" />
+                      <path d="M9 18.5h5M9 22.5h3.5" />
+                    </>
+                  )}
+                  {m.icon === 'contrato' && (
+                    <>
+                      <path d="M10 5h14l7 7v23H10Z" />
+                      <path d="M24 5v7h7M14.5 17h10M14.5 21.5h7" />
+                      <path class="member__icon-accent" d="m15 28.5 3 3 6.5-6.5" />
+                    </>
+                  )}
+                </svg>
+              </span>
+              <p class="member__role">{m.role}</p>
+            </div>
+            <h4 class="member__name">
+              {m.name}
+              {m.alias && <span class="member__alias">«{m.alias}»</span>}
+            </h4>
+            <p class="member__text">{m.text}</p>
+            <a class="member__link" href={m.url} rel="noopener" target="_blank">
+              {m.label === 'LinkedIn' ? (
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M3 2h18a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm5.3 7.5H5.5v9h2.8v-9ZM6.9 5a1.6 1.6 0 1 0 0 3.2 1.6 1.6 0 0 0 0-3.2Zm3.4 4.5v9h2.8v-4.6c0-1.2.4-2 1.6-2s1.4 1.1 1.4 2.1v4.5H19v-5.1c0-2.5-.5-4.1-3.1-4.1a3.1 3.1 0 0 0-2.8 1.5H13V9.5h-2.7Z" /></svg>
+              ) : (
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3.5 9h17M3.5 15h17M12 3c2.4 2.6 3.5 5.6 3.5 9s-1.1 6.4-3.5 9c-2.4-2.6-3.5-5.6-3.5-9S9.6 5.6 12 3Z" /></svg>
+              )}
+              <span>{m.label}<span class="visually-hidden"> de {m.name} (se abre en otra pestaña)</span></span>
+              <span class="member__ext" aria-hidden="true">↗</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    {groups.map((g) => (
+      <section class="credits__section" aria-labelledby={`creditos-${g.id}`} data-credits-group={g.id}>
+        <h3 id={`creditos-${g.id}`} class="credits__heading">{g.title} <span class="credits__count" aria-hidden="true">{String(g.items.length).padStart(2, '0')}</span></h3>
+        <ul class="credits__grid">
+          {g.items.map((logo) => (
+            <li class={`credits__tech credits__tech--${g.id}`} data-logo={logo.id}>
+              <span class="credits__logo" aria-hidden="true" set:html={logo.svg} />
+              <h4 class="credits__tech-name">{logo.name}</h4>
+              <p class="credits__tech-use">{logo.use}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
+
+    <p class="credits__foot">Logos: fuentes y licencias en el código.</p>
+  </div>
+</dialog>
+<script>
+  import '../scripts/credits';
+</script>

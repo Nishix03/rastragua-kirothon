@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import BrandMark from '../layouts/BrandMark.astro';
 import scenario from '@contracts/scenario.example.json';
 import ParcelConsole from '../features/parcels/ParcelConsole';
+import { team } from '../data/team';
 import '../styles/landing.css';
 import '../styles/motion.css';
 import '../styles/finale.css';
@@ -29,25 +30,7 @@ const preview = {
   on: firstSignals.filter(Boolean).length,
   total: firstSignals.length,
 };
-// Equipo: cada ficha tiene un rol (texto), un acento de color y un icono propio del rol.
-// Enlaces tomados de la rama pierovelezzz/tarjetas-equipo.
-const team = [
-  {
-    name: 'Álvaro Mendoza Marín', role: 'Backend e integraciones AWS', tone: 'agua', icon: 'nube',
-    text: 'API, despliegue e integración con servicios de AWS: Bedrock para Surco, Amplify Hosting y CloudWatch.',
-    label: 'LinkedIn', url: 'https://www.linkedin.com/in/alvaro-mendoza-mar%C3%ADn-4202a5327/',
-  },
-  {
-    name: 'Iván Gabriel Rodas Nishio', alias: 'Nishix', role: 'Frontend y experiencia de Surco', tone: 'oliva', icon: 'consola',
-    text: 'Interfaz web, consola de parcelas y el asistente Surco: bienvenida, voz y movimiento.',
-    label: 'Portafolio personal', url: 'https://nishix.dev/es/',
-  },
-  {
-    name: 'Piero André Vélez Suárez', alias: 'pierovelezzz', role: 'Reglas, contratos y pruebas', tone: 'tierra', icon: 'contrato',
-    text: 'Reglas de prioridad, contrato HTTP y pruebas que comprueban la API.',
-    label: 'LinkedIn', url: 'https://www.linkedin.com/in/piero-velez/',
-  },
-];
+// Equipo: fuente única en src/data/team.ts, compartida con el panel de Créditos.
 // Surco: usa el estado «saludo» en cuanto exista el archivo; mientras, «exito».
 const surcoGreeting = existsSync(join(process.cwd(), 'public', 'assistant', 'surco-saludo-256.webp')) ? 'saludo' : 'exito';
 const surcoStates = [

@@ -74,6 +74,10 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const [linkedId, setLinkedId] = useState<string | null>(null);
   const [layers, setLayers] = useState<Record<SignalKey, boolean>>({ standingWater: true, recentHeavyRain: true, drainageLimited: true });
   const [reportNotice, setReportNotice] = useState('');
+  // Fila plegable «Reporte del agricultor» (solo pantalla pequeña; en escritorio la tarjeta se ve siempre).
+  const [reportOpen, setReportOpen] = useState(false);
+  const headRef = useRef<HTMLElement>(null);
+  const headSentinelRef = useRef<HTMLSpanElement>(null);
   // Hoja inferior de la ficha (solo móvil): abierta o recogida.
   const [sheetOpen, setSheetOpen] = useState(false);
   // Razones plegables (solo se pliegan en el modo compacto de la ficha).
@@ -134,7 +138,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     if (sheetOpen && focusSheetOnOpen.current) { focusSheetOnOpen.current = false; sheetRef.current?.focus({ preventScroll: true }); }
   }, [sheetOpen]);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const ids = { reasons: `${uid}-razones`, queue: `${uid}-cola`, map: `${uid}-plano`, help: `${uid}-ayuda`, detail: `${uid}-detalle`, sheet: `${uid}-ficha` };
+  const ids = { reasons: `${uid}-razones`, queue: `${uid}-cola`, map: `${uid}-plano`, help: `${uid}-ayuda`, detail: `${uid}-detalle`, sheet: `${uid}-ficha`, report: `${uid}-reporte` };
 
   useEffect(() => {
     let active = true;
@@ -273,6 +277,33 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     onPointerCancel: () => { swipe.current = null; },
   };
   const scheduledCount2 = scheduledIds.size;
+  const reportedCount = parcels.filter(p => p.reportedAt).length;
+
+  // Cabecera fija en pantalla pequeña: se pega bajo la barra de marca de BaseLayout (su alto real va en --pc-bar-h)
+  // y, al despegarse del flujo, gana fondo y borde inferior mediante data-stuck. En escritorio el atributo no tiene estilos.
+  useEffect(() => {
+    const root = rootRef.current;
+    const head = headRef.current;
+    const sentinel = headSentinelRef.current;
+    if (!root || !head || !sentinel || typeof IntersectionObserver === 'undefined') return;
+    const bar = document.querySelector<HTMLElement>('[data-brandbar]');
+    let observer: IntersectionObserver | null = null;
+    const watch = () => {
+      const barH = bar && getComputedStyle(bar).position === 'fixed' ? Math.round(bar.getBoundingClientRect().height) : 0;
+      root.style.setProperty('--pc-bar-h', `${barH}px`);
+      observer?.disconnect();
+      observer = new IntersectionObserver(([entry]) => {
+        // Fuera de la vista por arriba (no por abajo): la cabecera está pegada.
+        const stuck = !entry.isIntersecting && entry.boundingClientRect.top < barH + 1;
+        if (stuck) head.dataset.stuck = ''; else delete head.dataset.stuck;
+      }, { rootMargin: `-${barH + 1}px 0px 0px 0px` });
+      observer.observe(sentinel);
+    };
+    watch();
+    const resize = bar && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(watch) : null;
+    if (bar) resize?.observe(bar);
+    return () => { observer?.disconnect(); resize?.disconnect(); };
+  }, []);
 
   // Dock de Surco (≥ 1280 px): la consola cede sitio a la derecha en lugar de quedar tapada.
   const [docked, setDocked] = useState(false);
@@ -332,12 +363,20 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   }), []);
 
   return <section ref={rootRef} className={`parcel-console${docked ? ' is-docked' : ''}`} aria-labelledby="consola-titulo" data-mode={mode}>
-    <header className="pc-head">
+    {/* Testigo de 1 px: cuando sale por arriba bajo la barra de marca, la cabecera móvil ya está pegada (data-stuck). */}
+    <span ref={headSentinelRef} className="pc-head-sentinel" aria-hidden="true" />
+    <header ref={headRef} className="pc-head">
       <div className="pc-head__eyebrow">
         <BrandMark className="pc-head__mark" />
         <p className="pc-eyebrow">Escenario simulado · {mode === 'fixture' ? 'datos locales' : 'conectado a la API'}</p>
       </div>
       <h2 id="consola-titulo" className="pc-title">{loaded?.scenario.name ?? 'Consola de parcelas'}</h2>
+      {/* Recuento compacto (solo pantalla pequeña): el mismo dato que «n de N parcelas programadas» del resumen. */}
+      {loaded && parcels.length ? <p className="pc-head__count">
+        <PinIcon filled={scheduledCount2 > 0} className="pc-head__count-pin" />
+        <span aria-hidden="true"><b className="pc-head__count-num">{scheduledCount2}/{parcels.length}</b> programadas</span>
+        <span className="pc-sr">{scheduledCount2} de {parcels.length} {parcels.length === 1 ? 'parcela programada' : 'parcelas programadas'}</span>
+      </p> : null}
       <p className="pc-lead">Revisa las señales de cada parcela y programa la siguiente inspección.</p>
       <aside className="pc-header-aside" aria-label="Resumen de la sesión">
         {loaded && parcels.length ? <>
@@ -366,7 +405,20 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       <button className="pc-btn pc-btn--ghost" type="button" onClick={() => setAttempt(v => v + 1)}>Reintentar</button>
     </div> : null}
 
-    {loaded && parcels.length ? <FieldReportInvite sessionId={loaded.sessionId} notice={reportNotice} parcels={parcels} /> : null}
+    {/* En pantalla pequeña la invitación (QR, texto y acciones) se pliega tras una fila «Reporte del agricultor»;
+        desde 48rem la fila no se pinta y la tarjeta se ve completa, como antes. */}
+    {loaded && parcels.length ? <div className={`pc-report-fold${reportOpen ? ' is-open' : ''}`}>
+      <button type="button" className="pc-report-fold__toggle" aria-expanded={reportOpen} aria-controls={ids.report} onClick={() => setReportOpen(open => !open)}>
+        <span className="pc-report-fold__title">Reporte del agricultor</span>
+        <span className="pc-report-fold__meta">{reportedCount ? `${reportedCount} ${reportedCount === 1 ? 'reportada' : 'reportadas'}` : 'Código QR'}</span>
+        <svg className="pc-report-fold__chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      {/* Plegada, la región viva de la tarjeta no se pinta: el aviso de reporte nuevo se lee aquí. */}
+      <p className="pc-report-fold__notice" aria-live="polite">{reportOpen ? '' : reportNotice}</p>
+      <div id={ids.report} className="pc-report-fold__body">
+        <FieldReportInvite sessionId={loaded.sessionId} notice={reportNotice} parcels={parcels} />
+      </div>
+    </div> : null}
 
     {loaded && selected ? <div className="pc-workspace">
       <section ref={mapRef} tabIndex={-1} className="pc-map" aria-labelledby={ids.map}>
@@ -456,18 +508,18 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
               })}
             </dl>
 
-          {selected.reportedAt ? <p className="pc-field-report">
-            <span className="pc-field-report__label">Reporte del agricultor · {formatTime(selected.reportedAt)}</span>
-            {selected.details ? <span className="pc-field-report__text">{describeDetails(selected.details)}</span> : null}
-          </p> : null}
+            {selected.reportedAt ? <p className="pc-field-report">
+              <span className="pc-field-report__label">Reporte del agricultor · {formatTime(selected.reportedAt)}</span>
+              {selected.details ? <span className="pc-field-report__text">{describeDetails(selected.details)}</span> : null}
+            </p> : null}
 
-          {(() => {
-            const rule = ruleFor(selected);
-            return <p className={`pc-rule pc-rule--${selected.priority.toLowerCase()}`}>
-              <span className="pc-rule__pips" aria-hidden="true">{Array.from({ length: rule.total }, (_, k) => <span key={k} className={k < rule.active ? 'is-on' : ''} />)}</span>
-              <span className="pc-rule__text"><span>{rule.lead}</span> <ArrowIcon className="pc-rule__arrow" /><span className="pc-sr">, por eso</span> <strong>{rule.outcome}</strong></span>
-            </p>;
-          })()}
+            {(() => {
+              const rule = ruleFor(selected);
+              return <p className={`pc-rule pc-rule--${selected.priority.toLowerCase()}`}>
+                <span className="pc-rule__pips" aria-hidden="true">{Array.from({ length: rule.total }, (_, k) => <span key={k} className={k < rule.active ? 'is-on' : ''} />)}</span>
+                <span className="pc-rule__text"><span>{rule.lead}</span> <ArrowIcon className="pc-rule__arrow" /><span className="pc-sr">, por eso</span> <strong>{rule.outcome}</strong></span>
+              </p>;
+            })()}
 
             <div className="pc-reasons-head">
               <h4 className="pc-sheet__label">Por qué esta prioridad</h4>

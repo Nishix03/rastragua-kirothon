@@ -1,4 +1,4 @@
-// Guía de bienvenida de Surco: cuatro pasos sobre la consola real, una vez por navegador.
+// Guía de bienvenida de Surco: seis pasos sobre la consola real, una vez por navegador.
 // El cierre se guarda en localStorage («Ayuda» la repite incluso tras recargar).
 import { useEffect, useRef } from 'react';
 import type { RevealTarget } from './engine';
@@ -9,34 +9,50 @@ export interface TourStep {
   id: string;
   title: string;
   text: string;
-  /** Región de la consola que se resalta (selector dentro de .parcel-console). */
+  /** Región que se resalta: se busca dentro de .parcel-console y, si no está, en todo el documento
+   *  (el lanzador de Surco vive en un portal de body). */
   region: string | null;
+  /** Región alternativa en pantalla pequeña (<48rem), donde la ficha es una hoja inferior cerrada. */
+  compactRegion?: string;
   target: RevealTarget | null;
   /** Selecciona la primera parcela de la cola antes de mostrar su ficha. */
   selectFirst?: boolean;
+  /** Muestra el ejemplo de confirmación, sin efecto. */
+  sample?: boolean;
   label: string;
 }
 
+// Requirement 8.4: cabecera, Cola, Plano y capas, Ficha, «Programar inspección» y lanzador de Surco.
 export const TOUR_STEPS: TourStep[] = [
+  {
+    id: 'header', label: 'Escenario', region: '.pc-head', target: null,
+    title: 'Hola, soy Surco',
+    text: 'Te enseño la consola en seis pasos. Arriba ves el escenario simulado y cuántas parcelas llevas programadas.',
+  },
   {
     id: 'queue', label: 'Cola de parcelas', region: '.pc-queue', target: 'queue',
     title: 'La cola ya viene ordenada',
-    text: 'Las parcelas llegan de la más urgente a la menos urgente. La prioridad se lee en texto y en color: Alta, Media o Baja.',
+    text: 'Pongo primero la parcela más urgente. La prioridad se lee en texto y en color: Alta, Media o Baja.',
   },
   {
     id: 'map', label: 'Plano y sus capas', region: '.pc-map', target: 'map',
     title: 'El plano muestra las señales',
-    text: 'Cada capa enciende o apaga una señal: A agua acumulada, B lluvia fuerte reciente y C drenaje limitado. Elegir una parcela en el plano la elige también en la cola.',
+    text: 'Cada capa enciende una señal: A agua acumulada, B lluvia fuerte y C drenaje limitado. Si eliges una parcela aquí, también queda elegida en la cola.',
   },
   {
-    id: 'detail', label: 'Ficha de parcela', region: '.pc-sheet', target: 'detail', selectFirst: true,
+    id: 'detail', label: 'Ficha de parcela', region: '.pc-sheet', compactRegion: '.pc-item.is-selected', target: 'detail', selectFirst: true,
     title: 'La ficha explica el porqué',
-    text: 'Aquí ves las señales observadas y la regla que da su prioridad. Con «Programar inspección» la dejas en la cola de visitas; al recargar, sigue programada.',
+    text: 'Aquí te muestro las señales observadas y la regla que fija su prioridad.',
   },
   {
-    id: 'confirm', label: 'Confirmación', region: null, target: null,
-    title: 'Antes de programar, te pregunto',
-    text: 'Si me pides programar, primero te enseño qué voy a hacer y espero tu confirmación. Puedes escribirme o hablarme con el micrófono.',
+    id: 'schedule', label: 'Programar inspección', region: '.pc-action', target: 'detail',
+    title: 'Programa la visita',
+    text: 'Con «Programar inspección» la parcela entra en la cola de visitas. Si recargas, sigue programada. Ahora no programo nada.',
+  },
+  {
+    id: 'launcher', label: 'Surco', region: '.sv-launcher', target: null, sample: true,
+    title: 'Aquí me encuentras',
+    text: 'Pregúntame por escrito o con la voz. Si me pides programar, antes te enseño qué voy a hacer y espero tu confirmación.',
   },
 ];
 
@@ -78,7 +94,7 @@ export function TourCard({ step, index, total, onBack, onNext, onSkip, onFinish 
       <p className="sv-tour__label">{step.label}</p>
       <h3 id="sv-tour-title" ref={titleRef} tabIndex={-1} className="sv-tour__title">{step.title}</h3>
       <p id="sv-tour-text" className="sv-tour__text">{step.text}</p>
-      {step.id === 'confirm' ? <div className="sv-tour__sample" aria-label="Ejemplo de confirmación, sin efecto">
+      {step.sample ? <div className="sv-tour__sample" aria-label="Ejemplo de confirmación, sin efecto">
         <p className="sv-tour__sample-k">Ejemplo · no programa nada</p>
         <p className="sv-tour__sample-q">¿Programo la inspección de P01?</p>
         <div className="sv-tour__sample-btns" aria-hidden="true">

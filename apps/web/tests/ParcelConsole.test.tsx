@@ -256,3 +256,27 @@ it('conmuta capas de señales sobre el mismo plano, todas activas por defecto', 
   // Las capas no cambian la selección ni la ficha.
   expect(detail()).toHaveAccessibleName('Parcela 01');
 });
+
+// Cabecera compacta de pantalla pequeña (Requirement 16.1): el CSS decide qué se ve; aquí se comprueba la estructura.
+it('lleva en la cabecera el recuento compacto y pliega el reporte del agricultor tras una fila', async () => {
+  const user = userEvent.setup();
+  const { container } = render(<ParcelConsole mode="fixture" apiBaseUrl="" />);
+  await screen.findByRole('heading', { name: scenario.name });
+  const head = container.querySelector<HTMLElement>('header.pc-head')!;
+  // El testigo de pegado va justo antes de la cabecera.
+  expect(head.previousElementSibling).toHaveClass('pc-head-sentinel');
+  const count = head.querySelector('.pc-head__count')!;
+  expect(count).toHaveTextContent(`0/${scenario.parcels.length} programadas`);
+  expect(count).toHaveTextContent(`0 de ${scenario.parcels.length} parcelas programadas`);
+  // La invitación sigue en el DOM (en escritorio se ve completa); la fila la abre y la cierra.
+  const toggle = screen.getByRole('button', { name: /^Reporte del agricultor/ });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  const body = document.getElementById(toggle.getAttribute('aria-controls')!)!;
+  expect(within(body).getByRole('heading', { name: 'El agricultor reporta su parcela desde el celular' })).toBeInTheDocument();
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(toggle.closest('.pc-report-fold')).toHaveClass('is-open');
+  // El recuento sigue al dato de la sesión.
+  await user.click(screen.getByRole('button', { name: 'Programar inspección' }));
+  await waitFor(() => expect(count).toHaveTextContent(`1/${scenario.parcels.length} programadas`));
+});

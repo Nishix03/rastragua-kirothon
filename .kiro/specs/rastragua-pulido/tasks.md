@@ -36,7 +36,7 @@ Plan de implementación del frontend en `apps/web/**`, con la evidencia en `docs
 - [ ] 14. Guía de Surco con velo y región resaltada
   - [x] 14.1 Crear `TourOverlay.tsx`: portal en `body`, velo SVG con máscara y hueco redondeado que sigue la región con `ResizeObserver`, scroll y resize
     - _Requirements: 8.2, 8.10_
-  - [ ] 14.2 Colocar el avatar de Surco y el bocadillo en el lado con más sitio, con estado por paso y el recorrido de seis pasos (cabecera, Cola, Plano y capas, Ficha, «Programar inspección» y lanzador con el ejemplo de confirmación)
+  - [x] 14.2 Colocar el avatar de Surco y el bocadillo en el lado con más sitio, con estado por paso y el recorrido de seis pasos (cabecera, Cola, Plano y capas, Ficha, «Programar inspección» y lanzador con el ejemplo de confirmación)
     - _Requirements: 8.3, 8.4, 8.5_
   - [ ] 14.3 Atrapar el foco, anunciar cada paso en `aria-live`, Escape para saltar y devolver el foco al lanzador al terminar
     - _Requirements: 8.6, 8.7, 8.9_
@@ -58,7 +58,7 @@ Plan de implementación del frontend en `apps/web/**`, con la evidencia en `docs
 - [ ] 16. Panel de créditos con equipo y tecnologías
   - [x] 16.1 Añadir los logos SVG monocromos en `src/assets/logos/` con la fuente y la licencia anotadas: Amplify Hosting, API Gateway, Lambda, DynamoDB, CloudWatch, CDK, Bedrock, Astro, React, TypeScript, Vite, Vitest, Playwright y Kiro
     - _Requirements: 13.4_
-  - [ ] 16.2 Crear el `<dialog>` `CreditsPanel` con el equipo, las fichas, el saludo de Surco y los bloques **Servicios de AWS** y **Tecnologías**, con el nombre en texto y una línea de uso por logo
+  - [x] 16.2 Crear el `<dialog>` `CreditsPanel` con el equipo, las fichas, el saludo de Surco y los bloques **Servicios de AWS** y **Tecnologías**, con el nombre en texto y una línea de uso por logo
     - _Requirements: 13.1, 13.2, 13.3, 13.5, 10.1, 10.2_
   - [ ] 16.3 Retirar la sección Equipo de la portada, añadir **Créditos** en el pie y en la Configuración y trasladar su script de saludo al panel
     - _Requirements: 13.6_
@@ -66,9 +66,9 @@ Plan de implementación del frontend en `apps/web/**`, con la evidencia en `docs
     - _Requirements: 13.2, 13.3, 13.5_
 
 - [ ] 17. Agua realista en el plano
-  - [ ] 17.1 Generar `agua-superficie-512.webp` y `agua-orilla-256.webp`, de 40 KB o menos cada una, en `public/field/`
+  - [x] 17.1 Generar `agua-superficie-512.webp` y `agua-orilla-256.webp`, de 40 KB o menos cada una, en `public/field/`
     - _Requirements: 14.1, 14.5_
-  - [ ] 17.2 Pintar en `FieldMap` el canal, el reservorio y los charcos con patrón, profundidad, orilla húmeda y brillo, más la corriente con `patternTransform` animado y los reflejos con `opacity`
+  - [x] 17.2 Pintar en `FieldMap` el canal, el reservorio y los charcos con patrón, profundidad, orilla húmeda y brillo, más la corriente con `patternTransform` animado y los reflejos con `opacity`
     - _Requirements: 14.1, 14.2, 14.3_
   - [ ] 17.3 Ajustar el agua al tema oscuro y su atenuación con la capa apagada. Prueba en `field-textures.test.ts`
     - _Requirements: 14.4_
@@ -76,9 +76,9 @@ Plan de implementación del frontend en `apps/web/**`, con la evidencia en `docs
 - [ ] 18. Checkpoint: vitest, `astro check`, build y Playwright en los dos proyectos en verde. Capturas en claro y oscuro en `.local/rondas/r09/`
 
 - [ ] 19. Consola reorganizada para pantalla pequeña
-  - [ ] 19.1 Ocultar la portada por debajo de 48rem sin descargar sus imágenes (fuentes `data:` en los `<picture>` eager, preload condicionada y sin intro en móvil)
+  - [x] 19.1 Ocultar la portada por debajo de 48rem sin descargar sus imágenes (fuentes `data:` en los `<picture>` eager, preload condicionada y sin intro en móvil)
     - _Requirements: 16.6, 16.7_
-  - [ ] 19.2 Cabecera fija y compacta con escenario, «Escenario simulado», recuento y engranaje
+  - [x] 19.2 Cabecera fija y compacta con escenario, «Escenario simulado», recuento y engranaje
     - _Requirements: 16.1_
   - [ ] 19.3 Selector segmentado **Cola** y **Plano** (`role="tablist"`) que conserva la parcela elegida
     - _Requirements: 16.2_
@@ -98,7 +98,7 @@ Plan de implementación del frontend en `apps/web/**`, con la evidencia en `docs
 - [ ] 21. Modo voz con ElevenLabs
   - [x] 21.1 Instalar `@elevenlabs/react` y crear `voice-agent.ts` con el contrato provisional `POST /v1/assistant/voice-session`, `PUBLIC_VOICE_AGENT` y los errores 401, 429, 5xx y sin red
     - _Requirements: 17.2, 17.8, 17.11_
-  - [ ] 21.2 Crear `VoiceModeView.tsx`, cargado en un chunk aparte: avatar a 160 px, onda ligada al volumen, estados anunciados, transcripción en vivo y botones Silenciar, Interrumpir y Terminar
+  - [x] 21.2 Crear `VoiceModeView.tsx`, cargado en un chunk aparte: avatar a 160 px, onda ligada al volumen, estados anunciados, transcripción en vivo y botones Silenciar, Interrumpir y Terminar
     - _Requirements: 17.1, 17.3, 17.4, 17.5, 17.12_
   - [ ] 21.3 Herramientas de cliente `selectParcel`, `reveal`, `setLayer`, `getConsoleState` y `proposeSchedule` sobre las ConsoleActions, con el haz y la tarjeta de confirmación obligatoria
     - _Requirements: 17.6, 17.7_

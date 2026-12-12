@@ -23,6 +23,16 @@
         "executionId": "7f59d21a-aba1-4b08-8acb-2b4e8124538f",
         "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
         "timestamp": 1797027705430
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797030790179
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797032134712
       }
     ],
     "14.3 Atrapar el foco, anunciar cada paso en `aria-live`, Escape para saltar y devolver el foco al lanzador al terminar": [
@@ -85,6 +95,11 @@
         "executionId": "7f59d21a-aba1-4b08-8acb-2b4e8124538f",
         "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
         "timestamp": 1797027705888
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797032928561
       }
     ],
     "15.4 Escribir `tests/e2e/settings-theme.spec.ts`: tema sin parpadeo, conservado al recargar y axe en claro y oscuro en portada, consola y Surco": [
@@ -116,6 +131,16 @@
         "executionId": "7f59d21a-aba1-4b08-8acb-2b4e8124538f",
         "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
         "timestamp": 1797027706137
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797030804514
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797032910258
       }
     ],
     "16.3 Retirar la sección Equipo de la portada, añadir **Créditos** en el pie y en la Configuración y trasladar su script de saludo al panel": [
@@ -137,6 +162,11 @@
         "executionId": "7f59d21a-aba1-4b08-8acb-2b4e8124538f",
         "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
         "timestamp": 1797027706265
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797030730506
       }
     ],
     "17.2 Pintar en `FieldMap` el canal, el reservorio y los charcos con patrón, profundidad, orilla húmeda y brillo, más la corriente con `patternTransform` animado y los reflejos con `opacity`": [
@@ -144,6 +174,16 @@
         "executionId": "7f59d21a-aba1-4b08-8acb-2b4e8124538f",
         "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
         "timestamp": 1797027706345
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797030819699
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797032135769
       }
     ],
     "17.3 Ajustar el agua al tema oscuro y su atenuación con la capa apagada. Prueba en `field-textures.test.ts`": [
@@ -175,6 +215,11 @@
         "executionId": "7f59d21a-aba1-4b08-8acb-2b4e8124538f",
         "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
         "timestamp": 1797029718017
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797030758044
       }
     ],
     "19.2 Cabecera fija y compacta con escenario, «Escenario simulado», recuento y engranaje": [
@@ -182,6 +227,16 @@
         "executionId": "7f59d21a-aba1-4b08-8acb-2b4e8124538f",
         "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
         "timestamp": 1797027706578
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797030831215
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797032136697
       }
     ],
     "19.3 Selector segmentado **Cola** y **Plano** (`role=\"tablist\"`) que conserva la parcela elegida": [
@@ -248,6 +303,16 @@
         "executionId": "7f59d21a-aba1-4b08-8acb-2b4e8124538f",
         "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
         "timestamp": 1797027707031
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797030848614
+      },
+      {
+        "executionId": "f55fe107-800b-40c1-b75d-7763fca54125",
+        "chatSessionId": "sess_7f28bef3-662c-4be9-8f5e-d30dd118f957",
+        "timestamp": 1797032138297
       }
     ],
     "21.3 Herramientas de cliente `selectParcel`, `reveal`, `setLayer`, `getConsoleState` y `proposeSchedule` sobre las ConsoleActions, con el haz y la tarjeta de confirmación obligatoria": [
