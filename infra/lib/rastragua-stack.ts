@@ -8,16 +8,20 @@ import {
   LogGroupLogDestination,
 } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
-import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
+import { AttributeType, BillingMode, StreamViewType, Table } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement, Role, ServicePrincipal } from 'aws-cdk-lib/aws-iam';
 import { Code, Function, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { LogGroup, QueryDefinition, QueryString, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { Alarm, ComparisonOperator, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
 import type { Construct } from 'constructs';
+import { SurcoApi, type SurcoConfig } from './surco-api';
+import { WhatsAppNotifications, type WhatsAppConfig } from './whatsapp-notifications';
 
 interface RastraguaStackProps extends StackProps {
   apiAssetPath: string;
   allowedOrigins: string[];
+  surco?: SurcoConfig;
+  whatsapp?: WhatsAppConfig;
 }
 
 export class RastraguaStack extends Stack {
@@ -30,6 +34,7 @@ export class RastraguaStack extends Stack {
       billingMode: BillingMode.PAY_PER_REQUEST,
       timeToLiveAttribute: 'expiresAt',
       removalPolicy: RemovalPolicy.RETAIN,
+      stream: props.whatsapp ? StreamViewType.NEW_AND_OLD_IMAGES : undefined,
     });
     const lambdaLogs = new LogGroup(this, 'LambdaLogs', {
       retention: RetentionDays.ONE_WEEK,
@@ -46,7 +51,7 @@ export class RastraguaStack extends Stack {
     const handler = new Function(this, 'ApiHandler', {
       runtime: Runtime.NODEJS_24_X,
       handler: 'index.handler',
-      code: Code.fromAsset(props.apiAssetPath),
+      code: Code.fromAsset(props.apiAssetPath, { exclude: ['surco.cjs', 'whatsapp.cjs'] }),
       logGroup: lambdaLogs,
       timeout: Duration.seconds(5),
       role: handlerRole,
@@ -57,9 +62,9 @@ export class RastraguaStack extends Stack {
       createDefaultStage: false,
       corsPreflight: props.allowedOrigins.length > 0 ? {
         allowOrigins: props.allowedOrigins,
-        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.PUT],
-        allowHeaders: ['Content-Type'],
-        exposeHeaders: ['X-Request-Id'],
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.PUT, ...(props.surco ? [CorsHttpMethod.POST] : [])],
+        allowHeaders: ['Content-Type', ...(props.surco ? ['Authorization'] : []), ...(props.surco?.demoOrigins ? ['X-Surco-Client'] : [])],
+        exposeHeaders: ['X-Request-Id', ...(props.surco?.demoOrigins ? ['Retry-After'] : [])],
       } : undefined,
     });
     const integration = new HttpLambdaIntegration('HealthIntegration', handler);
@@ -90,7 +95,7 @@ export class RastraguaStack extends Stack {
     const gatewayLogs = new LogGroup(this, 'GatewayLogs', {
       retention: RetentionDays.ONE_WEEK,
     });
-    new HttpStage(this, 'DefaultStage', {
+    const stage = new HttpStage(this, 'DefaultStage', {
       httpApi: api,
       stageName: '$default',
       autoDeploy: true,
@@ -104,6 +109,13 @@ export class RastraguaStack extends Stack {
         })),
       },
     });
+
+    if (props.surco) {
+      new SurcoApi(this, 'Surco', { ...props.surco, api, stage, inspections, apiAssetPath: props.apiAssetPath });
+    }
+    if (props.whatsapp) {
+      new WhatsAppNotifications(this, 'WhatsApp', { ...props.whatsapp, apiAssetPath: props.apiAssetPath, inspections });
+    }
 
     // Traza por X-Request-Id en API Gateway (JSON) y Lambda (texto con JSON).
     // Añade `| filter traceId = "<id>"` en la consola para una solicitud concreta.

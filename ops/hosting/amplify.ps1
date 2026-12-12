@@ -54,6 +54,24 @@ function Invoke-Amplify {
     return ConvertFrom-Json -InputObject ($response -join "`n") -AsHashtable
 }
 
+function Get-SurcoApiBaseUrl {
+    $output = & $aws cloudformation describe-stacks --stack-name RastraguaSurcoWeb --profile $Profile --region $Region `
+        --query "Stacks[0].Outputs[?OutputKey=='SurcoApiBaseUrl'].OutputValue | [0]" --output json `
+        --no-cli-pager --no-cli-auto-prompt --cli-connect-timeout 5 --cli-read-timeout 15 2>&1
+    if ($LASTEXITCODE -ne 0) {
+        if (($output -join "`n") -match 'ValidationError.*(?:does not exist|not exist)') { return }
+        throw 'Could not verify the deployed Surco API URL with the named profile and region.'
+    }
+    $value = ($output -join "`n") | ConvertFrom-Json
+    if (!$value) { return }
+    $url = [uri]$value
+    if (!$url.IsAbsoluteUri -or $url.Scheme -cne 'https' -or $url.UserInfo -or
+        $url.Query -or $url.Fragment -or $url.AbsolutePath -ne '/') {
+        throw 'The Surco stack returned an invalid API origin.'
+    }
+    return $url.GetLeftPart([UriPartial]::Authority)
+}
+
 $app = Invoke-Amplify get-app ($appOptions + @('--query', 'app.{repository:repository,platform:platform,defaultDomain:defaultDomain}'))
 $branchQuery = 'branch.{displayName:displayName,enableAutoBuild:enableAutoBuild,updateTime:updateTime}'
 if ($Action -eq 'Configure') {
@@ -110,6 +128,7 @@ function Wait-ForJob {
 }
 
 if ($Action -eq 'Info') { return [pscustomobject]$target }
+if ($Action -in @('Configure', 'Manual')) { $surcoApiUrl = Get-SurcoApiBaseUrl }
 
 if ($Action -eq 'Configure') {
     if (!$target.RepositoryConnected -or $app.platform -ne 'WEB') {
@@ -117,10 +136,12 @@ if ($Action -eq 'Configure') {
     }
     $variables = $branchState.environmentVariables ?? @{}
     $changed = !$branchState.enableAutoBuild -or $variables['PUBLIC_API_BASE_URL'] -cne $apiUrl -or
-        $variables['PUBLIC_DATA_MODE'] -cne 'live'
+        $variables['PUBLIC_DATA_MODE'] -cne 'live' -or
+        ($surcoApiUrl -and $variables['PUBLIC_SURCO_API_BASE_URL'] -cne $surcoApiUrl)
     if ($changed) {
         $variables['PUBLIC_API_BASE_URL'] = $apiUrl
         $variables['PUBLIC_DATA_MODE'] = 'live'
+        if ($surcoApiUrl) { $variables['PUBLIC_SURCO_API_BASE_URL'] = $surcoApiUrl }
         $inputFile = [IO.Path]::GetTempFileName()
         try {
             $payload = @{
@@ -132,7 +153,8 @@ if ($Action -eq 'Configure') {
             [IO.File]::WriteAllText($inputFile, ($payload | ConvertTo-Json -Depth 5 -Compress -EscapeHandling EscapeNonAscii))
             $updated = Invoke-Amplify update-branch @('--cli-input-json', "file://$inputFile", '--query', $branchQuery)
             if (!$updated.enableAutoBuild -or $updated.environmentVariables['PUBLIC_API_BASE_URL'] -cne $apiUrl -or
-                $updated.environmentVariables['PUBLIC_DATA_MODE'] -cne 'live') {
+                $updated.environmentVariables['PUBLIC_DATA_MODE'] -cne 'live' -or
+                ($surcoApiUrl -and $updated.environmentVariables['PUBLIC_SURCO_API_BASE_URL'] -cne $surcoApiUrl)) {
                 throw 'Amplify did not confirm the requested build settings.'
             }
             $branchState = $updated
@@ -218,7 +240,8 @@ try {
         $receipt = Get-Content -LiteralPath $receiptPath -Raw | ConvertFrom-Json -AsHashtable
     }
     $previousJob = $null
-    if ($receipt -and $receipt.commitSha -eq $CommitSha -and $receipt.apiBaseUrl -ceq $apiUrl) {
+    if ($receipt -and $receipt.commitSha -eq $CommitSha -and $receipt.apiBaseUrl -ceq $apiUrl -and
+        [string]$receipt.surcoApiBaseUrl -ceq [string]$surcoApiUrl) {
         $previousJob = Get-JobSummary -Id $receipt.jobId
     }
     if ($JobId -and (!$previousJob -or $JobId -ne $previousJob.jobId)) {
@@ -244,9 +267,11 @@ try {
 
         $webDirectory = Join-Path $repoRoot 'apps/web'
         $previousApiUrl = $env:PUBLIC_API_BASE_URL
+        $previousSurcoApiUrl = $env:PUBLIC_SURCO_API_BASE_URL
         $previousMode = $env:PUBLIC_DATA_MODE
         try {
             $env:PUBLIC_API_BASE_URL = $apiUrl
+            $env:PUBLIC_SURCO_API_BASE_URL = $surcoApiUrl
             $env:PUBLIC_DATA_MODE = 'live'
             $npm = if ($IsWindows) { 'npm.cmd' } else { 'npm' }
             & $npm --prefix $webDirectory ci | Out-Host
@@ -255,6 +280,7 @@ try {
             if ($LASTEXITCODE -ne 0) { throw 'Frontend npm run build failed.' }
         } finally {
             $env:PUBLIC_API_BASE_URL = $previousApiUrl
+            $env:PUBLIC_SURCO_API_BASE_URL = $previousSurcoApiUrl
             $env:PUBLIC_DATA_MODE = $previousMode
         }
 
@@ -274,7 +300,7 @@ try {
                 throw "Amplify ZIP upload failed for job $($deployment.jobId)."
             }
             $JobId = $deployment.jobId
-            $receipt = @{ jobId = $JobId; commitSha = $CommitSha; apiBaseUrl = $apiUrl }
+            $receipt = @{ jobId = $JobId; commitSha = $CommitSha; apiBaseUrl = $apiUrl; surcoApiBaseUrl = $surcoApiUrl }
             [IO.File]::WriteAllText($receiptPath, ($receipt | ConvertTo-Json -Compress))
             $previousJob = @{ status = 'CREATED' }
         } finally {
