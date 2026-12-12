@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
+import { ensureBarSlot } from './surco-slot';
 
 // La guía de bienvenida se prueba en surco-welcome.spec.ts; aquí se da por vista para no tapar la consola.
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('rastragua.surco.tour', 'done'); } catch { /* sin almacenamiento */ } }); });
@@ -27,11 +28,23 @@ async function ask(page: Page, text: string) {
   await page.keyboard.press('Enter');
 }
 
-test('propone, pide confirmación y programa en la consola real', async ({ page }) => {
+/** En pantalla pequeña la hoja baja a la franja tras programar: el resultado se lee ahí y en la cola. */
+async function expectScheduled(page: Page, isMobile: boolean) {
+  const dialog = page.getByRole('dialog', { name: 'Surco' });
+  if (isMobile) await expect(dialog.locator('.sv-peekbar')).toContainText('Programada · P01');
+  else {
+    await expect(dialog.getByText('Programada · Parcela 01')).toBeVisible();
+    await expect(dialog.getByText(/Registrada a las \d{2}:\d{2}/)).toBeVisible();
+  }
+}
+
+test('propone, pide confirmación y programa en la consola real', async ({ page, isMobile }) => {
   programs();
   const dialog = await openSurco(page);
   await expect(dialog.getByText('Asistente simulado').first()).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Escribe a Surco' })).toBeFocused();
+  // En móvil el foco va a la hoja (no al campo) para que el teclado no tape la consola al abrir.
+  if (isMobile) await expect(dialog).toBeFocused();
+  else await expect(page.getByRole('textbox', { name: 'Escribe a Surco' })).toBeFocused();
   const queue = page.getByRole('region', { name: 'Cola de parcelas' });
   await expect(queue).toContainText('0 inspecciones programadas');
 
@@ -44,8 +57,7 @@ test('propone, pide confirmación y programa en la consola real', async ({ page 
   await expect(queue).toContainText('0 inspecciones programadas');
 
   await confirm.click();
-  await expect(dialog.getByText('Programada · Parcela 01')).toBeVisible();
-  await expect(dialog.getByText(/Registrada a las \d{2}:\d{2}/)).toBeVisible();
+  await expectScheduled(page, isMobile);
   await expect(queue).toContainText('1 inspección programada');
   await expect(queue.getByRole('button', { name: /^Parcela 01/ })).toContainText('Programada');
 });
@@ -61,7 +73,7 @@ test('la confirmación sigue a la conversación aunque el historial sea largo', 
   await expect(dialog.getByRole('button', { name: 'Confirmar y programar' })).toBeInViewport({ ratio: 1 });
 });
 
-test('error de registro con «Reintentar»', async ({ page }) => {
+test('error de registro con «Reintentar»', async ({ page, isMobile }) => {
   programs();
   // El primer intento de guardar la inspección falla, como un fallo de almacenamiento del fixture.
   await page.addInitScript(() => {
@@ -78,19 +90,25 @@ test('error de registro con «Reintentar»', async ({ page }) => {
   const alert = dialog.getByRole('alert');
   await expect(alert).toContainText('No se confirmó la inspección de Parcela 01.');
   await alert.getByRole('button', { name: 'Reintentar' }).click();
-  await expect(dialog.getByText('Programada · Parcela 01')).toBeVisible();
+  await expectScheduled(page, isMobile);
   await expect(page.getByRole('region', { name: 'Cola de parcelas' })).toContainText('1 inspección programada');
 });
 
-test('Escape devuelve el foco a quien abrió el panel', async ({ page }) => {
+test('Escape devuelve el foco a quien abrió el panel', async ({ page, isMobile }) => {
   await page.goto('/#consola');
-  const launcher = realLauncher(page);
+  // En móvil no hay píldora en la cabecera: Surco abre desde el botón de la barra de acción.
+  if (isMobile) {
+    await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
+    await ensureBarSlot(page);
+  }
+  const launcher = isMobile ? realLauncher(page).and(page.locator('.sv-launcher--bar')) : realLauncher(page);
   await expect(launcher).toBeVisible();
   await launcher.click();
   await expect(page.getByRole('dialog', { name: 'Surco' })).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog', { name: 'Surco' })).toHaveCount(0);
   await expect(launcher).toBeFocused();
+  if (isMobile) return;
 
   const pill = page.getByRole('button', { name: /Pregúntale a Surco\s*, abrir desde la cabecera/ });
   await pill.scrollIntoViewIfNeeded();
@@ -101,7 +119,7 @@ test('Escape devuelve el foco a quien abrió el panel', async ({ page }) => {
   await expect(pill).toBeFocused();
 });
 
-test('el lanzador estático abre el panel aunque su chunk aún no haya llegado', async ({ page }) => {
+test('el lanzador estático abre el panel aunque su chunk aún no haya llegado', async ({ page, isMobile }) => {
   // Retrasa el chunk del asistente para tocar el lanzador estático antes de que el real esté listo.
   await page.route(/\/_astro\/AssistantDock[^/]*\.js$/, async route => { await new Promise(r => setTimeout(r, 1200)); await route.continue(); });
   await page.goto('/#consola');
@@ -109,7 +127,8 @@ test('el lanzador estático abre el panel aunque su chunk aún no haya llegado',
   await expect(still).toBeVisible();
   await still.click();
   await expect(page.getByRole('dialog', { name: 'Surco' })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Escribe a Surco' })).toBeFocused();
+  if (isMobile) await expect(page.getByRole('dialog', { name: 'Surco' })).toBeFocused();
+  else await expect(page.getByRole('textbox', { name: 'Escribe a Surco' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(realLauncher(page)).toBeFocused();
 });

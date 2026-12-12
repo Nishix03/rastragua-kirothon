@@ -1,18 +1,15 @@
 /*
-  Voz de Surco: transcribir lo que se graba y leer en voz alta las respuestas.
+  Voz local de Surco (respaldo sin API): transcribir lo que se graba y leer en voz alta las respuestas.
 
-  Dos modos, según PUBLIC_VOICE_MODE:
-  - `fixture` (por defecto): graba de verdad con el micrófono. La transcripción sale del reconocimiento del
-    navegador (SpeechRecognition) si existe; si no, devuelve un texto de ejemplo rotulado como simulado.
-    La lectura usa la síntesis del navegador (speechSynthesis).
-  - `api`: usa las rutas de Álvaro (AWS) en PUBLIC_VOICE_BASE_URL o, si no está, en PUBLIC_API_BASE_URL.
+  - Graba de verdad con el micrófono. La transcripción sale del reconocimiento del navegador
+    (SpeechRecognition) si existe; si no, devuelve un texto de ejemplo rotulado como simulado.
+  - La lectura usa la síntesis del navegador (speechSynthesis).
 
-  CONTRATO PROVISIONAL, pendiente de confirmar con Álvaro (rutas) y Piero (contrato):
-    POST {base}/v1/assistant/transcribe   cuerpo: audio (Content-Type del grabador, p. ej. audio/webm)
-                                          200 → {"text": "..."}
-    POST {base}/v1/assistant/speech       cuerpo: {"text": "..."} (application/json)
-                                          200 → audio (audio/mpeg u otro audio/*)
-  Errores con la forma de api-v1: {"code","message","requestId"} y cabecera X-Request-Id.
+  La voz real de Surco (transcripción, lectura con ElevenLabs y Modo voz) usa la API de Surco v1
+  (`/v1/surco/*`) a través de surco-api.ts y surco-voice.ts, y el panel la elige siempre que hay
+  PUBLIC_SURCO_API_BASE_URL. El adaptador `api` antiguo llamaba a `/v1/assistant/*`, rutas que no
+  existen en el contrato: se retiró. Con `PUBLIC_VOICE_MODE=api` se usa este respaldo local y se avisa
+  en la consola del navegador.
 */
 
 export type VoiceMode = 'fixture' | 'api';
@@ -36,7 +33,6 @@ export interface VoiceAdapter {
 }
 
 export const SAMPLE_TRANSCRIPT = '¿Qué parcela reviso primero?';
-const TIMEOUT_MS = 15000;
 
 const messages: Record<VoiceErrorCode, string> = {
   permission: 'No tengo permiso para usar el micrófono. Actívalo desde el candado de la barra de direcciones y vuelve a intentarlo.',
@@ -49,34 +45,6 @@ const messages: Record<VoiceErrorCode, string> = {
   aborted: 'Se canceló la operación de voz.',
 };
 export const voiceMessage = (code: VoiceErrorCode) => messages[code];
-
-function errorFromStatus(status: number, requestId?: string): VoiceError {
-  if (status === 429) return new VoiceError('rate', messages.rate, requestId);
-  return new VoiceError('server', messages.server, requestId);
-}
-
-/** fetch con tiempo límite que respeta la señal externa. */
-async function timedFetch(url: string, init: RequestInit, signal?: AbortSignal): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort('timeout'), TIMEOUT_MS);
-  const onAbort = () => controller.abort('aborted');
-  signal?.addEventListener('abort', onAbort, { once: true });
-  try {
-    return await fetch(url, { ...init, signal: controller.signal });
-  } catch {
-    if (signal?.aborted) throw new VoiceError('aborted', messages.aborted);
-    if (controller.signal.aborted) throw new VoiceError('timeout', messages.timeout);
-    throw new VoiceError('network', messages.network);
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener('abort', onAbort);
-  }
-}
-
-async function readRequestId(res: Response): Promise<string | undefined> {
-  const header = res.headers.get('X-Request-Id') ?? undefined;
-  try { const body = await res.clone().json() as { requestId?: string }; return body.requestId ?? header; } catch { return header; }
-}
 
 /** Lee con la síntesis del navegador. Sin soporte, lanza `unsupported`. */
 function speakWithBrowser(text: string, options: { signal?: AbortSignal; onStart?: () => void } = {}): Promise<void> {
@@ -115,48 +83,19 @@ export function createFixtureVoice(): VoiceAdapter {
   };
 }
 
-export function createApiVoice(baseUrl: string): VoiceAdapter {
-  const base = baseUrl.replace(/\/+$/, '');
-  return {
-    mode: 'api',
-    async transcribe(audio, options = {}) {
-      const res = await timedFetch(`${base}/v1/assistant/transcribe`, {
-        method: 'POST', headers: { 'Content-Type': audio.type || 'audio/webm' }, body: audio,
-      }, options.signal);
-      if (!res.ok) throw errorFromStatus(res.status, await readRequestId(res));
-      let text = '';
-      try { text = String(((await res.json()) as { text?: unknown }).text ?? '').trim(); } catch { throw new VoiceError('server', messages.server, res.headers.get('X-Request-Id') ?? undefined); }
-      if (!text) throw new VoiceError('empty', messages.empty);
-      return { text, simulated: false };
-    },
-    async speak(text, options = {}) {
-      const res = await timedFetch(`${base}/v1/assistant/speech`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }),
-      }, options.signal);
-      if (!res.ok) throw errorFromStatus(res.status, await readRequestId(res));
-      const blob = await res.blob();
-      if (options.signal?.aborted) return;
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      await new Promise<void>((resolve, reject) => {
-        const finish = () => { options.signal?.removeEventListener('abort', stop); URL.revokeObjectURL(url); resolve(); };
-        const stop = () => { audio.pause(); finish(); };
-        audio.onplaying = () => options.onStart?.();
-        audio.onended = finish;
-        audio.onerror = () => { options.signal?.removeEventListener('abort', stop); URL.revokeObjectURL(url); reject(new VoiceError('server', messages.server)); };
-        options.signal?.addEventListener('abort', stop, { once: true });
-        audio.play().catch(() => { options.signal?.removeEventListener('abort', stop); URL.revokeObjectURL(url); reject(new VoiceError('server', messages.server)); });
-      });
-    },
-  };
-}
+/** Aviso único de que `PUBLIC_VOICE_MODE=api` ya no tiene adaptador propio. */
+let warnedApiMode = false;
 
-/** Adaptador según la configuración de compilación. */
-export function createVoice(env: { mode?: string; baseUrl?: string } = {
-  mode: import.meta.env.PUBLIC_VOICE_MODE,
-  baseUrl: import.meta.env.PUBLIC_VOICE_BASE_URL || import.meta.env.PUBLIC_API_BASE_URL,
-}): VoiceAdapter {
-  return env.mode === 'api' && env.baseUrl ? createApiVoice(env.baseUrl) : createFixtureVoice();
+/**
+ * Adaptador según la configuración de compilación. Siempre es el local: la voz con API pasa por
+ * `/v1/surco/*` (surco-voice.ts). Con `mode: 'api'` se avisa una vez y se sigue con el respaldo.
+ */
+export function createVoice(env: { mode?: string } = { mode: import.meta.env.PUBLIC_VOICE_MODE }): VoiceAdapter {
+  if (env.mode === 'api' && !warnedApiMode) {
+    warnedApiMode = true;
+    console.warn('PUBLIC_VOICE_MODE=api está retirado: la voz con API usa /v1/surco/* cuando hay PUBLIC_SURCO_API_BASE_URL. Se usa la voz local del navegador.');
+  }
+  return createFixtureVoice();
 }
 
 /** ¿Se puede grabar en este navegador? */
