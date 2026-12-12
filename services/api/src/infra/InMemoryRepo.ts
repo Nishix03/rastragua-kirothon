@@ -66,6 +66,7 @@ export class InMemoryRepo implements InspectionRepository, ReportRepository {
     for (const [key, item] of this.reports.entries()) {
       if (key.startsWith(`${sessionId}::`) && item.expiresAt > now) {
         const report: FieldReport = { parcelId: item.parcelId, observations: { ...item.observations }, reportedAt: item.reportedAt };
+        if (item.reporter) report.reporter = { ...item.reporter };
         if (item.details) report.details = { ...item.details };
         result.push(report);
       }
@@ -76,6 +77,7 @@ export class InMemoryRepo implements InspectionRepository, ReportRepository {
   async saveReport(sessionId: string, parcelId: string, input: ReportInput): Promise<FieldReport> {
     const now = Date.now();
     const report: FieldReport = { parcelId, observations: { ...input.observations }, reportedAt: new Date(now).toISOString() };
+    if (input.reporter) report.reporter = { ...input.reporter };
     if (input.details) report.details = { ...input.details };
     this.reports.set(this.key(sessionId, parcelId), { ...report, expiresAt: now + TTL_MS });
     return { ...report, observations: { ...report.observations }, ...(report.details ? { details: { ...report.details } } : {}) };
