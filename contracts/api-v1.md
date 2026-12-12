@@ -9,7 +9,7 @@ Base de la URL configurada en `PUBLIC_API_BASE_URL`, sin sufijo `/v1`. JSON UTF-
 | `GET /v1/sessions/{sessionId}/inspections` | 200 | `{"inspections":[]}` para una sesión sin registros. Si hay registros activos, devuelve objetos con forma de inspección. |
 | `PUT /v1/sessions/{sessionId}/inspections/{parcelId}` | 201 al crear, 200 al repetir | Sin cuerpo. Registra una única inspección por par sesión/parcela y devuelve el objeto de inspección. |
 | `GET /v1/sessions/{sessionId}/scenario` | 200 | Mismo objeto que `GET /v1/scenario`, con el último reporte de campo de cada parcela aplicado a sus `observations`, la prioridad recalculada con las reglas de abajo y el mismo orden. Las parcelas reportadas incluyen además `reportedAt`. Sin reportes coincide con `GET /v1/scenario`. |
-| `PUT /v1/sessions/{sessionId}/reports/{parcelId}` | 200 | Cuerpo JSON con exactamente `standingWater`, `recentHeavyRain` y `drainageLimited` booleanos. Guarda el reporte del agricultor; el último reemplaza al anterior y expira a las 24 h. Devuelve `parcelId`, `observations`, `reportedAt`, `priority` y `reasons`. |
+| `PUT /v1/sessions/{sessionId}/reports/{parcelId}` | 200 | Cuerpo JSON con `standingWater`, `recentHeavyRain` y `drainageLimited` booleanos. Guarda el reporte del agricultor; el último reemplaza al anterior y expira a las 24 h. Devuelve `parcelId`, `observations`, `reportedAt`, `priority` y `reasons`. |
 
 Reporte de ejemplo
 
@@ -18,6 +18,10 @@ Reporte de ejemplo
 ```
 
 Las rutas de reportes son aditivas: las cuatro rutas anteriores no cambian. `drainageLimited` se pregunta al agricultor como «¿el canal o el dren saca el agua?». Un cuerpo inválido devuelve `400` con `INVALID_REPORT`.
+
+**Identificación opcional del cosechador.** El PUT acepta además `"reporter":{"name":"Ana López","id":"C-A19F30BE"}`. Solo admite esas dos claves. El nombre normalizado a NFC lleva de 2 a 80 unidades UTF-16, empieza con una letra y admite letras, marcas diacríticas, espacios, puntos, apóstrofos y guiones. El cliente genera el ID aleatorio con prefijo `C-` y ocho dígitos hexadecimales en mayúsculas. Es una etiqueta de demo sin autenticación. Un objeto inválido produce `400 INVALID_REPORT`.
+
+El PUT y la parcela en el GET de la sesión devuelven `reporter` solo si se incluyó en el último reporte. Comparte su caducidad de 24 h y es visible para quien tenga el QR de esa sesión. Usar nombres ficticios. Se excluye del catálogo público, las reglas de prioridad, los mensajes a modelos y los registros de diagnóstico. El resto de claves permitidas sigue siendo el mismo.
 
 **Detalle opcional del reporte.** El cuerpo puede incluir `details` con exactamente tres claves, coherentes con los booleanos:
 
