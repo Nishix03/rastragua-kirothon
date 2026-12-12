@@ -1,1 +1,49 @@
-<!doctype html><html lang="es-PE"><meta charset="utf-8"><title>Rastragua sin conexión</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{background:#f6f1e7;color:#163b2e;font:1.125rem/1.5 system-ui;max-width:28rem;margin:15vh auto;padding:1.25rem}button{background:#16493e;color:white;border:0;border-radius:30px;font:inherit;padding:.65em 1.25em}</style><img width="72" height="72" alt="Rastragua" src="/brand/icon-192.png"><h1>Sin conexión</h1><p>Reconéctate para consultar la lluvia, enviar reportes y hablar con Surco.</p><button onclick="location.reload()">Volver a intentar</button></html>
+<!doctype html>
+<html lang="es-PE">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f6f1e7">
+<title>Rastragua · Sin conexión</title>
+<!-- Página autocontenida: el service worker solo guarda este archivo, así que no carga tokens, fuentes ni imágenes.
+     Los valores replican tokens.css (papel #f6f1e7, tinta #1d2a24, agua #2b6678 y su pareja oscura). -->
+<script>try{var t=localStorage.getItem('rastragua.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+  :root{--paper:#f6f1e7;--sheet:#fffdf8;--ink:#1d2a24;--soft:#3d4a43;--line:rgb(29 42 36/.14);--water:#2b6678;--on:#fff;--focus:#0b5fa5;color-scheme:light}
+  @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--paper:#141c17;--sheet:#1b241f;--ink:#ece4d3;--soft:#c2b9a6;--line:rgb(236 228 211/.14);--water:#85bed0;--on:#141c17;--focus:#6cb4f0;color-scheme:dark}}
+  :root[data-theme=dark]{--paper:#141c17;--sheet:#1b241f;--ink:#ece4d3;--soft:#c2b9a6;--line:rgb(236 228 211/.14);--water:#85bed0;--on:#141c17;--focus:#6cb4f0;color-scheme:dark}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;display:grid;place-items:center;padding:1.5rem;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.55 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+  main{width:min(100%,27rem)}
+  .brand{display:flex;align-items:center;gap:.6rem;margin:0 0 2.25rem;font:600 1.05rem/1 Georgia,'Iowan Old Style',serif;letter-spacing:.16em}
+  .brand svg{width:2.25rem;height:2.25rem}
+  .kicker{margin:0 0 .6rem;font:700 .72rem/1 ui-monospace,Consolas,monospace;letter-spacing:.14em;text-transform:uppercase;color:var(--water)}
+  h1{margin:0 0 .75rem;font:600 clamp(1.7rem,6vw,2.2rem)/1.12 Georgia,'Iowan Old Style',serif;letter-spacing:-.01em;text-wrap:balance}
+  p{margin:0 0 1.75rem;color:var(--soft);text-wrap:pretty}
+  .furrows{display:block;width:100%;height:3rem;margin:0 0 1.75rem;fill:none;stroke:var(--line);stroke-width:1.5}
+  button{display:inline-flex;align-items:center;gap:.5rem;min-height:48px;padding:0 1.35rem;border:0;border-radius:999px;background:var(--ink);color:var(--paper);font-family:inherit;font-weight:650;font-size:1rem;line-height:1;cursor:pointer}
+  button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+  small{display:block;margin-top:1rem;color:var(--soft);font-size:.85rem}
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <svg viewBox="0 0 64 64" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M17 13H47L59 51H5Z"/><path d="M14.16 22C23 19.8 29 24.8 37 23.2C42 22.2 45 21.7 49.84 22"/><path d="M11.32 31C21.7 28.7 28.9 33.4 37.6 32C44.1 30.8 47.4 29.5 52.68 31"/><path d="M7.21 44C19.7 39.8 27.4 46.8 35.5 44.1Q36.15 43.89 36.8 43.64"/><path d="M46 50.2C44.6 48.4 40.2 45 40.2 41.7A5.8 5.8 0 0 1 51.8 41.7C51.8 45 47.4 48.4 46 50.2Z" fill="var(--water)" stroke="currentColor"/></g></svg>
+    <span>RASTRAGUA</span>
+  </div>
+  <p class="kicker">Sin conexión</p>
+  <h1>Se cortó la señal.</h1>
+  <svg class="furrows" viewBox="0 0 400 48" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10C80 2 140 18 220 10S340 4 400 12"/><path d="M0 26C80 18 140 34 220 26S340 20 400 28"/><path d="M0 42C80 34 140 50 220 42S340 36 400 44"/></svg>
+  <p>Rastragua necesita internet para consultar el pronóstico, enviar reportes y hablar con Surco. Cuando vuelva la señal, vuelve a intentarlo.</p>
+  <button type="button" onclick="location.reload()">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v5h-5"/></svg>
+    Reintentar
+  </button>
+  <small role="status" id="estado">Se recarga sola en cuanto haya conexión.</small>
+</main>
+<script>addEventListener('online',function(){document.getElementById('estado').textContent='Conexión recuperada. Cargando…';location.reload()})</script>
+</body>
+</html>

@@ -1,34 +1,74 @@
 ---
+/*
+  Parte de lluvia: una línea del cuaderno de campo entre el rótulo de la consola y la consola.
+  Cerrado: pluviómetro en miniatura, lugar, nivel en texto, máximo y cuándo llega o para la lluvia.
+  Abierto: columnas de agua por hora con los umbrales del 50 % y del 80 % rotulados, la advertencia
+  «probabilidad, no intensidad» y la misma información en una tabla para lectores de pantalla.
+  La lógica vive en scripts/rain.ts y conserva todos los IDs.
+*/
 import '../styles/rain.css';
 ---
-<section id="lluvia" class="rain" aria-label="Pronóstico local" data-api={import.meta.env.PUBLIC_SURCO_API_BASE_URL ?? ''}>
-  <div class="rain-top">
-    <button id="rain-open" type="button" title="Pronóstico y avisos de lluvia" aria-controls="rain-details" aria-expanded="false">
-      <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
-        <path d="M8 20a6 6 0 1 1 1-12 9 9 0 0 1 17 4 4 4 0 0 1-1 8H8Z"/><path d="m11 24-2 4m9-4-2 4m9-4-2 4"/>
-      </svg>
-      <span><strong id="rain-place">Chiclayo</strong><small id="rain-level">Lluvia · 6 h</small></span>
+<section id="lluvia" class="rain" aria-labelledby="rain-title" data-api={import.meta.env.PUBLIC_SURCO_API_BASE_URL ?? ''}>
+  <h2 id="rain-title" class="visually-hidden">Parte de lluvia</h2>
+  <button id="rain-open" type="button" class="rain-line" aria-controls="rain-details" aria-expanded="false">
+    <span id="rain-spark" class="rain-spark" aria-hidden="true">
+      {Array.from({ length: 6 }, () => <i></i>)}
+    </span>
+    <span class="rain-line__text">
+      <span class="rain-line__top">
+        <strong id="rain-place">Chiclayo</strong>
+        <span id="rain-level" class="rain-badge">Consultando</span>
+      </span>
+      <span id="rain-when" class="rain-line__when">Lluvia en las próximas 6 h</span>
+    </span>
+    <span class="rain-peak">
+      <small>máx.</small>
       <b id="rain-percent">—</b>
-      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="2" fill="none"/></svg>
-    </button>
-    <button type="button" id="rain-gps">
-      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></svg>
-      <span>Usar ubicación</span>
-    </button>
-  </div>
-  <div id="rain-details" hidden>
-    <div id="rain-hours"></div>
-    <p>Máximo por hora en las próximas 6 h. Leve desde 50 %, alta desde 80 %. La probabilidad no mide la intensidad.</p>
+    </span>
+    <svg class="rain-chevron" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
+    <span class="visually-hidden">· Ver el parte por horas</span>
+  </button>
+
+  <div id="rain-details" class="rain-sheet" hidden>
+    <div class="rain-sheet__head">
+      <p class="rain-sheet__title">Probabilidad de lluvia por hora <span>· próximas 6 h</span></p>
+      <p class="rain-caveat"><b>Probabilidad, no intensidad.</b> Una columna alta indica que es más probable que llueva en esa hora, no que vaya a llover más fuerte.</p>
+    </div>
+
+    <div class="rain-plot" aria-hidden="true">
+      <span class="rain-rule rain-rule--alta"><span>80 % <em>alta</em></span></span>
+      <span class="rain-rule rain-rule--leve"><span>50 % <em>leve</em></span></span>
+      <ol id="rain-hours" class="rain-cols"></ol>
+    </div>
+    <table class="visually-hidden">
+      <caption>Probabilidad de lluvia por hora. Leve desde 50 %, alta desde 80 %. No mide la intensidad.</caption>
+      <thead><tr><th scope="col">Hora</th><th scope="col">Probabilidad</th><th scope="col">Nivel</th></tr></thead>
+      <tbody id="rain-table"></tbody>
+    </table>
+
     <div class="rain-actions">
-      <button id="rain-notify" type="button">Activar avisos</button>
-      <button id="rain-map" type="button">Ver mapa</button>
-      <button id="rain-reset" type="button" hidden>Volver a Chiclayo</button>
+      <button id="rain-notify" type="button" class="rain-btn rain-btn--primary">Activar avisos</button>
+      <button type="button" id="rain-gps" class="rain-btn">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1.5v3m0 15v3M1.5 12h3m15 0h3"/></svg>
+        <span>Usar ubicación</span>
+      </button>
+      <span class="rain-actions__quiet">
+        <button id="rain-map" type="button" class="rain-link">Ver mapa</button>
+        <button id="rain-reset" type="button" class="rain-link" hidden>Volver a Chiclayo</button>
+      </span>
     </div>
     <div id="rain-frame"></div>
-    <p id="rain-privacy">Ubicación opcional, redondeada a 0,01°. Los avisos guardan la zona y la suscripción durante 90 días. Puedes desactivarlos aquí.</p>
-    <p><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · <button type="button" id="rain-refresh">Actualizar</button> · <button type="button" data-install>Instalar app</button></p>
+    <p id="rain-privacy" class="rain-small">Ubicación opcional, redondeada a 0,01°. Los avisos guardan la zona y la suscripción durante 90 días y puedes desactivarlos aquí.</p>
+    <p class="rain-foot">
+      <span>Fuente <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a><span id="rain-updated"></span></span>
+      <button type="button" id="rain-refresh" class="rain-link">Actualizar</button>
+      <button type="button" class="rain-install" data-install>
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="10" height="16" rx="2.2"/><path d="M10 6v6m-2.5-2.5L10 12l2.5-2.5M8.5 15.2h3"/></svg>
+        Llevar Rastragua al móvil
+      </button>
+    </p>
   </div>
-  <div id="rain-note" role="status"></div>
+  <div id="rain-note" class="rain-note" role="status"></div>
 </section>
 <script>
   import '../scripts/rain';
