@@ -48,7 +48,7 @@ test('propone, pide confirmación y programa en la consola real', async ({ page,
   const queue = page.getByRole('region', { name: 'Cola de parcelas' });
   await expect(queue).toContainText('0 inspecciones programadas');
 
-  await dialog.getByRole('button', { name: 'Programar visita prioritaria' }).click();
+  await dialog.getByRole('button', { name: 'Programa la inspección de la parcela más urgente' }).click();
   const procedure = dialog.getByText('Procedimiento');
   await expect(procedure).toBeVisible();
   await expect(dialog.locator('.sv-plan__list')).toBeHidden();
@@ -66,6 +66,9 @@ test('propone, pide confirmación y programa en la consola real', async ({ page,
 
 test('el menú de sugerencias se abre con teclado y Escape conserva la conversación', async ({ page }) => {
   const dialog = await openSurco(page);
+  if (await dialog.getByRole('button', { name: 'Fijar a la derecha' }).isVisible()) {
+    await dialog.getByRole('button', { name: 'Fijar a la derecha' }).click();
+  }
   await ask(page, 'Hola');
   const menu = dialog.locator('.sv-more summary');
   await menu.press('Enter');
@@ -159,6 +162,10 @@ test('Surco reserva espacio en escritorio solo mientras está fijado', async ({ 
   const state = () => page.evaluate(() => [document.documentElement.dataset.surco, getComputedStyle(document.documentElement).getPropertyValue('--surco-dock-w').trim()]);
   if (isMobile) expect((await state())[0]).toBe('sheet');
   else {
+    expect(await state()).toEqual(['floating', '']);
+    await expect(dialog.locator('.sv-strip')).toContainText('Programadas');
+    await expect(dialog.locator('.sv-welcome__hero')).toContainText('Soy Surco');
+    await dialog.getByRole('button', { name: 'Fijar a la derecha' }).click();
     expect((await state())[0]).toBe('docked');
     expect((await state())[1]).toBeTruthy();
     await dialog.getByRole('button', { name: 'Ampliar el asistente' }).click();
@@ -180,6 +187,8 @@ test('el parte de lluvia conserva su tamaño al abrir la ventana flotante', asyn
   await realLauncher(page).click();
   const surco = page.getByRole('dialog', { name: 'Surco' });
   await expect(surco).toBeVisible();
+  await expect.poll(async () => (await console.boundingBox())!.width).toBe(initial.width);
+  await surco.getByRole('button', { name: 'Fijar a la derecha' }).click();
   const dock = (await surco.boundingBox())!;
   const reserved = (await console.boundingBox())!;
   expect(reserved.x + reserved.width).toBeLessThanOrEqual(dock.x);
@@ -212,7 +221,6 @@ test('el chat se arrastra por la cabecera, permanece visible y vuelve al lateral
   const dialog = await openSurco(page);
   const name = dialog.locator('.sv-head__name');
   const original = (await dialog.boundingBox())!;
-  await dialog.getByRole('button', { name: 'Usar chat flotante' }).click();
   const move = async (x: number, y: number) => {
     await name.hover();
     await page.mouse.down();
@@ -225,7 +233,7 @@ test('el chat se arrastra por la cabecera, permanece visible y vuelve al lateral
   expect(moved.x).toBeGreaterThanOrEqual(0);
   expect(moved.y).toBeGreaterThanOrEqual(0);
   await name.dblclick();
-  await expect.poll(async () => (await dialog.boundingBox())?.x).toBe(original.x);
+  await expect(dialog).toHaveClass(/is-docked/);
   await dialog.getByRole('textbox', { name: 'Escribe a Surco' }).fill('Hola');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
@@ -236,6 +244,7 @@ test('la ventana se redimensiona y al minimizar conserva el borrador', async ({ 
   const dialog = await openSurco(page);
   const field = dialog.getByRole('textbox', { name: 'Escribe a Surco' });
   await field.fill('Revisa el campo');
+  await dialog.getByRole('button', { name: 'Fijar a la derecha' }).click();
   const grip = dialog.locator('.sv-resizer');
   await grip.hover();
   const width = (await dialog.boundingBox())!.width;
@@ -279,7 +288,7 @@ test('Surco solo consulta la predicción al pedírsela y no programa visitas', a
   await expect(dialog.getByRole('button', { name: 'Confirmar' })).toHaveCount(0);
 });
 
-test('tres parcelas con permisos independientes', async ({ page }) => {
+test('tres parcelas con permisos independientes', async ({ page, isMobile }) => {
   programs();
   const dialog = await openSurco(page);
   await ask(page, 'Manda a revisar 3 parcelas seguidas');
@@ -288,4 +297,5 @@ test('tres parcelas con permisos independientes', async ({ page }) => {
     await dialog.getByRole('button', { name: 'Confirmar y programar ' + code }).click();
   }
   await expect(dialog.getByText('3 inspecciones programadas')).toBeVisible();
+  if (!isMobile) await expect(dialog.locator('.sv-chip').first()).toBeVisible();
 });

@@ -84,7 +84,7 @@ describe('AssistantDock · apertura y foco', () => {
     const { user } = setup();
     await user.click(await screen.findByRole('button', { name: /Abrir Surco, asistente simulado/ }));
     expect(await screen.findByRole('button', { name: /Qué parcela reviso primero/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Programar visita prioritaria/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Programa la inspección de la parcela más urgente/ })).toBeInTheDocument();
   });
 
   it('no añade otro botón llamado exactamente «Programar inspección»', async () => {
@@ -127,6 +127,8 @@ describe('AssistantDock · cabecera y panel lateral', () => {
     await openAndAsk(user, 'Hola');
     const input = screen.getByRole('textbox', { name: /Escribe a Surco/ });
     await user.type(input, 'Siguiente pregunta');
+    expect(document.documentElement.dataset.surco).toBe('floating');
+    await user.click(screen.getByRole('button', { name: 'Fijar a la derecha' }));
     await user.click(screen.getByRole('button', { name: 'Usar chat flotante' }));
     expect(document.documentElement.dataset.surco).toBe('floating');
     await user.click(screen.getByRole('button', { name: 'Minimizar chat de Surco' }));
@@ -146,7 +148,7 @@ describe('AssistantDock · cabecera y panel lateral', () => {
     expect(document.documentElement.style.getPropertyValue('--surco-width')).toBe('');
     await user.click(pill);
     await screen.findByRole('dialog', { name: 'Surco' });
-    expect(document.documentElement.dataset.surco).toBe('docked');
+    expect(document.documentElement.dataset.surco).toBe('floating');
     expect(document.documentElement.style.getPropertyValue('--surco-width')).toBe('');
     await user.click(screen.getByRole('button', { name: 'Ampliar el asistente' }));
     expect(document.documentElement.dataset.surco).toBe('immersive');

@@ -213,12 +213,12 @@ export function ConfirmCard({ run, env, busy, onConfirm, onSkip, onCancel }: {
         <span className="sv-confirm__why">{ruleClause(p)}</span>
       </li>)}
     </ul>
-    <p className="sv-confirm__note">Se registra en esta sesión de demo con la misma acción que el botón de la consola. No fija fecha: guarda la hora de registro durante 24 horas.</p>
+    <p className="sv-confirm__note">La demo guarda el registro 24 horas. La fecha de visita queda por definir.</p>
     {awaiting ? <div className="sv-confirm__actions">
       <button type="button" className="sv-btn sv-btn--primary" key={id} onClick={() => onConfirm(id)} disabled={busy}>
         {many ? `Confirmar y programar ${code}` : 'Confirmar y programar'}
       </button>
-       {many ? <button type="button" className="sv-btn sv-btn--ghost" onClick={() => onSkip(id)}>Omitir {code}</button> : null}
+      {many ? <button type="button" className="sv-btn sv-btn--ghost" onClick={() => onSkip(id)}>Omitir {code}</button> : null}
       <button type="button" className="sv-btn sv-btn--ghost" onClick={onCancel}>{many ? 'Cancelar restantes' : 'Cancelar'}</button>
       {busy ? <p className="sv-confirm__busy" role="status">La consola está enviando otra inspección. Espera a que termine.</p> : null}
     </div> : <p className={`sv-confirm__verdict sv-confirm__verdict--${run.phase}`}>
