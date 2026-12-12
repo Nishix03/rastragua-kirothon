@@ -1040,16 +1040,16 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         if (!alive.current || request.signal.aborted) return;
         const voice = signed?.forecast && signed.speechToken
           ? { text: signed.text, speechToken: signed.speechToken }
-          : signed && !signed.forecast && result.weatherAt ? { text: result.text, forecast: true as const } : undefined;
+          : undefined;
         setMessages(m => [...m, { id: nextId('a'), role: 'assistant',
           blocks: [{ type: 'text', text: result.text }], voice, prediction: true, weatherAt: result.weatherAt, weatherPlace: result.weatherPlace,
           suggestions: ['¿Qué parcela reviso primero?', '¿Lloverá mañana?'] }]);
         express(result.weatherAt ? 'explaining' : 'warning');
-        return voice;
+        return voice && { voice, review: false };
       }
       let answer: SurcoChatAnswer | undefined;
       const plan = respond(text, snapRef.current);
-      let localPlan = plan.intent === 'schedule-batch';
+      let localPlan = plan.intent === 'schedule-batch' || plan.intent === 'clarify';
       if (!localPlan && surcoApi && text.length <= MAX_SURCO_MESSAGE) {
         try { answer = await surcoApi.chat(text, request.signal, { sessionId: sessionFor(snapRef.current), selectedId: snapRef.current?.selectedId ?? undefined, history: historyRef.current }); }
         catch (error) {
@@ -1090,7 +1090,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       noteAnswer(answerId, text, answer, chatFailure);
       express(reply.intent === 'out-of-scope' || reply.intent === 'dates' || reply.intent === 'fallback' ? 'warning' : 'explaining');
       if (runId && reply.procedure) void startRun(runId, reply.procedure);
-      return voice;
+      return voice && { voice, review: !!option || reply.procedure?.kind === 'schedule' };
     } finally {
       signal?.removeEventListener('abort', abort);
       if (question.current === request) {

@@ -22,7 +22,7 @@ function play(blob: Blob, signal: AbortSignal) {
   });
 }
 
-type Ask = (text: string, signal: AbortSignal) => Promise<SurcoSpeech | undefined>;
+type Ask = (text: string, signal: AbortSignal) => Promise<{ voice: SurcoSpeech; review: boolean } | undefined>;
 export function useLiveVoice(api: SurcoApi | null, ask: Ask) {
   const orb = useRef<HTMLDivElement>(null);
   const [caption,setCaption] = useState('');
@@ -77,12 +77,16 @@ export function useLiveVoice(api: SurcoApi | null, ask: Ask) {
           setNotice('Revisa la respuesta en la consola.');
           break;
         }
-        setCaption(answer.text);
+        setCaption(answer.voice.text);
         setPhase('Preparando la voz…');
-        const audio = await api.speech(answer, signal);
+        const audio = await api.speech(answer.voice, signal);
         signal.throwIfAborted();
         setPhase('Surco está hablando…');
         await play(audio, signal);
+        if (answer.review) {
+          setNotice('Revisa la propuesta en el chat para continuar.');
+          break;
+        }
       }
     } catch (error) {
       if (!signal.aborted) setNotice(error instanceof DOMException && error.name === 'NotAllowedError'
