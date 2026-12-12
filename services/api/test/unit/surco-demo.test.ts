@@ -361,3 +361,14 @@ test('distingue la programación hipotética de la fecha del aviso', async () =>
   expect(answer.text).not.toContain('agendé');
   expect(answer.suggestedActions).toBeUndefined();
 });
+
+test('separa la conversación de Bedrock y la voz de ElevenLabs en una comparación', async () => {
+  const { deps, handle } = setup();
+  deps.invokeRuntime.mockResolvedValue('Lambda valida y Bedrock procesa la voz y genera respuestas.');
+  const message = '¿Qué diferencia hay entre AWS Lambda y Bedrock en Rastragua?';
+  const answer = JSON.parse((await handle(request('chat', { message }))).body!);
+  expect(answer.text).toContain('Bedrock genera las respuestas');
+  expect(answer.text).toContain('ElevenLabs transcribe');
+  expect(answer.text).not.toContain('Bedrock procesa la voz');
+  expect((await handle(request('speech', answer))).statusCode).toBe(200);
+});

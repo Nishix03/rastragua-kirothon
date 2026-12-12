@@ -48,6 +48,13 @@ export function groundExplanation(message: string, prior: readonly { role: strin
   const q = normalized(message);
   const reply = normalized(answer);
   const previous = prior[prior.length - 1];
+  const comparesServices = /\blambda\b/.test(q) && /\bbedrock\b/.test(q)
+    && /\b(diferencias?|distingue|funciones|papel|roles|compara\w*)\b/.test(q);
+  if (comparesServices && (!/\blambda\b/.test(reply) || !/\bbedrock\b/.test(reply)
+      || !/\b(conversa\w*|modelo|lenguaje|respuest\w*|explic\w*)\b/.test(reply)
+      || /\b(voz|audio|transcri\w*|habla\w*)\b/.test(reply))) {
+    return 'Lambda ejecuta las reglas de la API. Valida los reportes y calcula la prioridad de las parcelas. Bedrock genera las respuestas de la conversación a partir de esos datos. ElevenLabs transcribe tu voz y lee la respuesta.';
+  }
   if (previous?.role === 'assistant' && /\b(ambos|los dos|los 2)\b/.test(q)
       && /\b(por que|para que|necesit\w*|hacen falta)\b/.test(q)
       && /\blambda\b/i.test(previous.text) && /\bbedrock\b/i.test(previous.text)
@@ -59,6 +66,7 @@ export function groundExplanation(message: string, prior: readonly { role: strin
   }
   if (/\bsi (?:yo )?(?:programo|programara|agendo|agendara)\b/.test(q) && /\b(parcela|p0?[123]|inspeccion|visita)\b/.test(q)) {
     const effect = 'Solo al confirmar se marcaría la inspección como programada en esta sesión. La fecha y la hora del aviso se eligen en Mi agenda. Esta consulta no cambió nada.';
+    if (/\b(?:parcela (?:cero )?(?:0?[123]|uno|dos|tres)|p0?[123])$/.test(q)) return effect;
     if (/\b(ya|programad[ao]|programe|se programo|te agende|confirmar|agenda|automaticamente)\b/.test(reply)) return effect;
     return effect + ' ' + answer;
   }
