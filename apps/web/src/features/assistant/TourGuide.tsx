@@ -1,19 +1,22 @@
-// Guía de Surco sobre el velo (Requirement 8.3 a 8.5 y 8.10).
-// Resuelve la región del paso, la lleva a la vista y pinta sobre <TourOverlay> el avatar de Surco y un
-// bocadillo con el pico hacia el hueco. En escritorio el bocadillo va al lado del hueco con más sitio;
-// por debajo de 48rem es una hoja compacta fija abajo y la región se desplaza para quedar por encima.
-// La trampa de foco, Escape y el aviso aria-live llegan en la tarea 14.3; aquí el bocadillo ya es un
-// role="dialog" con su título y su texto enlazados.
-import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
+// Guía de Surco sobre el velo (Requirement 8.2 a 8.7, 8.9 y 8.10).
+// Resuelve la región del paso, la lleva a la vista y pinta sobre <TourOverlay> el avatar de Surco, un
+// bocadillo con el pico hacia el hueco y el haz de Surco que cruza hasta la región. En escritorio el
+// bocadillo va al lado del hueco con más sitio; por debajo de 48rem es una hoja compacta fija abajo (o
+// arriba, si la región queda en la mitad inferior, como el lanzador o la barra de acción).
+// Accesibilidad: el foco queda atrapado entre los controles del bocadillo y la región resaltada, cada paso
+// se anuncia en una región aria-live y Escape salta la guía. Quien la monta devuelve el foco al lanzador.
+// El bocadillo es role="dialog" sin aria-modal: la región resaltada, fuera de él, sigue siendo operable
+// con el lector de pantalla y entra en el ciclo de Tab.
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { SurcoAvatar, type AvatarMood } from './SurcoAvatar';
-import TourOverlay, { type TourHoleRect } from './TourOverlay';
+import TourOverlay, { TOUR_HOLE_RADIUS, type TourHoleRect } from './TourOverlay';
 import type { TourStep } from './WelcomeTour';
 import './TourGuide.css';
 
 /** Tamaño del avatar en escritorio y en pantalla pequeña, en px. */
 export const TOUR_AVATAR_SIZE = { desktop: 120, compact: 84 } as const;
-/** Separación entre el hueco y el bocadillo, y entre el bocadillo y el avatar. */
-export const TOUR_GAP = 16;
+/** Separación entre el hueco y el bocadillo (deja sitio al haz) y entre el bocadillo y el avatar. */
+export const TOUR_GAP = 44;
 export const TOUR_AVATAR_GAP = 8;
 /** Margen mínimo con los bordes de la ventana. */
 export const TOUR_PAD = 12;
@@ -25,7 +28,7 @@ const SCROLL_TOP = 72;
 const COMPACT_QUERY = '(max-width: 47.99rem)';
 const REDUCED_QUERY = '(prefers-reduced-motion: reduce)';
 
-export type TourSide = 'right' | 'left' | 'bottom' | 'top' | 'center' | 'sheet';
+export type TourSide = 'right' | 'left' | 'bottom' | 'top' | 'center' | 'sheet' | 'sheet-top';
 export interface TourPlacement {
   side: TourSide;
   bubble: { x: number; y: number };
@@ -60,8 +63,15 @@ export function placeTour({ hole, viewport, bubble, avatar, compact }: PlaceTour
   const { width: bw, height: bh } = bubble;
 
   if (compact) {
-    // Hoja fija abajo (posición por CSS). El pico apunta al centro del hueco desde el borde superior.
+    // Hoja fija (posición por CSS), abajo salvo que la región quede en la parte baja de la pantalla y
+    // tenga más sitio por encima: entonces va arriba para no taparla. El pico apunta al centro del hueco.
     const arrow = hole ? clamp(hole.x + hole.width / 2 - TOUR_PAD, ARROW_INSET, vw - TOUR_PAD * 2 - ARROW_INSET) : 0;
+    const below = hole ? vh - (hole.y + hole.height) : vh;
+    const above = hole ? hole.y : 0;
+    const fitsBelow = below >= bh + avatar * .8 + TOUR_PAD * 2;
+    if (hole && !fitsBelow && above > below) {
+      return { side: 'sheet-top', bubble: { x: TOUR_PAD, y: TOUR_PAD }, avatar: { x: vw - TOUR_PAD - avatar, y: TOUR_PAD + bh }, arrow };
+    }
     return { side: 'sheet', bubble: { x: TOUR_PAD, y: vh - bh - TOUR_PAD }, avatar: { x: TOUR_PAD, y: vh - bh - TOUR_PAD - avatar }, arrow };
   }
 
@@ -106,6 +116,47 @@ export function placeTour({ hole, viewport, bubble, avatar, compact }: PlaceTour
     ? clamp(hole.y + hole.height + TOUR_GAP, TOUR_PAD, vh - Math.max(bh, avatar) - TOUR_PAD)
     : clamp(hole.y - TOUR_GAP - bh, TOUR_PAD, vh - bh - TOUR_PAD);
   return { side, bubble: { x, y }, avatar: { x: x + bw + TOUR_AVATAR_GAP, y: y + bh - avatar }, arrow: clamp(cx - x, ARROW_INSET, bw - ARROW_INSET) };
+}
+
+/** Lo que asoma el pico del bocadillo fuera de su borde, en px (cuadrado de 14 px girado 45°). */
+const ARROW_TIP = 10;
+/** Largo máximo del haz en pantalla pequeña, en px. */
+export const COMPACT_BEAM_MAX = 180;
+
+export interface TourBeam { x1: number; y1: number; x2: number; y2: number }
+
+/**
+ * Haz de Surco: sale de la punta del pico del bocadillo y llega al borde del hueco, a la altura (o el ancho)
+ * más cercana dentro de sus esquinas redondeadas. Null sin hueco o si no queda tramo visible. Función pura.
+ */
+export function beamFor(place: TourPlacement, hole: TourHoleRect | null, bubble: { width: number; height: number }): TourBeam | null {
+  if (!hole || place.side === 'center') return null;
+  const r = 14;
+  const alongY = (y: number) => clamp(y, hole.y + r, hole.y + hole.height - r);
+  const alongX = (x: number) => clamp(x, hole.x + r, hole.x + hole.width - r);
+  let b: TourBeam;
+  switch (place.side) {
+    case 'right': { const y = place.bubble.y + place.arrow; b = { x1: place.bubble.x - ARROW_TIP, y1: y, x2: hole.x + hole.width, y2: alongY(y) }; break; }
+    case 'left': { const y = place.bubble.y + place.arrow; b = { x1: place.bubble.x + bubble.width + ARROW_TIP, y1: y, x2: hole.x, y2: alongY(y) }; break; }
+    case 'bottom': { const x = place.bubble.x + place.arrow; b = { x1: x, y1: place.bubble.y - ARROW_TIP, x2: alongX(x), y2: hole.y + hole.height }; break; }
+    case 'top': { const x = place.bubble.x + place.arrow; b = { x1: x, y1: place.bubble.y + bubble.height + ARROW_TIP, x2: alongX(x), y2: hole.y }; break; }
+    case 'sheet': { const x = place.bubble.x + place.arrow; b = { x1: x, y1: place.bubble.y - ARROW_TIP, x2: x, y2: hole.y + hole.height }; if (b.y2 > b.y1) return null; break; }
+    case 'sheet-top': { const x = place.bubble.x + place.arrow; b = { x1: x, y1: place.bubble.y + bubble.height + ARROW_TIP, x2: x, y2: hole.y }; if (b.y2 < b.y1) return null; break; }
+    default: return null;
+  }
+  const length = Math.hypot(b.x2 - b.x1, b.y2 - b.y1);
+  // En la hoja, un haz que cruzara media pantalla taparía la consola: basta con el pico.
+  const compactSide = place.side === 'sheet' || place.side === 'sheet-top';
+  return length < 6 || (compactSide && length > COMPACT_BEAM_MAX) ? null : b;
+}
+
+const FOCUSABLE = 'a[href], area[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, iframe, [contenteditable="true"], [tabindex]:not([tabindex="-1"])';
+
+/** Elementos que reciben el foco con Tab dentro de `root` (incluido `root`), en orden del documento. */
+export function tabbablesIn(root: Element | null): HTMLElement[] {
+  if (!root) return [];
+  const all = [root, ...Array.from(root.querySelectorAll(FOCUSABLE))] as HTMLElement[];
+  return all.filter(el => el.matches(FOCUSABLE) && el.tabIndex >= 0 && !el.closest('[hidden], [inert], [aria-hidden="true"]'));
 }
 
 /** Busca la región del paso en la consola y, si no está, en el documento (portales como el lanzador). */
@@ -167,6 +218,11 @@ export default function TourGuide({ step, index, total, host, onBack, onNext, on
   const reduced = useMedia(REDUCED_QUERY);
   const [target, setTarget] = useState<HTMLElement | null>(null);
   const bubbleRef = useRef<HTMLElement>(null);
+  const targetRef = useRef<HTMLElement | null>(null);
+  targetRef.current = target;
+  const skipRef = useRef(onSkip);
+  skipRef.current = onSkip;
+  const [live, setLive] = useState('');
   const bubbleSize = useBoxSize(bubbleRef, [step.id, compact]);
   const ids = useId();
   const titleId = `${ids}-title`, textId = `${ids}-text`;
@@ -196,12 +252,65 @@ export default function TourGuide({ step, index, total, host, onBack, onNext, on
     if (compact) target.style.scrollMarginBottom = `${bubbleSize.height + avatarSize + TOUR_PAD * 2}px`;
     // El lanzador vive en una capa fija (.sv-root): ya está a la vista y desplazar la página no lo mueve.
     const fixed = !!target.closest('.sv-root');
-    if (!fixed) target.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: compact ? 'start' : 'center', inline: 'nearest' });
+    // Una región más alta que el sitio libre se alinea arriba, bajo la barra fija: centrada, la barra
+    // quedaría dentro del hueco sobre la región.
+    const tall = target.getBoundingClientRect().height > window.innerHeight - SCROLL_TOP - TOUR_PAD * 2;
+    if (!fixed) target.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: compact || tall ? 'start' : 'center', inline: 'nearest' });
     return () => {
       target.style.scrollMarginTop = prevTop;
       target.style.scrollMarginBottom = prevBottom;
     };
   }, [target, compact, reduced, bubbleSize.height, avatarSize]);
+
+  /** ¿El foco está en la guía o en la región del paso? */
+  const owns = useCallback((node: Node | null) => !!node && node !== document.body &&
+    (!!bubbleRef.current?.contains(node) || !!targetRef.current?.contains(node)), []);
+
+  // Cada título nuevo recibe el foco si nada de la guía lo tiene (al abrirse o si el control enfocado
+  // desaparece al cambiar de paso). Si el foco está en «Siguiente», se queda ahí y el paso se anuncia.
+  const titleRef = useCallback((el: HTMLHeadingElement | null) => {
+    if (el && !owns(document.activeElement)) el.focus({ preventScroll: true });
+  }, [owns]);
+
+  // Trampa de foco entre el bocadillo y la región, y Escape para saltar (Requirement 8.6 y 8.9).
+  // En captura sobre window: llega antes que los atajos de la consola y del panel.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        skipRef.current();
+        return;
+      }
+      if (e.key !== 'Tab' || e.altKey || e.ctrlKey || e.metaKey) return;
+      const bubble = bubbleRef.current;
+      const items = [...tabbablesIn(bubble), ...tabbablesIn(targetRef.current).filter(el => !bubble?.contains(el))];
+      if (!items.length) return;
+      e.preventDefault();
+      const i = items.indexOf(document.activeElement as HTMLElement);
+      const next = i < 0 ? (e.shiftKey ? items.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length;
+      items[next].focus();
+    };
+    // Si el foco sale por otra vía (lector de pantalla, código de la página), vuelve al bocadillo.
+    const onFocusIn = (e: FocusEvent) => {
+      if (owns(e.target as Node)) return;
+      const bubble = bubbleRef.current;
+      (bubble?.querySelector<HTMLElement>('.tg-bubble__title') ?? bubble)?.focus({ preventScroll: true });
+    };
+    window.addEventListener('keydown', onKey, true);
+    document.addEventListener('focusin', onFocusIn);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('focusin', onFocusIn);
+    };
+  }, [owns]);
+
+  // Aviso de cada paso en la región aria-live. Se vacía y se rellena para que se lea aunque se repita.
+  useEffect(() => {
+    setLive('');
+    const t = window.setTimeout(() => setLive(`Paso ${index + 1} de ${total}. ${step.label}. ${step.title}. ${step.text}`), 60);
+    return () => window.clearTimeout(t);
+  }, [step, index, total]);
 
   return <TourOverlay target={target} className={`tour-guide${compact ? ' is-compact' : ''}${reduced ? ' is-reduced' : ''}`}>
     {({ hole, viewport }) => {
@@ -211,7 +320,18 @@ export default function TourGuide({ step, index, total, host, onBack, onNext, on
       const moveAvatar = compact
         ? { '--tg-sheet-h': `${Math.round(bubbleSize.height)}px` } as CSSProperties
         : { transform: `translate3d(${Math.round(place.avatar.x)}px, ${Math.round(place.avatar.y)}px, 0)` };
+      const beam = beamFor(place, hole, bubbleSize);
       return <>
+        <svg className="tg-beam" aria-hidden="true" focusable="false" width={viewport.width} height={viewport.height}>
+          {hole ? <rect className="tg-beam__ring" x={hole.x} y={hole.y} width={hole.width} height={hole.height}
+            rx={TOUR_HOLE_RADIUS} ry={TOUR_HOLE_RADIUS} style={{ x: hole.x, y: hole.y, width: hole.width, height: hole.height }} /> : null}
+          {beam ? <g key={step.id} className="tg-beam__ray">
+            <line className="tg-beam__glow" x1={beam.x1} y1={beam.y1} x2={beam.x2} y2={beam.y2} pathLength={1} />
+            <line className="tg-beam__line" x1={beam.x1} y1={beam.y1} x2={beam.x2} y2={beam.y2} pathLength={1} />
+            <line className="tg-beam__spark" x1={beam.x1} y1={beam.y1} x2={beam.x2} y2={beam.y2} pathLength={1} />
+            <circle className="tg-beam__dot" cx={beam.x2} cy={beam.y2} r={4.5} />
+          </g> : null}
+        </svg>
         <div className="tg-avatar" data-side={place.side} style={moveAvatar} aria-hidden="true">
           <SurcoAvatar mood={moodForStep(index, total)} size={avatarSize} blink={false} />
         </div>
@@ -226,7 +346,7 @@ export default function TourGuide({ step, index, total, host, onBack, onNext, on
           </div>
           <div key={step.id} className="tg-bubble__body">
             <p className="tg-bubble__label">{step.label}</p>
-            <h3 id={titleId} className="tg-bubble__title" tabIndex={-1}>{step.title}</h3>
+            <h3 id={titleId} ref={titleRef} className="tg-bubble__title" tabIndex={-1}>{step.title}</h3>
             <p id={textId} className="tg-bubble__text">{step.text}</p>
             {step.sample ? <div className="tg-sample" aria-label="Ejemplo de confirmación, sin efecto">
               <p className="tg-sample__k">Ejemplo · no programa nada</p>
@@ -246,6 +366,7 @@ export default function TourGuide({ step, index, total, host, onBack, onNext, on
               : <button type="button" className="tg-btn tg-btn--primary" onClick={onNext}>Siguiente</button>}
           </div>
         </section>
+        <p className="tg-sr" aria-live="polite" aria-atomic="true">{live}</p>
       </>;
     }}
   </TourOverlay>;
