@@ -6,6 +6,7 @@ export interface SurcoContext {
   scenario: SessionScenario;
   inspections: Inspection[];
 }
+export interface SurcoTurn { role: "user" | "assistant"; text: string }
 
 export const MAX_SPEECH_TEXT = 1800;
 
@@ -38,10 +39,10 @@ async function readBytes(stream: ReadableStream<Uint8Array> | null, maxSize: num
   }
 }
 
-export async function invokeRuntime(runtimeSessionId: string, message: string, context: SurcoContext): Promise<string> {
+export async function invokeRuntime(runtimeSessionId: string, message: string, context: SurcoContext, history: SurcoTurn[] = []): Promise<string> {
   const agentRuntimeArn = process.env.SURCO_RUNTIME_ARN;
   if (!agentRuntimeArn) throw new SurcoUnavailable();
-  const payload = Buffer.from(JSON.stringify({ message, context }));
+  const payload = Buffer.from(JSON.stringify({ message, context, history }));
   if (payload.length > 32 * 1024) throw new Error("El contexto de Surco excede el límite");
 
   const signal = AbortSignal.timeout(20_000);

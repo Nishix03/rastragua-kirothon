@@ -8,7 +8,7 @@ import type { ConsoleSnapshot } from '../src/features/assistant/types';
 import type { Parcel } from '../src/lib/types';
 
 const api = 'https://api.rastragua.example';
-const question = '¿Qué parcela reviso primero?';
+const question = '¿Qué parcela reviso primero y por qué?';
 const answer = 'La parcela 01 tiene prioridad alta.';
 const originalMediaDevices = Object.getOwnPropertyDescriptor(navigator, 'mediaDevices');
 
@@ -79,7 +79,7 @@ describe('voz de Surco en el escenario de práctica', () => {
         return Response.json({ text: question });
       }
       if (url.endsWith('/chat')) {
-        expect(body).toEqual({ message: question });
+        expect(body).toEqual({ message: question, selectedId: 'p01', sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/i) });
         return Response.json({ text: answer, speechToken: 'signed-demo-token' });
       }
       expect(body).toEqual({ text: answer, speechToken: 'signed-demo-token' });
@@ -106,19 +106,41 @@ describe('voz de Surco en el escenario de práctica', () => {
     expect(revokeObjectURL).toHaveBeenCalledWith('blob:answer');
   });
 
-  it('mantiene locales las prioridades de un escenario con reportes y exige confirmar la programación', async () => {
-    const network = vi.fn();
+  it('con reportes pregunta a Surco por la sesión, envía el hilo y la programación sigue exigiendo confirmación', async () => {
+    const bodies: Array<Record<string, unknown>> = [];
+    const network = vi.fn(async (_url: string, options: RequestInit) => {
+      bodies.push(JSON.parse(String(options.body)));
+      return Response.json({ text: bodies.length === 1 ? 'La **Parcela 03** tiene agua hace más de 2 días.' : 'Abre zanjas hacia el dren.' });
+    });
     vi.stubGlobal('fetch', network);
     const { user, actions } = setup(true);
     await user.click(await screen.findByRole('button', { name: /Abrir Surco, asistente de la consola/ }));
     const input = screen.getByRole('textbox', { name: /Escribe a Surco/ });
     await user.type(input, `${question}{Enter}`);
-    expect(await screen.findByText(/Revisa primero Parcela 01/)).toBeInTheDocument();
+    expect(await screen.findByText('La Parcela 03 tiene agua hace más de 2 días.')).toBeInTheDocument();
+    expect(screen.getAllByText(/Respuesta con IA/)).toHaveLength(1);
+    await user.type(input, 'Dame consejos de manejo para mañana{Enter}');
+    expect(await screen.findByText('Abre zanjas hacia el dren.')).toBeInTheDocument();
+    expect(bodies[0]).toEqual({ message: question, selectedId: 'p01', sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/i) });
+    expect(bodies[1]).toMatchObject({ sessionId: bodies[0].sessionId, history: [
+      { role: 'user', text: question }, { role: 'assistant', text: expect.stringContaining('Parcela 03') },
+    ] });
     await user.type(input, 'Programa P01{Enter}');
     const confirm = await screen.findByRole('button', { name: 'Confirmar y programar' }, { timeout: 5000 });
     expect(actions.scheduleInspection).not.toHaveBeenCalled();
-    expect(network).not.toHaveBeenCalled();
+    expect(network).toHaveBeenCalledTimes(3);
     await user.click(confirm);
     await waitFor(() => expect(actions.scheduleInspection).toHaveBeenCalledWith('p01'));
   });
+});
+
+it.each(['¿Cómo se calcula la prioridad?', '¿Qué significa drenaje?', '¿Cuántas inspecciones llevo?', '¿Por qué esta parcela?', '¿Los datos son simulados?'])('consulta Bedrock y ofrece ElevenLabs para %s', async message => {
+  const network = vi.fn().mockResolvedValue(Response.json({ text: answer, speechToken: 'firma' }));
+  vi.stubGlobal('fetch', network);
+  const { user } = setup(true);
+  await user.click(await screen.findByRole('button', { name: /Abrir Surco/ }));
+  await user.type(screen.getByRole('textbox', { name: /Escribe a Surco/ }), message + '{Enter}');
+  expect(await screen.findByRole('button', { name: 'Escuchar' })).toBeEnabled();
+  expect(network.mock.calls[0][0]).toBe(api + '/v1/surco/demo/chat');
+  expect(JSON.parse(network.mock.calls[0][1].body)).toMatchObject({ message, selectedId: 'p01' });
 });
