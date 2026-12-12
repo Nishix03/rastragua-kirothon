@@ -28,7 +28,10 @@ Resources:
             Statement:
               - Effect: Allow
                 Action: [amplify:CreateDeployment, amplify:StartDeployment]
-                Resource: !Sub arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/d1w78scu5l2kjd/branches/main
+                Resource:
+                  - !Sub arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/d1w78scu5l2kjd
+                  - !Sub arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/d1w78scu5l2kjd/branches/main
+                  - !Sub arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/d1w78scu5l2kjd/branches/main/*
               - Effect: Allow
                 Action: amplify:GetJob
                 Resource: !Sub arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/d1w78scu5l2kjd/branches/main/jobs/*
