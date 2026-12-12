@@ -267,3 +267,11 @@ describe('AssistantDock · acciones directas y límites', () => {
     expect(schedule).not.toHaveBeenCalled();
   });
 });
+
+it('explica el proyecto sin modificar la consola', async () => {
+  const { user, spies, schedule } = setup();
+  await openAndAsk(user, '¿Quién te creó y qué servicios de AWS usas?');
+  expect(await screen.findByText(/KiroLab USAT.*AWS Amplify/)).toBeInTheDocument();
+  expect(spies.selectParcel).not.toHaveBeenCalled();
+  expect(schedule).not.toHaveBeenCalled();
+});

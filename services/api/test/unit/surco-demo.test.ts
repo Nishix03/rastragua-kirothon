@@ -277,3 +277,19 @@ test("la ficha debe coincidir con la referencia, y el texto nunca equivale a una
   expect(deps.synthesize).toHaveBeenCalledWith("fake-test-key", clean.text);
   expect((await ask()).suggestedActions).toBeUndefined();
 });
+
+test.each([
+  ["¿Quién te creó?", "KiroLab USAT"],
+  ["¿Qué hora es?", "18:58"],
+  ["¿Qué servicios AWS usa Rastragua?", "DynamoDB"],
+  ["¿Cómo haces las predicciones de lluvia?", "Open-Meteo"],
+])("firma la explicación sin consultar parcelas ni generar acciones: %s", async (message, expected) => {
+  const { deps, handle } = setup();
+  const chat = await handle(request("chat", { message }));
+  const answer = JSON.parse(chat.body!);
+  expect(answer).toMatchObject({ projectInfo: true, text: expect.stringContaining(expected) });
+  expect(answer.suggestedActions).toBeUndefined();
+  expect(deps.invokeRuntime).not.toHaveBeenCalled();
+  expect(deps.readContext).not.toHaveBeenCalled();
+  expect((await handle(request("speech", answer))).statusCode).toBe(200);
+});

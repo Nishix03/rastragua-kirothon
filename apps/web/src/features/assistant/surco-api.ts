@@ -21,6 +21,7 @@ export interface SurcoChatAnswer extends SurcoAnswer {
   suggestedAction?: SurcoSuggestedAction;
   suggestedActions?: Action[];
   forecast?: boolean;
+  projectInfo?: boolean;
   /** Memoria de la conversación (AgentCore Memory) y clima de Open-Meteo, de Álvaro. */
   memory?: boolean;
   weatherAt?: string;
@@ -139,6 +140,7 @@ export function createSurcoApi(baseUrl: string) {
         if (citations.length) answer.citations = citations;
       }
       const action = data.suggestedAction as Record<string, unknown> | null | undefined;
+      if (data.projectInfo === true) answer.projectInfo = true;
       if (data.forecast === true) answer.forecast = true;
       if ('suggestedActions' in data) {
         answer.suggestedActions = validateActions(data.suggestedActions);
