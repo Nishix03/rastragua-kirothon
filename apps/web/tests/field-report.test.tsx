@@ -145,6 +145,8 @@ describe('consola con reportes de campo', () => {
     await screen.findByRole('heading', { name: scenario.name });
     expect(screen.getByRole('heading', { name: 'El agricultor reporta su parcela desde el celular' })).toBeVisible();
     expect(await screen.findByRole('link', { name: /Abrir el formulario de reporte/ })).toHaveAttribute('href', expect.stringContaining(`/reportar/?s=${getSessionId()}`));
+    // Esperar la importación diferida de qrcode antes de comprobar el SVG generado.
+    await act(async () => { await vi.dynamicImportSettled(); });
     await waitFor(() => expect(screen.getByRole('img', { name: /Código QR/ })).toBeVisible());
     expect(screen.getByText(/1 parcela reportada/)).toHaveTextContent('1 en prioridad alta');
     expect(screen.getByRole('button', { name: 'Descargar padrón preliminar (CSV)' })).toBeEnabled();
