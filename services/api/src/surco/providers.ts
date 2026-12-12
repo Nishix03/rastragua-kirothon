@@ -151,3 +151,32 @@ export async function greeting(message: string) {
     return text;
   }
 }
+
+type PlanBalance =
+  | { status: 'ok'; used: number; limit: number; remaining: number; checkedAt: number; resetAt?: number }
+  | { status: 'denied' | 'unavailable' };
+
+// Solo se conserva el saldo del plan de esta Lambda, nunca la respuesta de facturación.
+export function planBalanceReader(getKey: () => Promise<string>, now = Date.now, request = fetch) {
+  let cache: { until: number; balance: PlanBalance } | undefined;
+
+  async function read(): Promise<PlanBalance> {
+    const key = await getKey();
+    const response = await request(elevenLabsUrl + '/user/subscription', {
+      headers: { 'xi-api-key': key }, redirect: 'error', signal: AbortSignal.timeout(2200),
+    });
+    if (response.status === 401 || response.status === 403) return { status: 'denied' };
+    if (!response.ok) return { status: 'unavailable' };
+    const { character_count: used, character_limit: limit, next_character_count_reset_unix: reset } = await response.json();
+    if (![used, limit].every(n => Number.isSafeInteger(n) && n >= 0)) return { status: 'unavailable' };
+    const resetAt = Number.isSafeInteger(reset) && reset > 0 && reset <= 8640000000000 ? reset * 1000 : undefined;
+    return { status: 'ok', used, limit, remaining: Math.max(0, limit - used), checkedAt: now(), resetAt };
+  }
+
+  return async () => {
+    if (cache && now() < cache.until) return cache.balance;
+    const balance = await read().catch((): PlanBalance => ({ status: 'unavailable' }));
+    cache = { until: now() + (balance.status === 'ok' ? 30000 : 10000), balance };
+    return balance;
+  };
+}

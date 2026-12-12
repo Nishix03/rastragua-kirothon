@@ -27,6 +27,8 @@ test('cuotas de presentación, alertas, reserva y salida sin persistir credencia
           left: ipLimit - count, alert: count >= 475 ? 95 : count >= 400 ? 80 : 0, resetAt: now + 3600000 };
       });
       return route.fulfill({ headers, json: { now, active, start: now - 1000, end: now + 3600000, presenter, quotas,
+        elevenLabs: !presenter ? undefined : used === 475 ? { status: 'denied' }
+          : { status: 'ok', remaining: 1000 - 2 * used, limit: 1000, used: 2 * used, checkedAt: now, resetAt: now + 86400000 },
         token: password ? 'permiso-ficticio' : undefined } });
     }
     if (path.endsWith('/chat')) {
@@ -46,21 +48,28 @@ test('cuotas de presentación, alertas, reserva y salida sin persistir credencia
   ]);
   await open();
   const input = settings.getByLabel('Clave de presentador');
+  const plan = settings.locator('[data-plan]');
+  await expect(plan).toBeHidden();
   await input.fill('incorrecta');
   await input.press('Enter');
   await expect(settings).toContainText('Comprueba la clave');
   await input.fill('clave-ficticia');
   await input.press('Enter');
   await expect(settings).toContainText('Reserva habilitada');
+  await expect(plan).toContainText('Renovación');
+  await expect(plan).toContainText('créditos disponibles');
   expect(await input.inputValue()).toBe('');
   const storage = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
   expect(storage).not.toMatch(/clave-ficticia|permiso-ficticio/);
   used = 400;
   await settings.getByText('Actualizar saldos').click();
   await expect(settings).toContainText('Transcripción al 80 %');
+  await expect(plan).toContainText('200 créditos disponibles');
+  await expect(plan).toContainText('20 %');
   used = 475;
   await settings.getByText('Actualizar saldos').click();
   await expect(settings).toContainText('Transcripción al 95 %');
+  await expect(plan).toContainText('Sin acceso al saldo');
   await settings.locator('[data-settings-close]').click();
   await page.locator('.sv-launcher[data-ready=true]').click();
   const ask = async () => {
@@ -74,6 +83,7 @@ test('cuotas de presentación, alertas, reserva y salida sin persistir credencia
   used = 0;
   await settings.locator('[data-exit]').click();
   await expect(settings).toContainText('Evento activo · Público');
+  await expect(plan).toBeEmpty();
   active = false;
   await settings.getByText('Actualizar saldos').click();
   await expect(settings).toContainText('Cuotas habituales');
