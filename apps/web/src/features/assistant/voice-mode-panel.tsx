@@ -6,7 +6,7 @@
   en tiempo real con ElevenLabs. La vista solo conoce `VoiceSessionHandle`.
 */
 import { useEffect, useState, type ReactNode } from 'react';
-import { getSessionId } from '../../lib/parcel-api';
+import { LIVE_DEMO_SESSION } from '../../lib/parcel-api';
 import VoiceModeView from './VoiceModeView';
 import type { VoiceSessionHandle } from './voice-session';
 import { useTurnVoiceSession, type TurnSessionProps } from './voice-turns';
@@ -47,7 +47,7 @@ function RealtimePanel({ onExit, children, tools, append, nextId, baseUrl, sessi
 
 export default function VoiceModePanel(props: VoiceModePanelProps) {
   const baseUrl = import.meta.env.PUBLIC_VOICE_BASE_URL?.trim() || import.meta.env.PUBLIC_SURCO_API_BASE_URL?.trim() || undefined;
-  const sessionId = (() => { try { return props.getSnapshot()?.mode === 'live' ? getSessionId() : undefined; } catch { return undefined; } })();
+  const sessionId = props.getSnapshot()?.mode === 'live' ? LIVE_DEMO_SESSION : undefined;
   const kind = voiceModeKind({ hasSurcoApi: !!props.api, sessionId, agent: import.meta.env.PUBLIC_VOICE_AGENT, baseUrl });
   if (kind === 'realtime' && baseUrl && sessionId) return <RealtimePanel {...props} baseUrl={baseUrl} sessionId={sessionId} />;
   return <TurnsPanel {...props} />;

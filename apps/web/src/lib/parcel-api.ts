@@ -10,6 +10,9 @@ export interface ParcelApi {
   submitReport(sessionId: string, parcelId: string, input: ReportInput): Promise<ApiResult<FieldReport>>;
 }
 export const isSessionId = (value: string | null | undefined): value is string => typeof value === 'string' && uuidV4.test(value);
+// Sala pública de la Kirothon. No es un secreto ni identifica al usuario de Surco.
+// Cambiar este UUID abre una sala limpia sin copiar los datos de navegadores anteriores.
+export const LIVE_DEMO_SESSION = 'bd3b42a6-b76d-401d-b961-09324224b816';
 export const SESSION_KEY = 'rastragua.sessionId';
 export const INSPECTION_TTL_MS = 24 * 60 * 60 * 1000;
 const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;

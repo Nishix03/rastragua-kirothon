@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type Ref } from 'react';
-import { asApiError, createFixtureApi, createLiveApi, getSessionId, isSessionId, type ParcelApi } from '../../lib/parcel-api';
+import { asApiError, createFixtureApi, createLiveApi, getSessionId, isSessionId, LIVE_DEMO_SESSION, type ParcelApi } from '../../lib/parcel-api';
 import type { FieldReport, Parcel, ReportInput } from '../../lib/types';
 import { priorityLabel } from './copy';
 import {
@@ -55,7 +55,10 @@ export default function FarmerReport({ mode, apiBaseUrl }: FarmerReportProps) {
     let active = true;
     try {
       const client = mode === 'fixture' ? createFixtureApi() : createLiveApi(apiBaseUrl);
-      const session = sessionFromLocation(window.location.search);
+      // También los QR impresos antes del evento abren la sala pública en modo live.
+      const session = mode === 'live'
+        ? { sessionId: LIVE_DEMO_SESSION, shared: true }
+        : sessionFromLocation(window.location.search);
       setApi(client);
       setSessionId(session.sessionId);
       setShared(session.shared);
@@ -133,6 +136,7 @@ export default function FarmerReport({ mode, apiBaseUrl }: FarmerReportProps) {
 
   return <div className="fr-form">
     <p className="fr-kicker"><span className="fr-kicker__dot" aria-hidden="true" />Reporte desde el campo</p>
+    {mode === 'live' && <p className="fr-note">Demo pública. Usa datos ficticios. Todas las consolas verán el reporte.</p>}
     {!shared ? <p className="fr-note" role="note">Abriste el formulario sin el código del coordinador. El reporte se guarda en la sesión de este dispositivo.</p> : null}
     {queued ? <p className="fr-offline" role="status">Sin señal: {queued === 1 ? 'tu reporte está guardado' : `${queued} reportes están guardados`} en este celular y se enviará solo cuando vuelva la conexión.</p> : null}
     {error ? <div className="fr-error" role="alert">
@@ -184,7 +188,7 @@ export default function FarmerReport({ mode, apiBaseUrl }: FarmerReportProps) {
         <input required autoComplete="off" maxLength={80} value={name} disabled={sending}
           aria-describedby="worker-help" onChange={event => setName(event.target.value)} />
       </label>
-      <p id="worker-help" className="fr-note">Escribe nombre y apellido ficticios. Quien tenga el QR podrá verlos junto con tu ID durante 24 horas.</p>
+      <p id="worker-help" className="fr-note">Escribe nombre y apellido ficticios. {mode === 'live' ? 'El nombre y el ID serán públicos durante 24 horas.' : 'El reporte se guarda en este navegador.'}</p>
       <button type="button" className="fr-send" disabled={sending || !validName} onClick={() => void send()}>{sending ? 'Enviando…' : 'Enviar reporte'}</button>
       <button type="button" className="fr-back" onClick={() => setStep(STEPS.length)}>← Volver</button>
     </section> : null}
@@ -206,6 +210,7 @@ function ReportResult({ result, onAgain, headingRef }: { result: Result; onAgain
     <p className="fr-lead">{parcel.name} quedó con</p>
     <p className={`fr-done__badge fr-done__badge--${report.priority.toLowerCase()}`}>{priorityLabel[report.priority]}</p>
 
+    <a className="fr-link" href="/#consola">Ver la consola de parcelas</a>
     <section className="fr-advice" aria-labelledby="fr-advice-title">
       <h2 id="fr-advice-title" className="fr-step-title">Qué hacer ahora</h2>
       <ol className="fr-advice__list">

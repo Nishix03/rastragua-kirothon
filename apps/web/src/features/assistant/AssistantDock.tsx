@@ -12,7 +12,7 @@ import { ASSISTANT_NAME, layerLabel, plotCode, priorityShort, ruleClause, signal
 import { currentParcel, latencyFor, sleep, type Message, type Run, type ScheduleResult, type Step } from './run';
 import { SurcoAvatar, type AvatarMood } from './SurcoAvatar';
 import { createSurcoApi, MAX_SURCO_MESSAGE, type SurcoChatAnswer, type SurcoTurn } from './surco-api';
-import { getSessionId } from '../../lib/parcel-api';
+import { LIVE_DEMO_SESSION } from '../../lib/parcel-api';
 import type { AssistantDockProps, ConsoleSnapshot, SignalLayer } from './types';
 import { TOUR_EVENT, TOUR_STEPS, markTourDone, tourDone } from './WelcomeTour';
 import TourGuide from './TourGuide';
@@ -82,8 +82,7 @@ const canAnimate = (el: Element | null): el is HTMLElement => !!el && typeof (el
 
 /** Sesión de la consola en modo live; el backend lee sus reportes e inspecciones. */
 function sessionFor(snapshot: ConsoleSnapshot | null): string | undefined {
-  if (snapshot?.mode !== 'live') return undefined;
-  try { return getSessionId(); } catch { return undefined; }
+  return snapshot?.mode === 'live' ? LIVE_DEMO_SESSION : undefined;
 }
 export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMount = null, startInView = false, onReady, voice: voiceProp, startTour: tourOnMount = false }: AssistantDockProps & DeferredDockOptions) {
   const surcoApi = useMemo(() => apiBaseUrl ? createSurcoApi(apiBaseUrl) : null, [apiBaseUrl]);
