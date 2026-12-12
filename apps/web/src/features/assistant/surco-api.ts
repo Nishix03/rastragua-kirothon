@@ -4,6 +4,8 @@
   (SurcoNetworkError); corte del navegador a 25 s (PROVISIONAL, D6) y los campos propuestos del chat
   `grounded`, `reason`, `citations` y `suggestedAction` (PROVISIONAL, D3), que se ignoran si no llegan.
 */
+import { selectedZone } from '../../lib/rain-location';
+
 export const MAX_SURCO_MESSAGE = 1200;
 const MAX_SPEECH_TEXT = 1800;
 const CLIENT_KEY = 'rastragua.surco.client';
@@ -20,7 +22,13 @@ export interface SurcoChatAnswer extends SurcoAnswer {
   reason?: string;
   citations?: string[];
   suggestedAction?: SurcoSuggestedAction;
+  /** Memoria de la conversación (AgentCore Memory) y clima de Open-Meteo, de Álvaro. */
+  memory?: boolean;
+  weatherAt?: string;
+  weatherPlace?: string;
 }
+/** Alias del nombre que usa el código de Álvaro. */
+export type SurcoReply = SurcoChatAnswer;
 
 /** PROVISIONAL (D6): corte del navegador por debajo de los 28 s de la integración de API Gateway. */
 export const SURCO_TIMEOUT_MS = 25_000;
@@ -117,7 +125,7 @@ export function createSurcoApi(baseUrl: string) {
   return {
     async chat(message: string, signal: AbortSignal, options: { sessionId?: string; selectedId?: string; history?: SurcoTurn[] } = {}): Promise<SurcoChatAnswer> {
       const history = historyFor(options.history ?? []);
-      const body = { message, ...(options.selectedId ? { selectedId: options.selectedId } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}), ...(history.length ? { history } : {}) };
+      const body = { message, point: selectedZone(), ...(options.selectedId ? { selectedId: options.selectedId } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}), ...(history.length ? { history } : {}) };
       const data = await (await post('chat', body, signal)).json() as Record<string, unknown>;
       const { text, speechToken } = data;
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_SPEECH_TEXT) throw new Error('Respuesta inválida.');
@@ -135,6 +143,9 @@ export function createSurcoApi(baseUrl: string) {
       if (action && action.type === 'SCHEDULE_INSPECTION' && nonEmpty(action.parcelId) && action.requiresConfirmation === true) {
         answer.suggestedAction = { type: 'SCHEDULE_INSPECTION', parcelId: action.parcelId, requiresConfirmation: true };
       }
+      if (data.memory === true) answer.memory = true;
+      if (nonEmpty(data.weatherPlace)) answer.weatherPlace = data.weatherPlace;
+      if (nonEmpty(data.weatherAt)) answer.weatherAt = data.weatherAt;
       return answer;
     },
     async transcribe(audioBase64: string, signal: AbortSignal): Promise<string> {

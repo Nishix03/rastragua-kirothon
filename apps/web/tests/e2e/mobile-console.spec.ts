@@ -92,9 +92,11 @@ for (const width of [320, 375, 412]) {
     await expect(sheet.getByRole('button', { name: /razones|Ocultar/ })).toBeHidden();
     await expect(cta).toBeInViewport();
     // La hoja no tapa la cabecera fija con el selector.
-    const tabsBox = await tabs.boundingBox();
-    const sheetBox = await page.locator('.pc-side').boundingBox();
-    expect(sheetBox!.y).toBeGreaterThanOrEqual(tabsBox!.y + tabsBox!.height - 1);
+    // Si la cabecera aún no iba pegada (alerta de lluvia encima), la página la lleva a su sitio al abrir la hoja.
+    await expect.poll(async () => {
+      const tabsBox = await tabs.boundingBox(), sheetBox = await page.locator('.pc-side').boundingBox();
+      return sheetBox!.y - (tabsBox!.y + tabsBox!.height);
+    }).toBeGreaterThanOrEqual(-1);
     expect(await noHorizontalScroll(page)).toBe(true);
   });
 }

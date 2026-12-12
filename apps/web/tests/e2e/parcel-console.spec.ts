@@ -212,7 +212,10 @@ test('las texturas del plano se cargan solo cuando el plano entra en vista', asy
   await page.waitForTimeout(400);
   expect(requested).toEqual([]);
   if (isMobile) await showMap(page);
-  else await page.locator('.pc-map').scrollIntoViewIfNeeded();
+  else {
+    await page.locator('#consola').scrollIntoViewIfNeeded();
+    await page.locator('.pc-map').scrollIntoViewIfNeeded();
+  }
   await expect.poll(() => requested.length).toBeGreaterThan(0);
   const size = isMobile ? '-256.webp' : '-512.webp';
   expect(requested.filter(url => url.includes('parcela-')).every(url => url.endsWith(size))).toBe(true);

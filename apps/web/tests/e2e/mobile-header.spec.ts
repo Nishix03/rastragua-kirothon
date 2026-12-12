@@ -26,9 +26,13 @@ test('la cabecera queda fija bajo la barra de marca con escenario, etiqueta y re
   await expect(page.getByRole('button', { name: 'Configuración' }).filter({ visible: true })).toHaveCount(1);
 
   const barBottom = await page.locator('[data-brandbar]').evaluate((el) => Math.round(el.getBoundingClientRect().bottom));
-  // 600 px o hasta el final si la página es más corta (con el reporte plegado, la consola cabe en ~1,4 pantallas).
+  // La vista «Cola» cabe casi en una pantalla: con «Plano» (más alto) hay recorrido para que la cabecera se pegue.
+  await page.getByRole('tablist', { name: 'Vista de la consola' }).getByRole('tab', { name: 'Plano' }).click();
+  // 600 px o hasta el final si la página es más corta; basta con que el recorrido supere lo que hay sobre la
+  // cabecera (la alerta de lluvia puede ir encima) para que se pegue.
   const target = await page.evaluate(() => Math.min(600, document.documentElement.scrollHeight - window.innerHeight));
-  expect(target).toBeGreaterThan(300);
+  const needed = await page.locator('.pc-head-sentinel').evaluate((el, bar) => Math.round(el.getBoundingClientRect().top + window.scrollY - bar), barBottom);
+  expect(target).toBeGreaterThan(needed + 8);
   await page.evaluate(() => window.scrollBy(0, 600));
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThanOrEqual(target - 2);
   await expect(head).toBeInViewport();
@@ -51,7 +55,13 @@ test('el reporte del agricultor se pliega tras una fila de 44 px o más', async 
   expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.getByRole('heading', { name: 'El agricultor reporta su parcela desde el celular' })).toBeVisible();
+  // En móvil la invitación es compacta: «Reporte desde el campo» con «Reportar», «Ver QR» y «Copiar enlace».
+  const invite = page.locator('.fr-invite');
+  await expect(invite).toBeVisible();
+  await expect(invite).toContainText('Reporte desde el campo');
+  await expect(invite.getByRole('link', { name: /Reportar/ })).toBeVisible();
+  await expect(invite.getByRole('button', { name: 'Ver QR' })).toBeVisible();
+  await expect(invite.getByRole('button', { name: 'Copiar enlace' })).toBeVisible();
 });
 
 for (const width of [320, 375, 412]) {

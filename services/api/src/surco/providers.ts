@@ -1,3 +1,4 @@
+import { BedrockRuntimeClient, ConverseCommand } from "@aws-sdk/client-bedrock-runtime";
 import { BedrockAgentCoreClient, InvokeAgentRuntimeCommand } from "@aws-sdk/client-bedrock-agentcore";
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import type { Inspection, SessionScenario } from "../domain/types";
@@ -113,7 +114,7 @@ export async function synthesize(key: string, speechText: string): Promise<Buffe
   const response = await fetch(`${elevenLabsUrl}/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_22050_32`, {
     method: "POST",
     headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
-    body: JSON.stringify({ text: speechText, model_id: "eleven_flash_v2_5", language_code: "es" }),
+    body: JSON.stringify({ text: speechText, model_id: "eleven_flash_v2_5", language_code: "es", voice_settings: { stability: 0.43, similarity_boost: 0.78, speed: 1.02 } }),
     redirect: "error",
     signal: AbortSignal.timeout(20_000),
   });
@@ -123,4 +124,25 @@ export async function synthesize(key: string, speechText: string): Promise<Buffe
   const audio = await readBytes(response.body, 1024 * 1024);
   if (!audio.length) throw new Error("ElevenLabs devolvió audio vacío");
   return audio;
+}
+
+// Solo se reutilizan saludos sin datos de la conversación ni referencias a la sesión.
+const greetings = new Map<string, string>();
+let direct: BedrockRuntimeClient | undefined;
+export async function greeting(message: string) {
+  const modelId = process.env.SURCO_GREETING_MODEL;
+  const key = message.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase()
+    .replace(/[¿?¡!,.]/g,"").replace(/\s+/g," ").trim();
+  if (!modelId || !/^(hola( surco)?( como estas)?|como estas|buenos dias|buenas tardes|buenas noches)$/.test(key)) return;
+  if (greetings.has(key)) return greetings.get(key);
+  direct ??= new BedrockRuntimeClient({ maxAttempts: 1 });
+  const result = await direct.send(new ConverseCommand({
+    modelId, system: [{ text: "Eres Surco, el asistente de campo. Saluda con calidez en español peruano y pregunta en qué puedes ayudar. Máximo doce palabras. Sin emojis ni formato." }],
+    messages: [{role:"user",content:[{text:key}]}], inferenceConfig: {maxTokens:48,temperature:0.4}
+  }), {abortSignal: AbortSignal.timeout(3500)});
+  const text=result.output?.message?.content?.[0]?.text?.trim();
+  if (text && result.stopReason==="end_turn") {
+    greetings.set(key,text);
+    return text;
+  }
 }

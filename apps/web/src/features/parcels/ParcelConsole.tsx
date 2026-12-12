@@ -189,6 +189,15 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   useEffect(() => {
     if (sheetOpen && focusSheetOnOpen.current) { focusSheetOnOpen.current = false; sheetRef.current?.focus({ preventScroll: true }); }
   }, [sheetOpen]);
+  // Hoja abierta con la cabecera aún en el flujo (p. ej. con la alerta de lluvia encima): se lleva la cabecera
+  // a su posición fija para que la hoja, limitada a lo que queda bajo ella, nunca tape el selector.
+  useEffect(() => {
+    const head = headRef.current, sentinel = headSentinelRef.current;
+    if (!sheetOpen || !head || !sentinel || 'stuck' in head.dataset || !isSheetMode()) return;
+    const barH = parseFloat(rootRef.current ? getComputedStyle(rootRef.current).getPropertyValue('--pc-bar-h') : '') || 0;
+    const delta = sentinel.getBoundingClientRect().top - barH;
+    if (delta > 1) window.scrollBy({ top: delta, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [sheetOpen]);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const ids = { reasons: `${uid}-razones`, queue: `${uid}-cola`, map: `${uid}-plano`, help: `${uid}-ayuda`, detail: `${uid}-detalle`, sheet: `${uid}-ficha`, report: `${uid}-reporte` };
   const tabId = (v: View) => `${uid}-pestana-${v}`;
@@ -534,7 +543,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
         <div className="pc-section-head">
           <span className="pc-section-head__num" aria-hidden="true">01</span>
           <h3 id={ids.map} className="pc-section-head__title">Plano de parcelas</h3>
-          <p id={ids.help} className="pc-map__help">Esquema ilustrativo, sin escala geográfica. Recorre las parcelas con las flechas y elige con Intro o Espacio.</p>
+          <p id={ids.help} className="pc-map__help">Esquema ilustrativo, sin escala geográfica.<span className="pc-key-help"> También puedes usar las flechas e Intro.</span></p>
         </div>
         <div className="pc-layers" role="group" aria-label="Capas de señales del plano">
           <span className="pc-layers__title" aria-hidden="true">Capas</span>

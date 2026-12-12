@@ -3273,6 +3273,25 @@
 }
 
 @media (max-width: 47.99rem) {
+  /* Convivencia con src/styles/rain.css (alertas de lluvia y PWA): fija aquí el margen interior que usan las
+     cabecera y barra a sangre (margin: -pad), y mantiene la cabecera compacta del Requirement 16.1 (el resumen
+     lateral y su botón de Surco no vuelven: en móvil Surco va en la barra de acción). */
+  body .console .parcel-console {
+    --pc-pad: 14px;
+    padding-inline: var(--pc-pad);
+  }
+
+  body .parcel-console .pc-header-aside {
+    display: none;
+  }
+
+  body .parcel-console .pc-head h2.pc-title {
+    font-size: clamp(1.05rem, .15rem + 4.6vw, 1.3rem);
+    line-height: 1.2;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
   .parcel-console {
     /* A sangre dentro de la sección (el recuadro de tarjeta resta ancho útil en el teléfono). */
     margin-inline: calc(50% - 50vw);
