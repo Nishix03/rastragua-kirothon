@@ -1,11 +1,12 @@
 {
   "name": "Rastragua · Qué parcela revisar primero tras la lluvia",
   "short_name": "Rastragua",
-  "description": "Prototipo con datos ficticios para decidir qué parcela inspeccionar primero tras la lluvia.",
+  "description": "Alertas de lluvia, consultas por voz con Surco y parcelas de práctica.",
   "lang": "es-PE",
-  "start_url": "/",
+  "start_url": "/#consola",
   "scope": "/",
-  "display": "browser",
+  "id": "/",
+  "display": "standalone",
   "background_color": "#f6f1e7",
   "theme_color": "#141c17",
   "icons": [

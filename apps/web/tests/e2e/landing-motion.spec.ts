@@ -26,7 +26,7 @@ async function scrollToEnd(page: Page) {
 
 test.describe('intro de apertura', () => {
   test('aparece en la primera visita de la sesión y no en la segunda', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/', { waitUntil: 'commit' });
     await expect(page.locator('html')).toHaveClass(/has-intro/);
     await expect(page.locator('#intro')).toBeVisible();
     // Se retira sola: como mucho a los 2 s.
@@ -38,7 +38,7 @@ test.describe('intro de apertura', () => {
   });
 
   test('un clic la termina de inmediato', async ({ page }) => {
-    await page.goto('/');
+    await page.goto('/', { waitUntil: 'commit' });
     await expect(page.locator('#intro')).toBeVisible();
     await page.mouse.click(20, 20);
     await expect(page.locator('#intro')).toHaveCount(0, { timeout: 500 });

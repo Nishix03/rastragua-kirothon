@@ -75,3 +75,23 @@ npm exec -- cdk synth Rastragua --no-lookups -c whatsapp=true -c whatsappProvide
 La integración usa Graph API `v26.0` por defecto. `whatsappMetaApiVersion` permite fijar otra versión vigente. Para AWS End User Messaging Social, usa `whatsappProvider=aws` y `whatsappPhoneNumberArn` en lugar del secreto del remitente Meta. Este proveedor exige acceso a AWS End User Messaging Social. [Configurar un remitente de AWS](https://docs.aws.amazon.com/end-user-messaging/latest/userguide/whatsapp-send-outbound.html)
 
 La tabla de entregas conserva el estado por evento y destinatario para deduplicar reintentos. Los registros guardados en Rastragua siguen disponibles si WhatsApp falla. Un ID de mensaje confirma que el proveedor aceptó el envío. La confirmación de entrega al dispositivo llega por el evento de estado de WhatsApp. [Eventos de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview)
+
+## Memoria, voz y clima de Surco
+
+La web de práctica usa el stack RastraguaSurcoWeb. AgentCore Memory conserva eventos de texto durante siete días. Cada evento incluye hasta 600 caracteres de la pregunta y 600 de la respuesta. El identificador se deriva del cliente, la IP y la sesión. Si cambia alguno, se separan los historiales. La Lambda recupera hasta tres pares de mensajes y usa el hilo del navegador cuando la memoria está indisponible. El audio se procesa para la transcripción y no se guarda en Memory.
+
+En **Conversar por voz**, habla hasta 15 segundos por turno. Una pausa de unos 700 ms envía el audio. El micrófono se cierra mientras se procesa y reproduce la respuesta de ElevenLabs. Terminar la conversación, ocultar la pestaña o cerrar el panel detiene el ciclo. Para editar antes de enviar, usa el botón de micrófono individual.
+
+La zona predeterminada es Chiclayo, Perú. Puedes elegir tu ubicación o preguntar por Chiclayo o Lambayeque de forma explícita. La Lambda consulta [Open-Meteo](https://open-meteo.com/) para la demo no comercial y conserva el resultado hasta diez minutos por instancia. Incluye condiciones actuales y tres días de pronóstico. Los datos meteorológicos son estimaciones y se mantienen separados del escenario simulado. [Datos bajo licencia CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Al publicar, comprueba dos turnos sin pulsar Enviar, una pregunta sobre la temperatura con fecha y fuente, y la recuperación de un dato después de recargar el mismo navegador. El proveedor de voz usa su propia cuota. Los despliegues de GitHub Actions publican la web. El backend se actualiza por separado con CDK.
+
+### Avisos de lluvia y aplicación instalable
+
+En la consola y en Reportar, el panel de lluvia muestra la mayor probabilidad horaria para las próximas seis franjas. El nivel es leve de 50 a 79 % y alto de 80 a 100 %. La probabilidad no mide intensidad. La previsión se actualiza cada 15 minutos mientras la página está visible. **Usar ubicación** solicita permiso para una lectura puntual y guarda la zona redondeada a 0,01° en este navegador. **Ver mapa** abre OpenStreetMap en esa zona. La previsión usa [Open-Meteo para uso no comercial](https://open-meteo.com/en/pricing).
+
+Usa **Instalar app** en Configuración o en el panel de lluvia. En iPhone, agrega la web a inicio y ábrela desde su icono antes de activar los avisos. El service worker almacena recursos estáticos y ofrece una página de reconexión. El chat, el pronóstico y los reportes requieren conexión.
+
+**Activar avisos** solicita permiso de notificaciones. El endpoint POST /v1/rain del stack RastraguaSurcoWeb registra la suscripción Web Push y la zona en DynamoDB durante 90 días. El botón **Desactivar avisos** elimina la suscripción. Secrets Manager guarda la semilla privada de VAPID. EventBridge ejecuta una Lambda cada 30 minutos que agrupa las suscripciones por zona y rota hasta 120 zonas por ejecución. Antes de seis horas solo repite si sube el nivel. Elimina endpoints caducados (404 o 410). El navegador y su servicio de notificaciones determinan la entrega final.
+
+Para verificar el despliegue revisa el estado de la regla RainEveryHalfHour, los conteos de la Lambda RainAlerts y las respuestas de /v1/rain. La acción config devuelve la clave pública para el navegador. El sitio debe coincidir con el origen HTTPS autorizado. Los créditos de AWS y la cuota de ElevenLabs se gestionan por separado.

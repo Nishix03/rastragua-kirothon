@@ -20,9 +20,13 @@ test('abre en la consola, sin portada, sin intro y sin pedir sus imágenes', asy
   // Visible al cargar, sin desplazarse.
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(heading).toBeInViewport();
-  // La consola empieza justo bajo la barra de marca (3,5 rem), sin hueco de portada encima.
-  const top = await page.locator('.parcel-console').evaluate((el) => el.getBoundingClientRect().top);
-  expect(top).toBeLessThan(120);
+  // La consola abre con el pronóstico bajo la marca y las parcelas inmediatamente después.
+  const rain = await page.locator('#consola #lluvia').evaluate(el => el.getBoundingClientRect().toJSON());
+  const top = await page.locator('.parcel-console').evaluate(el => el.getBoundingClientRect().top);
+  expect(rain.top).toBeLessThan(90);
+  expect(rain.height).toBeLessThan(80);
+  expect(top - rain.bottom).toBeGreaterThanOrEqual(0);
+  expect(top - rain.bottom).toBeLessThan(20);
 
   for (const selector of ['.hero', '.notebook', '.team', '.farewell', '.footer']) {
     await expect(page.locator(selector)).toBeHidden();
