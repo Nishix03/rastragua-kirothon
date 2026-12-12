@@ -3,32 +3,36 @@
   Solo variables del panel (--sv-*, definidas en .sv-root de SurcoLauncher.css) con respaldo en los tokens
   globales, para que el tema oscuro funcione al redefinirlas. La onda solo anima transform y opacity.
 */
-.sv-voice {
-  --vv-ink: var(--sv-ink, var(--color-ink, #1d2a24));
-  --vv-ink-soft: var(--sv-ink-soft, var(--color-ink-soft, #3d4a43));
-  --vv-paper: var(--sv-paper-light, var(--color-paper-light, #fbf8f1));
-  --vv-line: var(--sv-line, rgb(29 42 36 / .12));
-  --vv-olive: var(--sv-olive, var(--color-olive, #4d5a2f));
-  --vv-leaf: var(--sv-leaf, var(--color-olive, #6b7a35));
-  --vv-agua: var(--sv-agua, var(--color-water-deep, #2b6678));
-  --vv-alta: var(--sv-alta, var(--color-alta, #a8321f));
-  --vv-focus: var(--sv-focus, var(--vv-agua));
-  --vv-stage: 13rem;
+.sv-vm {
+  --vv-ink: var(--sv-ink, var(--color-ink));
+  --vv-ink-soft: var(--sv-ink-soft, var(--color-ink-soft));
+  --vv-paper: var(--sv-paper-light, var(--color-paper-light));
+  --vv-line: var(--sv-line, var(--color-line));
+  --vv-olive: var(--sv-olive, var(--color-olive));
+  --vv-leaf: var(--sv-leaf, var(--color-olive));
+  --vv-agua: var(--sv-agua, var(--color-water-deep));
+  --vv-alta: var(--sv-alta, var(--color-alta));
+  --vv-focus: var(--sv-focus, var(--color-focus));
+  --vv-stage: 11.5rem;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: .75rem;
-  min-height: 100%;
+  /* Ocupa el hueco del registro y la entrada del panel; si no cabe, se desplaza dentro. */
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1rem 1rem calc(1rem + var(--sv-safe-b, 0px));
   color: var(--vv-ink);
   font-family: var(--sv-sans, system-ui, sans-serif);
   text-align: center;
   outline: none;
 }
-.sv-voice :is(p, ol) { margin: 0; }
-.sv-voice ol { list-style: none; padding: 0; }
+.sv-vm :is(p, ol) { margin: 0; }
+.sv-vm ol { list-style: none; padding: 0; }
 
-.sv-voice__tag {
+.sv-vm__tag {
   align-self: center;
   padding: .2rem .6rem;
   border: 1px dashed var(--vv-line);
@@ -40,7 +44,7 @@
 }
 
 /* Escenario: avatar centrado con la onda detrás. */
-.sv-voice__stage {
+.sv-vm__stage {
   position: relative;
   display: grid;
   place-items: center;
@@ -48,64 +52,64 @@
   height: var(--vv-stage);
   flex: none;
 }
-.sv-voice__stage > .sv-avatar { position: relative; z-index: 1; }
-.sv-voice__ring, .sv-voice__wave {
+.sv-vm__stage > .sv-avatar { position: relative; z-index: 1; }
+.sv-vm__ring, .sv-vm__wave {
   position: absolute;
   inset: 0;
   border-radius: 50%;
   pointer-events: none;
 }
-.sv-voice__wave {
+.sv-vm__wave {
   opacity: 0;
   transform: scale(1);
   will-change: transform, opacity;
 }
-.sv-voice__wave--in {
+.sv-vm__wave--in {
   background: radial-gradient(circle, transparent 54%, color-mix(in srgb, var(--vv-agua) 22%, transparent) 62%, transparent 71%);
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--vv-agua) 55%, transparent);
 }
-.sv-voice__wave--out {
+.sv-vm__wave--out {
   background: radial-gradient(circle, transparent 54%, color-mix(in srgb, var(--vv-leaf) 26%, transparent) 62%, transparent 71%);
   box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--vv-olive) 55%, transparent);
 }
 
 /* Estado en texto grande. */
-.sv-voice__state {
+.sv-vm__state {
   font: 600 clamp(1.4rem, 1.1rem + 1.2vw, 1.85rem)/1.15 var(--sv-display, Georgia, serif);
   letter-spacing: -.01em;
 }
-.sv-voice--listening .sv-voice__state { color: var(--vv-agua); }
-.sv-voice--speaking .sv-voice__state { color: var(--vv-olive); }
-.sv-voice--error .sv-voice__state { color: var(--vv-alta); }
-.sv-voice__sub {
+.sv-vm--listening .sv-vm__state { color: var(--vv-agua); }
+.sv-vm--speaking .sv-vm__state { color: var(--vv-olive); }
+.sv-vm--error .sv-vm__state { color: var(--vv-alta); }
+.sv-vm__sub {
   margin-top: .2rem;
   color: var(--vv-ink-soft);
   font: 500 .8rem/1.3 var(--sv-mono, ui-monospace, monospace);
 }
 
 /* Indicador estático con movimiento reducido: 5 segmentos sin transición. */
-.sv-voice__meter {
+.sv-vm__meter {
   display: inline-flex;
   align-items: flex-end;
   gap: .25rem;
   height: 1.5rem;
 }
-.sv-voice__seg {
+.sv-vm__seg {
   width: .5rem;
   border-radius: 2px;
   background: var(--vv-line);
 }
-.sv-voice__seg:nth-child(1) { height: 30%; }
-.sv-voice__seg:nth-child(2) { height: 45%; }
-.sv-voice__seg:nth-child(3) { height: 60%; }
-.sv-voice__seg:nth-child(4) { height: 80%; }
-.sv-voice__seg:nth-child(5) { height: 100%; }
-.sv-voice__meter--input .sv-voice__seg.is-on { background: var(--vv-agua); }
-.sv-voice__meter--output .sv-voice__seg.is-on { background: var(--vv-olive); }
+.sv-vm__seg:nth-child(1) { height: 30%; }
+.sv-vm__seg:nth-child(2) { height: 45%; }
+.sv-vm__seg:nth-child(3) { height: 60%; }
+.sv-vm__seg:nth-child(4) { height: 80%; }
+.sv-vm__seg:nth-child(5) { height: 100%; }
+.sv-vm__meter--input .sv-vm__seg.is-on { background: var(--vv-agua); }
+.sv-vm__meter--output .sv-vm__seg.is-on { background: var(--vv-olive); }
 
 /* Error con referencia copiable. */
-.sv-voice__alert:empty { display: none; }
-.sv-voice__error {
+.sv-vm__alert:empty { display: none; }
+.sv-vm__error {
   max-width: 28rem;
   padding: .75rem .9rem;
   border: 1px solid color-mix(in srgb, var(--vv-alta) 40%, transparent);
@@ -115,7 +119,7 @@
   line-height: 1.45;
   text-align: left;
 }
-.sv-voice__ref {
+.sv-vm__ref {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -124,7 +128,7 @@
   color: var(--vv-ink-soft);
   font-size: .8rem;
 }
-.sv-voice__reqid {
+.sv-vm__reqid {
   padding: .1rem .35rem;
   border-radius: 6px;
   background: var(--vv-paper);
@@ -133,7 +137,7 @@
   user-select: all;
   word-break: break-all;
 }
-.sv-voice__copy {
+.sv-vm .sv-vm__copy {
   min-height: 44px;
   padding: 0 .75rem;
   border: 1px solid var(--vv-line);
@@ -145,14 +149,14 @@
 }
 
 /* Transcripción: las dos últimas líneas. */
-.sv-voice__transcript {
+.sv-vm__transcript {
   display: grid;
   gap: .4rem;
   width: 100%;
   max-width: 30rem;
   text-align: left;
 }
-.sv-voice__line {
+.sv-vm__line {
   display: grid;
   grid-template-columns: 3.2rem 1fr;
   gap: .5rem;
@@ -163,31 +167,31 @@
   font-size: .92rem;
   line-height: 1.4;
 }
-.sv-voice__line--user { border-inline-start: 3px solid var(--vv-agua); }
-.sv-voice__line--agent { border-inline-start: 3px solid var(--vv-leaf); }
-.sv-voice__who {
+.sv-vm__line--user { border-inline-start: 3px solid var(--vv-agua); }
+.sv-vm__line--agent { border-inline-start: 3px solid var(--vv-leaf); }
+.sv-vm__who {
   color: var(--vv-ink-soft);
   font: 600 .72rem/1.6 var(--sv-mono, ui-monospace, monospace);
   letter-spacing: .04em;
   text-transform: uppercase;
 }
-.sv-voice__line.is-partial .sv-voice__text { color: var(--vv-ink-soft); font-style: italic; }
-.sv-voice__text {
+.sv-vm__line.is-partial .sv-vm__text { color: var(--vv-ink-soft); font-style: italic; }
+.sv-vm__text {
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
 }
 
-/* Controles de 44 px o más. */
-.sv-voice__actions {
+/* Controles de 44 px o más. Con `.sv-vm` delante para ganar a `.sv-root button` (color y fuente heredados). */
+.sv-vm__actions {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: .5rem;
   margin-top: auto;
 }
-.sv-voice__btn {
+.sv-vm .sv-vm__btn {
   display: inline-flex;
   align-items: center;
   gap: .45rem;
@@ -202,7 +206,7 @@
   cursor: pointer;
   transition: background-color .15s, border-color .15s;
 }
-.sv-voice__btn svg {
+.sv-vm .sv-vm__btn svg {
   width: 1.15rem;
   height: 1.15rem;
   flex: none;
@@ -211,20 +215,20 @@
   stroke-width: 1.8;
   stroke-linecap: round;
 }
-.sv-voice__btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--vv-ink) 35%, transparent); }
-.sv-voice__btn:disabled { opacity: .5; cursor: not-allowed; }
-.sv-voice__btn--mute[aria-pressed='true'] {
+.sv-vm .sv-vm__btn:hover:not(:disabled) { border-color: color-mix(in srgb, var(--vv-ink) 35%, transparent); }
+.sv-vm .sv-vm__btn:disabled { opacity: .5; cursor: not-allowed; }
+.sv-vm .sv-vm__btn--mute[aria-pressed='true'] {
   border-color: var(--vv-agua);
   background: color-mix(in srgb, var(--vv-agua) 12%, var(--vv-paper));
   color: var(--vv-agua);
 }
-.sv-voice__btn--end, .sv-voice__btn--primary {
+.sv-vm .sv-vm__btn--end, .sv-vm .sv-vm__btn--primary {
   border-color: var(--vv-ink);
   background: var(--vv-ink);
   color: var(--vv-paper);
 }
-.sv-voice__btn--end svg { fill: currentColor; stroke: none; }
-.sv-voice__back {
+.sv-vm .sv-vm__btn--end svg { fill: currentColor; stroke: none; }
+.sv-vm .sv-vm__back {
   min-height: 44px;
   padding: 0 .9rem;
   border: 0;
@@ -235,23 +239,144 @@
   text-underline-offset: 3px;
   cursor: pointer;
 }
-.sv-voice :is(button, [tabindex]):focus-visible {
+.sv-vm :is(button, [tabindex]):focus-visible {
   outline: 2px solid var(--vv-focus);
   outline-offset: 2px;
 }
 
+/* Etiqueta del modo por turnos con API (no simulado). */
+.sv-vm__tag.is-live { border-style: solid; color: var(--vv-agua); }
+
+/* Línea de transcripción: quién habla y el cuerpo con sus citas. */
+.sv-vm__body { display: grid; gap: .3rem; min-width: 0; }
+.sv-vm__meta { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem; }
+.sv-vm__cites { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.sv-vm__cites-k, .sv-vm__src {
+  color: var(--vv-ink-soft);
+  font: 600 .68rem/1.4 var(--sv-mono, ui-monospace, monospace);
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+.sv-vm__cite {
+  padding: .1rem .45rem;
+  border: 1px solid color-mix(in srgb, var(--vv-olive) 35%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vv-olive) 8%, var(--vv-paper));
+  color: var(--vv-ink);
+  font: 600 .74rem/1.4 var(--sv-mono, ui-monospace, monospace);
+}
+.sv-vm__src { padding: .1rem .45rem; border: 1px dashed var(--vv-line); border-radius: 999px; }
+
+/* Ranura de la tarjeta de confirmación que pinta el panel. */
+.sv-vm__slot { width: 100%; max-width: 30rem; text-align: left; }
+
+/* Turno: hablar, revisar y enviar. */
+.sv-vm__turn {
+  display: grid;
+  justify-items: center;
+  gap: .6rem;
+  width: 100%;
+  max-width: 30rem;
+}
+.sv-vm__talk { display: grid; justify-items: center; gap: .35rem; width: 100%; }
+.sv-vm .sv-vm__mic {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .55rem;
+  min-width: 12rem;
+  min-height: 56px;
+  padding: 0 1.6rem;
+  border: 2px solid var(--vv-agua);
+  border-radius: 999px;
+  background: var(--vv-agua);
+  color: var(--vv-paper);
+  font: 650 1rem/1 var(--sv-sans, system-ui, sans-serif);
+  cursor: pointer;
+  transition: background-color .15s, border-color .15s, transform .15s;
+}
+.sv-vm .sv-vm__mic svg { width: 1.3rem; height: 1.3rem; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; }
+.sv-vm .sv-vm__mic svg.is-solid { fill: currentColor; stroke: none; }
+.sv-vm .sv-vm__mic:hover:not([aria-disabled='true']) { transform: translateY(-1px); }
+.sv-vm .sv-vm__mic:active:not([aria-disabled='true']) { transform: translateY(0); }
+.sv-vm .sv-vm__mic[aria-disabled='true'] { opacity: .5; cursor: not-allowed; }
+.sv-vm .sv-vm__mic.is-recording {
+  border-color: var(--vv-alta);
+  background: var(--vv-paper);
+  color: var(--vv-alta);
+}
+.sv-vm__clock {
+  color: var(--vv-ink-soft);
+  font: 500 .8rem/1.4 var(--sv-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+}
+.sv-vm__clock-now { color: var(--vv-alta); font-weight: 700; }
+.sv-vm__progress {
+  display: block;
+  width: 12rem;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--vv-line);
+}
+.sv-vm__progress > span {
+  display: block;
+  height: 100%;
+  background: var(--vv-alta);
+  transform-origin: left center;
+  transition: transform .25s linear;
+}
+.sv-vm__talk-alt { min-height: 44px; }
+
+.sv-vm__review { display: grid; gap: .5rem; width: 100%; text-align: left; }
+.sv-vm__review-label { color: var(--vv-ink); font: 600 .9rem/1.35 var(--sv-sans, system-ui, sans-serif); }
+.sv-vm__hint { color: var(--vv-ink-soft); font-size: .82rem; line-height: 1.4; }
+.sv-vm__draft {
+  width: 100%;
+  min-height: 4.5rem;
+  padding: .65rem .8rem;
+  border: 1px solid color-mix(in srgb, var(--vv-ink) 28%, transparent);
+  border-radius: 12px;
+  background: var(--vv-paper);
+  color: var(--vv-ink);
+  font: 1rem/1.45 var(--sv-sans, system-ui, sans-serif);
+  resize: vertical;
+}
+.sv-vm__draft:focus-visible { outline: 2px solid var(--vv-focus); outline-offset: 2px; border-color: var(--vv-agua); }
+.sv-vm__review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+
+.sv-vm__notice {
+  display: grid;
+  gap: .45rem;
+  width: 100%;
+  padding: .7rem .85rem;
+  border: 1px solid color-mix(in srgb, var(--vv-alta) 40%, transparent);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--vv-alta) 7%, var(--vv-paper));
+  font-size: .9rem;
+  line-height: 1.45;
+  text-align: left;
+}
+.sv-vm__notice.is-info {
+  border-color: color-mix(in srgb, var(--vv-agua) 35%, transparent);
+  background: color-mix(in srgb, var(--vv-agua) 6%, var(--vv-paper));
+}
+.sv-vm__notice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+
 /* Pantalla pequeña: cabe en la hoja a media altura (52dvh). */
-.sv-voice.is-compact {
+.sv-vm.is-compact {
   --vv-stage: 7.5rem;
   gap: .5rem;
   padding: .6rem .75rem calc(.6rem + var(--sv-safe-b, 0px));
 }
-.sv-voice.is-compact .sv-voice__state { font-size: 1.3rem; }
-.sv-voice.is-compact .sv-voice__line { padding: .35rem .6rem; font-size: .86rem; }
-.sv-voice.is-compact .sv-voice__text { -webkit-line-clamp: 2; }
-.sv-voice.is-compact .sv-voice__btn { padding: 0 .75rem; font-size: .84rem; }
+.sv-vm.is-compact .sv-vm__state { font-size: 1.3rem; }
+.sv-vm.is-compact .sv-vm__line { padding: .35rem .6rem; font-size: .86rem; }
+.sv-vm.is-compact .sv-vm__text { -webkit-line-clamp: 2; }
+.sv-vm.is-compact .sv-vm__btn { padding: 0 .75rem; font-size: .84rem; }
+.sv-vm.is-compact .sv-vm__mic { min-height: 52px; min-width: 10rem; }
+.sv-vm.is-compact .sv-vm__transcript { max-height: 7.5rem; overflow-y: auto; }
 
 @media (prefers-reduced-motion: reduce) {
-  .sv-voice__btn { transition: none; }
-  .sv-voice__ring { display: none; }
+  .sv-vm__btn, .sv-vm .sv-vm__mic, .sv-vm__progress > span { transition: none; }
+  .sv-vm__ring { display: none; }
 }

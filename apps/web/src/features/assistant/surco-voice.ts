@@ -1,15 +1,17 @@
 // Voz real de Surco (ElevenLabs a través del backend de AWS): captura WAV, transcripción y audio de respuestas.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SurcoRequestError, type SurcoAnswer, type SurcoApi } from './surco-api';
+import { SurcoNetworkError, SurcoRequestError, type SurcoAnswer, type SurcoApi } from './surco-api';
+import { describeSurcoError, type SurcoFailure } from './voice-errors';
 
 const RECORD_SECONDS = 15;
 const SAMPLE_RATE = 16_000;
 
-async function captureAudio(signal: AbortSignal, onStart: (stop: () => void) => void): Promise<Blob> {
+async function captureAudio(signal: AbortSignal, onStart: (stop: () => void) => void, onStream?: (stream: MediaStream | null) => void): Promise<Blob> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined' || typeof OfflineAudioContext === 'undefined') {
     throw new DOMException('Captura de audio no disponible', 'NotSupportedError');
   }
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: { ideal: 1 } } });
+  onStream?.(stream);
   try {
     signal.throwIfAborted();
     const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(type => MediaRecorder.isTypeSupported(type));
@@ -37,10 +39,11 @@ async function captureAudio(signal: AbortSignal, onStart: (stop: () => void) => 
     });
   } finally {
     stream.getTracks().forEach(track => track.stop());
+    onStream?.(null);
   }
 }
 
-async function encodeWav(recording: Blob): Promise<string> {
+export async function encodeWav(recording: Blob): Promise<string> {
   if (!recording.size) throw new Error('No se grabó audio.');
   const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
   const audio = await decoder.decodeAudioData(await recording.arrayBuffer());
@@ -77,14 +80,26 @@ function captureError(error: unknown) {
   if (error instanceof DOMException && ['NotFoundError', 'NotSupportedError', 'NotReadableError'].includes(error.name)) {
     return 'El micrófono no está disponible. Puedes escribir tu pregunta.';
   }
-  if (error instanceof SurcoRequestError && error.status === 429) return 'El servicio de voz está ocupado. Intenta más tarde o escribe tu pregunta.';
+  // Errores del contrato (cuota, formato, tamaño, proveedor, gateway, corte de 25 s): mensaje accionable.
+  if (error instanceof SurcoRequestError || error instanceof SurcoNetworkError) return describeSurcoError(error, 'transcribe').message;
   return 'No se pudo transcribir. Graba de nuevo o escribe tu pregunta.';
 }
 
-export function useSurcoMicrophone(api: SurcoApi | null, onTranscript: (text: string) => void) {
+/** Fallo descrito (código, `requestId`, Reintentar o Escribir) para mostrarlo con acciones. */
+function captureFailure(error: unknown): SurcoFailure {
+  const f = describeSurcoError(error, error instanceof DOMException ? 'microphone' : 'transcribe');
+  return { ...f, message: captureError(error) };
+}
+
+export function useSurcoMicrophone(api: SurcoApi | null, onTranscript: (text: string) => void, options: { onStream?: (stream: MediaStream | null) => void } = {}) {
   const [phase, setPhase] = useState<CapturePhase>('idle');
   const [note, setNote] = useState('');
+  const [failure, setFailure] = useState<SurcoFailure | null>(null);
   const current = useRef<Capture | null>(null);
+  /** Último WAV enviado, para «Reintentar» sin volver a grabar. */
+  const lastWav = useRef<string | null>(null);
+  const onStream = useRef(options.onStream);
+  onStream.current = options.onStream;
   const release = useCallback(() => {
     current.current?.controller.abort();
     current.current = null;
@@ -95,7 +110,41 @@ export function useSurcoMicrophone(api: SurcoApi | null, onTranscript: (text: st
     release();
     setPhase('idle');
     setNote('');
+    setFailure(null);
   }, [release]);
+  // Al abandonar la página se suelta el micrófono.
+  useEffect(() => {
+    window.addEventListener('pagehide', cancel);
+    return () => window.removeEventListener('pagehide', cancel);
+  }, [cancel]);
+
+  async function transcribe(capture: Capture, wav: string) {
+    const { signal } = capture.controller;
+    setPhase('transcribing');
+    setNote('Transcribiendo el audio…');
+    lastWav.current = wav;
+    const text = await api!.transcribe(wav, signal);
+    signal.throwIfAborted();
+    lastWav.current = null;
+    onTranscript(text);
+    setNote('Transcripción lista. Revísala antes de enviarla.');
+  }
+
+  /** Reenvía la última grabación (tras un fallo transitorio). */
+  async function retry() {
+    const wav = lastWav.current;
+    if (!api || !wav || current.current) return;
+    const capture: Capture = { controller: new AbortController() };
+    current.current = capture;
+    setFailure(null);
+    try {
+      await transcribe(capture, wav);
+    } catch (error) {
+      if (!capture.controller.signal.aborted) { setNote(captureError(error)); setFailure(captureFailure(error)); }
+    } finally {
+      if (current.current === capture) { current.current = null; setPhase('idle'); }
+    }
+  }
 
   async function toggle() {
     if (current.current) { current.current.stop?.(); return; }
@@ -105,6 +154,8 @@ export function useSurcoMicrophone(api: SurcoApi | null, onTranscript: (text: st
     const { signal } = capture.controller;
     setPhase('requesting');
     setNote('Esperando permiso del micrófono…');
+    setFailure(null);
+    lastWav.current = null;
     try {
       const audio = await captureAudio(signal, stop => {
         capture.stop = () => {
@@ -113,19 +164,16 @@ export function useSurcoMicrophone(api: SurcoApi | null, onTranscript: (text: st
         };
         setPhase('recording');
         setNote(`Grabando · hasta ${RECORD_SECONDS} segundos`);
-      });
+      }, stream => onStream.current?.(stream));
       signal.throwIfAborted();
       capture.stop = undefined;
       setPhase('transcribing');
       setNote('Transcribiendo el audio…');
       const wav = await encodeWav(audio);
       signal.throwIfAborted();
-      const text = await api.transcribe(wav, signal);
-      signal.throwIfAborted();
-      onTranscript(text);
-      setNote('Transcripción lista. Revísala antes de enviarla.');
+      await transcribe(capture, wav);
     } catch (error) {
-      if (!signal.aborted) setNote(captureError(error));
+      if (!signal.aborted) { setNote(captureError(error)); setFailure(captureFailure(error)); }
     } finally {
       if (current.current === capture) {
         current.current = null;
@@ -134,7 +182,7 @@ export function useSurcoMicrophone(api: SurcoApi | null, onTranscript: (text: st
     }
   }
 
-  return { phase, note, toggle, cancel, clearNote: () => setNote('') };
+  return { phase, note, failure, toggle, cancel, retry, clearNote: () => { setNote(''); setFailure(null); } };
 }
 
 type Playback = { id: string; controller: AbortController; audio?: HTMLAudioElement; url?: string };

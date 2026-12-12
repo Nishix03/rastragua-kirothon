@@ -150,21 +150,21 @@ describe('VoiceModeView', () => {
     session.setVolumes(0.6, 0);
     const { container } = setup(session);
 
-    expect(container.querySelector('.sv-voice__ring')).toBeNull();
+    expect(container.querySelector('.sv-vm__ring')).toBeNull();
     const meter = screen.getByRole('meter', { name: 'Volumen del micrófono' });
-    expect(meter.querySelectorAll('.sv-voice__seg')).toHaveLength(5);
+    expect(meter.querySelectorAll('.sv-vm__seg')).toHaveLength(5);
     expect(meter).toHaveAttribute('aria-valuenow', '3');
 
     act(() => { session.setStatus('speaking'); session.setVolumes(0, 1); });
     act(() => { vi.advanceTimersByTime(260); });
     const out = screen.getByRole('meter', { name: 'Volumen de Surco' });
     expect(out).toHaveAttribute('aria-valuenow', '5');
-    expect(out.querySelectorAll('.sv-voice__seg.is-on')).toHaveLength(5);
+    expect(out.querySelectorAll('.sv-vm__seg.is-on')).toHaveLength(5);
   });
 
   it('sin movimiento reducido pinta la onda y usa el avatar de 160 px (84 px en pantalla pequeña)', () => {
     const { container } = setup(createFakeVoiceSession({ status: 'listening' }));
-    expect(container.querySelector('.sv-voice__ring')).not.toBeNull();
+    expect(container.querySelector('.sv-vm__ring')).not.toBeNull();
     expect(screen.queryByRole('meter')).toBeNull();
     expect((container.querySelector('.sv-avatar') as HTMLElement).style.getPropertyValue('--sv-size')).toBe('160px');
     cleanup();
