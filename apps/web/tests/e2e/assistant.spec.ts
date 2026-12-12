@@ -101,17 +101,23 @@ test('Escape devuelve el foco a quien abrió el panel', async ({ page }) => {
   await expect(pill).toBeFocused();
 });
 
-test('el lanzador estático abre el panel aunque su chunk aún no haya llegado', async ({ page }) => {
-  // Retrasa el chunk del asistente para tocar el lanzador estático antes de que el real esté listo.
-  await page.route(/\/_astro\/AssistantDock[^/]*\.js$/, async route => { await new Promise(r => setTimeout(r, 1200)); await route.continue(); });
-  await page.goto('/#consola');
-  const still = page.getByRole('button', { name: LAUNCHER }).and(page.locator(':not([data-ready])'));
-  await expect(still).toBeVisible();
-  await still.click();
-  await expect(page.getByRole('dialog', { name: 'Surco' })).toBeVisible();
-  await expect(page.getByRole('textbox', { name: 'Escribe a Surco' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(realLauncher(page)).toBeFocused();
+test.describe('Primera carga sin caché', () => {
+  // El service worker no debe resolver la descarga que simulamos como lenta.
+  test.use({ serviceWorkers: 'block' });
+  test('el lanzador estático abre el panel aunque su chunk aún no haya llegado', async ({ page }) => {
+    // Retrasa el chunk del asistente para tocar el lanzador estático antes de que el real esté listo.
+    let release!: () => void;
+    const untilClick = new Promise<void>(resolve => { release = resolve; });
+    await page.route(/\/_astro\/AssistantDock[^/]*\.js$/, async route => { await untilClick; await route.continue(); });
+    await page.goto('/#consola', { waitUntil: 'domcontentloaded' });
+    const still = page.getByRole('button', { name: LAUNCHER }).and(page.locator(':not([data-ready])'));
+    await expect(still).toBeVisible();
+    try { await still.click(); } finally { release(); }
+    await expect(page.getByRole('dialog', { name: 'Surco' })).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Escribe a Surco' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(realLauncher(page)).toBeFocused();
+  });
 });
 
 test('html[data-surco] y --surco-dock-w reflejan el estado del panel', async ({ page, isMobile }) => {

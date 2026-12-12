@@ -3,13 +3,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { SurcoNetworkError, SurcoRequestError, type SurcoAnswer, type SurcoApi } from './surco-api';
 import { describeSurcoError, type SurcoFailure } from './voice-errors';
 
+import { VoiceGate } from './voice-gate';
+
 const RECORD_SECONDS = 15;
 const SAMPLE_RATE = 16_000;
 
-async function captureAudio(signal: AbortSignal, onStart: (stop: () => void) => void, onStream?: (stream: MediaStream | null) => void): Promise<Blob> {
+export async function captureAudio(signal: AbortSignal, onStart: (stop: () => void) => void, handsFree = false, level?: (n: number) => void, onStream?: (stream: MediaStream | null) => void): Promise<Blob> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined' || typeof OfflineAudioContext === 'undefined') {
     throw new DOMException('Captura de audio no disponible', 'NotSupportedError');
   }
+  let meter: AudioContext | undefined;
+  let sampling: number | undefined;
+  const gate = new VoiceGate();
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: { ideal: 1 } } });
   onStream?.(stream);
   try {
@@ -30,14 +35,28 @@ async function captureAudio(signal: AbortSignal, onStart: (stop: () => void) => 
         reject(signal.reason);
       };
       recorder.ondataavailable = event => chunks.push(event.data);
-      recorder.onstop = () => { complete(); resolve(new Blob(chunks, { type: recorder.mimeType })); };
+      recorder.onstop = () => { complete(); resolve(handsFree && !gate.heard ? new Blob() : new Blob(chunks, { type: recorder.mimeType })); };
       recorder.onerror = () => { complete(); reject(new Error('No se pudo grabar el audio.')); };
       recorder.start();
       signal.addEventListener('abort', onAbort, { once: true });
       timer = window.setTimeout(stop, RECORD_SECONDS * 1000);
+      if (handsFree) {
+        meter = new AudioContext();
+        const analyser = meter.createAnalyser();
+        analyser.fftSize = 2048;
+        meter.createMediaStreamSource(stream).connect(analyser);
+        const samples = new Float32Array(analyser.fftSize);
+        sampling = window.setInterval(() => {
+          analyser.getFloatTimeDomainData(samples);
+          if (gate.sample(samples, performance.now())) stop();
+          level?.(gate.level);
+        }, 40);
+      }
       onStart(stop);
     });
   } finally {
+    window.clearInterval(sampling);
+    void meter?.close();
     stream.getTracks().forEach(track => track.stop());
     onStream?.(null);
   }
@@ -164,7 +183,7 @@ export function useSurcoMicrophone(api: SurcoApi | null, onTranscript: (text: st
         };
         setPhase('recording');
         setNote(`Grabando · hasta ${RECORD_SECONDS} segundos`);
-      }, stream => onStream.current?.(stream));
+      }, false, undefined, stream => onStream.current?.(stream));
       signal.throwIfAborted();
       capture.stop = undefined;
       setPhase('transcribing');
