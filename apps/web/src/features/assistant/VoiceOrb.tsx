@@ -47,16 +47,17 @@ const WHO: Record<Turn, string> = {
 
 export default function VoiceOrb({ phase, line, orb, stop, interrupt }: Props) {
   const room = useRef<HTMLElement>(null);
-  const turn = turnOf(phase);
+  const active = !!phase;
+  const turn = active ? turnOf(phase) : 'open';
   useEffect(() => {
-    room.current?.focus({ preventScroll: true });
-  }, []);
+    if (active) room.current?.focus({ preventScroll: true });
+  }, [active]);
 
   // Quién dijo el subtítulo: tras transcribir es tu frase; desde «Preparando la voz» es la respuesta.
   const fromSurco = turn === 'talk' || phase.startsWith('Preparando');
   const caption = turn === 'listen' || turn === 'open' || !line ? '' : line;
 
-  return <section className="voice-room" ref={room} tabIndex={-1} aria-labelledby="voice-title" aria-describedby="voice-state"
+  return <section className="voice-room" inert={!active} ref={room} tabIndex={-1} aria-labelledby="voice-title" aria-describedby="voice-state"
     onKeyDown={e => {
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); stop(); }
     }}>

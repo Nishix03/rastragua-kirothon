@@ -186,7 +186,7 @@ export function useTurnVoiceSession(props: TurnSessionProps): TurnVoiceSession {
     sent.current = null;
     // El chat no llegó a Surco: aviso con Reintentar (la guía local ya respondió).
     if (live.current.chatIssue) setNotice(noticeOf(live.current.chatIssue));
-    if (muted) { setPhase('ready'); return; }
+    if (muted || (answer.prediction && !api)) { setPhase('ready'); return; }
     if (api) {
       if (!answer.voice) { setPhase('ready'); return; }
       speaking.current = { id: answer.id, started: false };

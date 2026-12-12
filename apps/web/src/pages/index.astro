@@ -506,14 +506,21 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
     let active = false;
     let onScreen = true;
 
+    // Solo las capas que se desplazan necesitan el progreso de la costura.
+    const moving = hero.querySelectorAll<HTMLElement>('.hero__dry, .hero__dry-photo, .hero__seam');
+    const fading = hero.querySelectorAll<HTMLElement>('.hero__tags, .hero__tone, .hero__plan, .hero__cue, .peek');
+    let previousPlan = '';
     let previousProgress = '';
     const apply = () => {
       const p = smooth(0, 1, s) + nudge * (1 - clamp(s * 4, 0, 1));
       const progress = p.toFixed(4);
       if (progress === previousProgress) return;
       previousProgress = progress;
-      hero.style.setProperty('--p', progress);
-      hero.style.setProperty('--plan', smooth(0.4, 0.95, s).toFixed(4));
+      moving.forEach(layer => layer.style.setProperty('--p', progress));
+      const plan = smooth(0.4, 0.95, s).toFixed(4);
+      if (plan === previousPlan) return;
+      previousPlan = plan;
+      fading.forEach(layer => layer.style.setProperty('--plan', plan));
     };
     let bottom = 0;
     let vh = 1;
@@ -562,14 +569,21 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
       if (active) schedule();
       else {
         previousProgress = '';
-        hero.style.removeProperty('--p');
-        hero.style.removeProperty('--plan');
+        previousPlan = '';
+        moving.forEach(layer => layer.style.removeProperty('--p'));
+        fading.forEach(layer => layer.style.removeProperty('--plan'));
       }
     };
     new IntersectionObserver(([entry]) => {
       onScreen = entry.isIntersecting;
       if (onScreen) schedule();
     }).observe(hero);
+    // Fuera de pantalla, las ondas y el trazo conservan su fase sin repintar el SVG.
+    const ambient = new IntersectionObserver(entries => {
+      for (const entry of entries) entry.target.toggleAttribute('data-offscreen', !entry.isIntersecting);
+    }, { rootMargin: '160px' });
+    ambient.observe(hero);
+    document.querySelectorAll('.tide').forEach(element => ambient.observe(element));
     measureScene();
     sync();
     reduce.addEventListener('change', sync);

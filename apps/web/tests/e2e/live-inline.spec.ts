@@ -10,7 +10,10 @@ test('la conversación continua comparte el panel con el chat y devuelve el foco
   }));
   await page.addInitScript(() => {
     localStorage.setItem('rastragua.surco.tour', 'done');
-    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: () => new Promise(() => {}) });
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', { value: () => {
+      document.documentElement.dataset.micRequested = 'yes';
+      return new Promise(() => {});
+    } });
   });
   await page.goto('/#consola');
   await page.locator('.sv-launcher[data-ready=true]').click();
@@ -19,11 +22,17 @@ test('la conversación continua comparte el panel con el chat y devuelve el foco
   await expect(input).toBeVisible();
   const start = panel.getByRole('button', { name: 'Conversar por voz' });
   test.skip(!(await start.count()), 'La compilación no incluye voz continua.');
-  await input.fill("Parcela 01");
+  await expect(panel.locator('.voice-room[inert]')).toHaveCount(1);
+  await expect(page.locator('html')).not.toHaveAttribute('data-mic-requested', 'yes');
+  await input.fill('Parcela 01');
+  const initialSize = await panel.evaluate(el => [el.clientWidth, el.clientHeight]);
   await start.click();
   const room = panel.locator('.voice-room');
   await expect(room).toBeVisible();
   await expect(input).toBeHidden();
+  if (initialSize[1] >= 410) {
+    expect(await panel.evaluate(el => [el.clientWidth, el.clientHeight])).toEqual(initialSize);
+  }
   await expect(panel.locator('dialog')).toHaveCount(0);
   const back = room.getByRole('button', { name: 'Volver al chat' });
   await expect(back).toBeInViewport();
@@ -36,4 +45,43 @@ test('la conversación continua comparte el panel con el chat y devuelve el foco
   await expect(room).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(input).toBeFocused();
+});
+
+test('el botón Escuchar del pronóstico usa la respuesta firmada de Surco', async ({ page }) => {
+  test.skip(!!process.env.PLAYWRIGHT_FIXTURE, 'Requiere la API de voz configurada.');
+  const scenario = JSON.parse(readFileSync(new URL('../../../../contracts/scenario.example.json', import.meta.url), 'utf8'));
+  await page.route(/\/v1\/(scenario|sessions\/)/, route => route.fulfill({
+    headers: { 'Access-Control-Allow-Origin': '*' },
+    json: route.request().url().endsWith('scenario') ? scenario : { inspections: [] },
+  }));
+  await page.addInitScript(() => localStorage.setItem('rastragua.surco.tour', 'done'));
+  await page.route('https://api.open-meteo.com/**', route => route.fulfill({
+    json: { hourly: { time: Array.from({ length: 7 }, (_, i) => 3600 * (i + Math.floor(Date.now() / 3600000))),
+      precipitation_probability: [0, 5, 85, 3, 4, 5, 6] } },
+  }));
+  let signed = '';
+  let speech: unknown;
+  await page.route('**/v1/surco/demo/**', route => {
+    const request = route.request();
+    if (request.url().endsWith('/chat')) {
+      signed = request.postDataJSON().message.split('\n').at(-1);
+      return route.fulfill({ json: { text: signed, speechToken: 'firma' } });
+    }
+    speech = request.postDataJSON();
+    return route.fulfill({ status: 503 });
+  });
+  await page.goto('/#consola');
+  await page.locator('.sv-launcher[data-ready=true]').click();
+  const panel = page.locator('.sv-panel');
+  await expect(panel.locator('.sv-input')).toBeVisible();
+  test.skip(!(await panel.locator('.sv-live').count()), 'La compilación no incluye voz continua.');
+  await panel.locator('.sv-input').fill('¿Lloverá hoy?');
+  await panel.locator('.sv-input').press('Enter');
+  await expect(panel.getByText(/mayor probabilidad de lluvia es del 85/)).toBeVisible();
+  expect(signed).toBe('');
+  await panel.getByRole('button', { name: 'Escuchar', exact: true }).click();
+  await expect.poll(() => speech).toBeTruthy();
+  expect(signed).toContain('85 %');
+  expect(speech).toEqual({ text: signed, speechToken: 'firma' });
+  await expect(panel.getByText(/El audio no está disponible/)).toBeVisible();
 });

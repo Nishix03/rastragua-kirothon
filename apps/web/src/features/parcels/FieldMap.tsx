@@ -266,6 +266,22 @@ function FieldMap({ parcels, selectedId, linkedId, scheduledIds, freshId, layers
     return () => { observer.disconnect(); document.removeEventListener('visibilitychange', sync); };
   }, []);
 
+  // Cuando solo asoma el borde del plano, el canal y las señales aún quedan fuera.
+  // Observamos sus grupos estables para evitar repintar los trazos que nadie puede ver.
+  useEffect(() => {
+    const field = wrapRef.current;
+    if (!field || !live || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) entry.target.toggleAttribute('data-outside-map-view', !entry.isIntersecting);
+    }, { rootMargin: '24px' });
+    const groups = field.querySelectorAll('.pc-canal, .pc-reservoir, .pc-sig-rain, .pc-sig-water, .pc-outlet');
+    groups.forEach(group => observer.observe(group));
+    return () => {
+      observer.disconnect();
+      groups.forEach(group => group.removeAttribute('data-outside-map-view'));
+    };
+  }, [live, layout]);
+
   function move(event: KeyboardEvent<SVGGElement>, index: number) {
     const last = parcels.length - 1;
     const keys: Record<string, number> = {

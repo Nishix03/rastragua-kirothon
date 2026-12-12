@@ -1,6 +1,6 @@
 // Voz real de Surco (ElevenLabs a través del backend de AWS): captura WAV, transcripción y audio de respuestas.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { SurcoNetworkError, SurcoRequestError, type SurcoAnswer, type SurcoApi } from './surco-api';
+import { SurcoNetworkError, SurcoRequestError, type SurcoSpeech, type SurcoApi } from './surco-api';
 import { describeSurcoError, type SurcoFailure } from './voice-errors';
 
 import { VoiceGate } from './voice-gate';
@@ -240,7 +240,7 @@ export function useSurcoPlayback(api: SurcoApi | null) {
     }
   }
 
-  async function toggle(id: string, voice: Required<SurcoAnswer>) {
+  async function toggle(id: string, voice: SurcoSpeech) {
     if (!api) return;
     const active = current.current;
     if (active?.id === id) {

@@ -1285,7 +1285,8 @@
   animation: pc-water-rise .7s 1s ease-out both;
 }
 
-.pc-field[data-live='false'] * {
+.pc-field[data-live='false'] *,
+.pc-field [data-outside-map-view] * {
   animation-play-state: paused !important;
 }
 
