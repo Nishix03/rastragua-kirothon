@@ -198,16 +198,18 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     return () => document.removeEventListener('keydown', onKey);
   });
   useEffect(() => {
+    if (sheetOpen && sheetRef.current) sheetRef.current.scrollTop = 0;
     if (sheetOpen && focusSheetOnOpen.current) { focusSheetOnOpen.current = false; sheetRef.current?.focus({ preventScroll: true }); }
-  }, [sheetOpen]);
+  }, [sheetOpen, selectedId]);
   // Hoja abierta con la cabecera aún en el flujo (p. ej. con la alerta de lluvia encima): se lleva la cabecera
   // a su posición fija para que la hoja, limitada a lo que queda bajo ella, nunca tape el selector.
-  useEffect(() => {
-    const head = headRef.current, sentinel = headSentinelRef.current;
-    if (!sheetOpen || !head || !sentinel || 'stuck' in head.dataset || !isSheetMode()) return;
-    const barH = parseFloat(rootRef.current ? getComputedStyle(rootRef.current).getPropertyValue('--pc-bar-h') : '') || 0;
-    const delta = sentinel.getBoundingClientRect().top - barH;
-    if (delta > 1) window.scrollBy({ top: delta, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  useLayoutEffect(() => {
+    const head = headRef.current;
+    if (!sheetOpen || !head || !isSheetMode()) return;
+    const barH = document.querySelector('[data-brandbar]')?.getBoundingClientRect().height ?? 0;
+    // Un desplazamiento suave se puede interrumpir al tocar la ficha y dejar las pestañas debajo.
+    const delta = head.getBoundingClientRect().top - barH;
+    if (delta > 1) window.scrollBy({ top: delta, behavior: 'instant' });
   }, [sheetOpen]);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const ids = { reasons: `${uid}-razones`, queue: `${uid}-cola`, map: `${uid}-plano`, help: `${uid}-ayuda`, detail: `${uid}-detalle`, sheet: `${uid}-ficha`, report: `${uid}-reporte` };
@@ -369,7 +371,13 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       const start = swipe.current;
       if (!start) return;
       const dy = event.clientY - start.y;
-      if (Math.abs(dy) > 28) { start.moved = true; openSheet(dy < 0); } else swipe.current = null;
+      if (Math.abs(dy) > 28) {
+        start.moved = true;
+        openSheet(dy < 0);
+      } else {
+        swipe.current = null;
+        if (event.currentTarget.classList.contains('pc-side__handle')) openSheet(!sheetOpen);
+      }
     },
     onPointerCancel: () => { swipe.current = null; },
   };
@@ -404,6 +412,8 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
 
   /** Cambia de vista. Si la cabecera ya va pegada, el panel nuevo empieza justo bajo ella (sin animar el scroll). */
   const showView = (next: View, focus = false) => {
+    // Incluso al tocar la pestaña activa debe poder verse el contenido bajo la ficha.
+    if (sheetOpen) openSheet(false);
     setView(next);
     if (focus) tabRefs.current[next]?.focus();
     const head = headRef.current;
@@ -646,10 +656,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
             })()}
 
             {tabbed && sheetOpen && <button type="button" className="pc-locate"
-              onClick={() => {
-                openSheet(false, false);
-                showView(view === 'queue' ? 'map' : 'queue', true);
-              }}>
+              onClick={() => showView(view === 'queue' ? 'map' : 'queue', true)}>
               {view === 'queue' ? 'Ubicar en el plano' : 'Volver a la cola'} <ArrowIcon className="pc-locate__arrow" />
             </button>}
             <div className="pc-reasons-head">
@@ -673,7 +680,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
               onClick={() => { if (swipe.current?.moved) { swipe.current = null; return; } openSheet(!sheetOpen, !sheetOpen); }} {...swipeHandlers}>
               <span className="pc-sr">Ficha: </span>
               <span className="pc-peek__name">{pendingParcel && pendingParcel.id !== selected.id ? `Enviando ${pendingParcel.name}` : selected.name}</span>
-              <span className="pc-peek__meta"><span className={`pc-peek__prio pc-peek__prio--${selected.priority.toLowerCase()}`}>{priorityShort[selected.priority]}</span> · {peekSignals}</span>
+              {sheetOpen ? <span className="pc-peek__close">Cerrar ficha</span> : <span className="pc-peek__meta"><span className={`pc-peek__prio pc-peek__prio--${selected.priority.toLowerCase()}`}>{priorityShort[selected.priority]}</span> · {peekSignals}</span>}
               <svg className="pc-peek__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 15l6-6 6 6" /></svg>
             </button>
             <div ref={statusRef} role="status" tabIndex={-1} className={`pc-status${isScheduled ? ' pc-status--done' : ''}`}>

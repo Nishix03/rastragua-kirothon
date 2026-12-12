@@ -177,3 +177,24 @@ test('la ficha permite ubicar la parcela y regresar a la cola sin perderla', asy
   await page.getByRole('button', { name: 'Volver a la cola' }).click();
   await expect(page.getByRole('tab', { name: 'Cola' })).toHaveAttribute('aria-selected', 'true');
 });
+
+test('las pestañas recogen la ficha sin perder la parcela ni bloquear el plano', async ({ page }) => {
+  await page.setViewportSize({ width: 392, height: 780 });
+  await page.goto('/#consola');
+  const tabs = page.getByRole('tablist', { name: 'Vista de la consola' });
+  await page.locator('.pc-item').filter({ hasText: 'Parcela 02' }).first().tap();
+  const peek = page.locator('.pc-peek');
+  await expect(peek).toContainText('Cerrar ficha');
+  await page.locator('.pc-side .pc-sheet').evaluate(el => { el.scrollTop = el.scrollHeight; });
+  await tabs.getByRole('tab', { name: 'Plano' }).tap();
+  await expect(peek).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.pc-panel--map')).toBeInViewport();
+  await expect(peek).toContainText('Parcela 02');
+  await peek.tap();
+  await expect(page.locator('.pc-sheet__title')).toBeInViewport();
+  await tabs.getByRole('tab', { name: 'Cola' }).tap();
+  await expect(peek).toHaveAttribute('aria-expanded', 'false');
+  await peek.tap();
+  await page.getByText('Cerrar ficha', { exact: true }).tap();
+  await expect(peek).toHaveAttribute('aria-expanded', 'false');
+});
