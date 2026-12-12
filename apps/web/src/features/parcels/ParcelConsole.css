@@ -3704,9 +3704,13 @@
   html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-list > li:nth-child(2) { animation-delay: .22s; }
   html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-list > li:nth-child(3) { animation-delay: .3s; }
 }
-@keyframes pc-line { from { opacity: 0; transform: translateX(-1rem); } }
-@keyframes pc-unfold { from { opacity: 0; transform: translateY(.8rem); } }
-@keyframes pc-lift { from { opacity: 0; transform: translateY(1.2rem); } }
+/* El texto de prioridad conserva su contraste incluso a mitad de la entrada. */
+@keyframes pc-line {
+  from { transform: translateX(-1rem); }
+  70% { transform: translateX(.12rem); }
+}
+@keyframes pc-unfold { from { transform: translateY(.8rem); } }
+@keyframes pc-lift { from { transform: translateY(1.2rem); } }
 
 /* Al saltar al pie con Fin, reserva la altura de la cola, el plano y la ficha
    mientras se resuelve el escenario. El contenido real recupera su alto natural. */

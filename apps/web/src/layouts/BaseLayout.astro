@@ -86,7 +86,7 @@ const og = {
     <!--
       Intro: se decide antes del primer pintado (una vez por sesión, sin movimiento reducido).
     -->
-    <script is:inline>try{var d=document.documentElement,s=sessionStorage;if(!s.getItem('rastragua.intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&location.pathname==='/'){d.classList.add('has-intro');s.setItem('rastragua.intro','1')}}catch(e){}</script>
+    <script is:inline>try{var d=document.documentElement,s=sessionStorage;if(!s.getItem('rastragua.intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&location.pathname==='/'&&!location.hash){d.classList.add('has-intro');s.setItem('rastragua.intro','1')}}catch(e){}</script>
     <style is:inline set:html={introCss}></style>
     <meta name="description" content={description} />
     {canonical && <link rel="canonical" href={canonical} />}
