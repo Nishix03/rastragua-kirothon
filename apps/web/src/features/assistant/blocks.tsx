@@ -4,7 +4,7 @@ import { useState } from 'react';
 import type { Parcel } from '../../lib/types';
 import type { Block, Trace } from './engine';
 import { contractOrder, contractRules, formatTime, plotCode, priorityShort, ruleClause, signals } from './knowledge';
-import type { Run, Step } from './run';
+import { currentParcel, type Run, type Step } from './run';
 import type { ConsoleSnapshot } from './types';
 
 export interface BlockEnv {
@@ -179,19 +179,32 @@ export function PlanCard({ run }: { run: Run }) {
   </div>;
 }
 
-export function ConfirmCard({ run, env, busy, onConfirm, onCancel }: {
-  run: Run; env: BlockEnv; busy: boolean; onConfirm: () => void; onCancel: () => void;
+export function ConfirmCard({ run, env, busy, onConfirm, onSkip, onCancel }: {
+  run: Run; env: BlockEnv; busy: boolean; onConfirm: (id: string) => void; onSkip: (id: string) => void; onCancel: () => void;
 }) {
   const s = env.snapshot;
   if (run.procedure.kind !== 'schedule') return null;
   const ids = run.procedure.parcelIds;
-  const parcels = ids.map(id => s?.parcels.find(p => p.id === id)).filter((p): p is Parcel => !!p);
-  const awaiting = run.phase === 'awaiting';
-  const many = parcels.length > 1;
-  const heading = many ? `¿Programar ${parcels.length} inspecciones?` : `¿Programar la inspección de ${parcels[0]?.name ?? 'la parcela'}?`;
+  const many = ids.length > 1;
+  const active = currentParcel(run);
+  const id = active ?? ids[0];
+  const parcel = s?.parcels.find(p => p.id === id);
+  const awaiting = run.phase === 'awaiting' && !!active;
+  const progress = many && active ? `${ids.indexOf(id) + 1} de ${ids.length}` : '';
+  const code = parcel ? codeOf(s, parcel) : id;
+  const summary = ids.flatMap(key => {
+    const result = run.results[key];
+    if (!result) return [];
+    const p = s?.parcels.find(item => item.id === key);
+    return [`${p ? codeOf(s, p) : key} ${result === 'skipped' ? 'omitida' : result.ok ? 'programada' : 'sin confirmar'}`];
+  }).join(' · ');
+  if (!active && (many || run.results[id] === 'skipped')) return <p role="status">{summary}</p>;
+  const heading = `¿Programar la inspección de ${parcel?.name ?? 'la parcela'}?`;
+  const parcels = parcel ? [parcel] : [];
   return <div className={`sv-card sv-confirm${awaiting ? ' is-awaiting' : ''}`} role="group" aria-label="Propuesta de Surco">
-    <p className="sv-eyebrow">Propuesta · necesita tu aprobación</p>
+    <p className="sv-eyebrow">{progress || 'Propuesta'} · necesita tu aprobación</p>
     <p className="sv-confirm__title">{heading}</p>
+    {many && summary ? <p role="status">{summary}</p> : null}
     <ul className="sv-confirm__list">
       {parcels.map(p => <li key={p.id}>
         <span className="sv-confirm__code">{codeOf(s, p)}</span>
@@ -202,10 +215,11 @@ export function ConfirmCard({ run, env, busy, onConfirm, onCancel }: {
     </ul>
     <p className="sv-confirm__note">Se registra en esta sesión de demo con la misma acción que el botón de la consola. No fija fecha: guarda la hora de registro durante 24 horas.</p>
     {awaiting ? <div className="sv-confirm__actions">
-      <button type="button" className="sv-btn sv-btn--primary" onClick={onConfirm} disabled={busy}>
-        {many ? `Confirmar y programar ${parcels.length}` : 'Confirmar y programar'}
+      <button type="button" className="sv-btn sv-btn--primary" key={id} onClick={() => onConfirm(id)} disabled={busy}>
+        {many ? `Confirmar y programar ${code}` : 'Confirmar y programar'}
       </button>
-      <button type="button" className="sv-btn sv-btn--ghost" onClick={onCancel}>Cancelar</button>
+       {many ? <button type="button" className="sv-btn sv-btn--ghost" onClick={() => onSkip(id)}>Omitir {code}</button> : null}
+      <button type="button" className="sv-btn sv-btn--ghost" onClick={onCancel}>{many ? 'Cancelar restantes' : 'Cancelar'}</button>
       {busy ? <p className="sv-confirm__busy" role="status">La consola está enviando otra inspección. Espera a que termine.</p> : null}
     </div> : <p className={`sv-confirm__verdict sv-confirm__verdict--${run.phase}`}>
       {run.phase === 'cancelled' ? 'Cancelada por ti. No se envió nada.' : 'Aprobada por ti.'}
@@ -213,7 +227,7 @@ export function ConfirmCard({ run, env, busy, onConfirm, onCancel }: {
   </div>;
 }
 
-export function RunOutcome({ run, env, onRetry }: { run: Run; env: BlockEnv; onRetry: () => void }) {
+export function RunOutcome({ run, env, onRetry }: { run: Run; env: BlockEnv; onRetry: (id: string) => void }) {
   const [copied, setCopied] = useState('');
   if (run.procedure.kind !== 'schedule' || (run.phase !== 'done' && run.phase !== 'executing')) return null;
   const s = env.snapshot;
@@ -246,7 +260,7 @@ export function RunOutcome({ run, env, onRetry }: { run: Run; env: BlockEnv; onR
         <p className="sv-error__message">{r.message}</p>
         {r.requestId ? <p className="sv-error__id">Identificador de solicitud: <code>{r.requestId}</code></p> : null}
         <div className="sv-error__actions">
-          {run.phase === 'done' ? <button type="button" className="sv-btn sv-btn--primary sv-btn--small" onClick={onRetry}>Reintentar</button> : null}
+          {run.phase === 'done' ? <button type="button" className="sv-btn sv-btn--primary sv-btn--small" onClick={() => onRetry(e.id)}>Reintentar</button> : null}
           {r.requestId ? <button type="button" className="sv-btn sv-btn--ghost sv-btn--small" onClick={() => void copy(r.requestId!)}>Copiar identificador</button> : null}
         </div>
       </div>;

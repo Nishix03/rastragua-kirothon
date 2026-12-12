@@ -262,7 +262,7 @@ export function useTurnVoiceSession(props: TurnSessionProps): TurnVoiceSession {
       if (yes !== null && p.tools.answerProposal(yes)) {
         p.append([
           { id: p.nextId('u'), role: 'user', text },
-          { id: p.nextId('a'), role: 'assistant', blocks: [{ type: 'text', text: yes ? 'Confirmado. Programo la inspección en la consola.' : 'Entendido. Cancelo la propuesta; no se envía nada.' }] },
+          { id: p.nextId('a'), role: 'assistant', blocks: [{ type: 'text', text: yes ? 'Confirmado. Programo la inspección en la consola.' : 'Entendido. Cancelo la propuesta pendiente. Se conserva lo ya registrado.' }] },
         ]);
         setPhase('ready');
         return;

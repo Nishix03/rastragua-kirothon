@@ -73,8 +73,8 @@ export function findParcels(text: string, parcels: Parcel[]): Parcel[] {
 }
 
 const RE = {
-  schedule: /\b(program\w*|agend\w*|registr\w*|apunt\w*)\b/,
-  all: /\b(todas|todos|lote|cada una)\b|\blas (altas|medias|bajas)\b/,
+  schedule: /\b(program\w*|agend\w*|registr\w*|apunt\w*|(?:mand\w*|envi\w*) (?:a )?(?:revisar|inspeccionar)|revisa|inspecciona)\b/,
+  all: /\b(todas|todos|lote(?! \d)|cada una)\b|\blas (altas|medias|bajas)\b/,
   why: /\b(por que|porque|explica\w*|razon\w*|motivo\w*|justifica\w*)\b/,
   compare: /\b(compar\w*|diferencia\w*|vs|versus|frente a|contra)\b/,
   define: /\b(que significa|que es|que son|que quiere decir|significado|define|definicion|a que se refiere)\b/,
@@ -205,18 +205,31 @@ export function respond(input: string, snapshot: ConsoleSnapshot | null): Reply 
     return reply('layers', [text(`De acuerdo: ${joinList(desc)} y te llevo al plano.`)], { kind: 'layers', changes: Object.fromEntries(pending) });
   }
 
-  // Programar en lote.
-  if (has(t, RE.schedule) && has(t, RE.all)) {
+  // Una cantidad toma pendientes de la cola. Una lista explícita conserva el orden indicado.
+  const quantity = t.match(/\b(\d+|dos|tres|cuatro|cinco) (?:primeras |siguientes )?(?:parcelas|inspecciones)\b/);
+  const words: Record<string, number> = { dos: 2, tres: 3, cuatro: 4, cinco: 5 };
+  const limit = quantity ? words[quantity[1]] ?? Number(quantity[1]) : undefined;
+  const numbered = t.replace(/\bparcelas? ((?:\d+ (?:y )?)+\d+)\b/g,
+    (_, list: string) => list.replace(/\d+/g, n => 'p' + n));
+  const listed = findParcels(numbered, c.parcels);
+  const unknown = [...numbered.matchAll(/\b(?:p|parcela|lote) ?0*(\d+)\b/g)]
+    .find(m => !c.parcels.some(p => Number(c.code(p).slice(1)) === Number(m[1])));
+  const schedule = has(t, RE.schedule) && !has(t, RE.count) && !has(t, RE.define);
+  if (schedule && (unknown || limit === 0 || /\b(no|excepto|menos|salvo)\b/.test(t))) {
+    return reply('schedule-batch', [text('Indícame las parcelas que sí quieres revisar, por ejemplo «Programa P02 y P01». No envié ninguna solicitud.')]);
+  }
+  if (schedule && (has(t, RE.all) || limit !== undefined || listed.length > 1)) {
     const priority: Priority | undefined = /\balta/.test(t) ? 'ALTA' : /\bmedia/.test(t) ? 'MEDIA' : /\bbaja/.test(t) ? 'BAJA' : undefined;
     const reportedOnly = /\b(reportad[ao]s?|con reportes?|del qr)\b/.test(t);
     const scope = (reportedOnly ? 'reportadas ' : '') + (priority ? `de prioridad ${priorityShort[priority].toLowerCase()}` : 'del escenario');
-    const matching = c.parcels.filter(p => (!reportedOnly || p.reportedAt) && (!priority || p.priority === priority));
-    const targets = matching.filter(p => !c.done.has(p.id));
+    const matching = (listed.length ? listed : c.parcels).filter(p => (!reportedOnly || p.reportedAt) && (!priority || p.priority === priority));
+    const targets = matching.filter(p => !c.done.has(p.id)).slice(0, limit);
     const trace: Trace = { from: 'la cola de la API', items: matching.map(p => `${c.code(p)} ${priorityShort[p.priority].toLowerCase()}${c.done.has(p.id) ? ' (programada)' : ''}`), to: `${targets.length} por programar` };
     if (!matching.length) return reply('schedule-batch', [text(`No hay parcelas ${scope} en este escenario.`), { type: 'trace', trace }]);
     if (!targets.length) return reply('schedule-batch', [text(`Todas las parcelas ${scope} ya están programadas en esta sesión. No vuelvo a enviar nada.`), { type: 'trace', trace }]);
+    const fewer = limit && targets.length < limit ? 'Solo hay ' + targets.length + ' pendientes. ' : '';
     return reply('schedule-batch', [
-      text(`Preparo un lote con ${targets.length === 1 ? 'la parcela' : `las ${targets.length} parcelas`} ${scope} sin programar. Una sola confirmación tuya y las envío una a una.`),
+      text(fewer + 'Revisaremos ' + targets.map(c.code).join(' → ') + '. Te pediré permiso antes de programar cada inspección.'),
       { type: 'trace', trace },
     ], { kind: 'schedule', parcelIds: targets.map(p => p.id), batch: true });
   }

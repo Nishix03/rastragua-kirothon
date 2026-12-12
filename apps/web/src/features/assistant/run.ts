@@ -20,7 +20,7 @@ export interface Run {
 
 export type Message =
   | { id: string; role: 'user'; text: string }
-  | { id: string; role: 'assistant'; blocks: Block[]; runId?: string; suggestions?: string[]; voice?: SurcoSpeech; ai?: boolean; memory?: boolean; prediction?: boolean; weatherAt?: string; weatherPlace?: string };
+  | { id: string; role: 'assistant'; blocks: Block[]; runId?: string; suggestions?: string[]; voice?: SurcoSpeech; ai?: boolean; memory?: boolean; prediction?: boolean; localPlan?: boolean; weatherAt?: string; weatherPlace?: string };
 
 export const sleep = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
 
@@ -29,4 +29,10 @@ export function latencyFor(text: string): number {
   let h = 0;
   for (const ch of text) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
   return 300 + (h % 401);
+}
+
+/** La autorización solo vale para la parcela que se muestra en este turno. */
+export function currentParcel(run: Run) {
+  if (run.procedure.kind !== 'schedule') return undefined;
+  return run.procedure.parcelIds.find(id => !Object.hasOwn(run.results, id));
 }

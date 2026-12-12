@@ -6,7 +6,7 @@ import { BlockView, ConfirmCard, PlanCard, RunOutcome, type BlockEnv } from './b
 import { asksForecast, predictOnRequest, RAIN_QUESTION } from './prediction';
 import { respond, suggestionsFor, type Procedure, type RevealTarget } from './engine';
 import { ASSISTANT_NAME, layerLabel, plotCode, priorityShort, ruleClause, signals } from './knowledge';
-import { latencyFor, sleep, type Message, type Run, type ScheduleResult, type Step } from './run';
+import { currentParcel, latencyFor, sleep, type Message, type Run, type ScheduleResult, type Step } from './run';
 import { SurcoAvatar, type AvatarMood } from './SurcoAvatar';
 import { createSurcoApi, MAX_SURCO_MESSAGE, type SurcoChatAnswer, type SurcoTurn } from './surco-api';
 import { getSessionId } from '../../lib/parcel-api';
@@ -784,7 +784,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     }
     return [
       { id: 'review', label: 'Revisar la cola de la API', detail: `${targets.length} sin programar: ${targets.map(codeOf).join(', ')}`, state: 'pending' },
-      { id: 'propose', label: 'Proponer el lote y esperar tu confirmación', state: 'pending' },
+      { id: 'propose', label: 'Pedir permiso para cada inspección', state: 'pending' },
       ...targets.map(id => ({ id: `send-${id}`, label: `Programar ${codeOf(id)}`, parcelId: id, state: 'pending' as const })),
     ];
   }
@@ -827,6 +827,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     } else {
       setStep(runId, 'review', 'active'); await pace(360);
       setStep(runId, 'review', 'done');
+      actionsRef.current.selectParcel(procedure.parcelIds[0]);
     }
     setStep(runId, 'propose', 'active', 'Esperando tu respuesta en la tarjeta');
     commit(runId, r => ({ ...r, phase: 'awaiting' }));
@@ -835,18 +836,60 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     setAnnounce('Surco propone programar. Revisa la tarjeta y confirma o cancela.');
   }
 
-  async function executeSchedule(runId: string, targets: string[]) {
-    const batch = targets.length > 1;
-    for (const id of targets) {
-      if (!alive.current) return;
-      const stepId = `send-${id}`;
-      setStep(runId, stepId, 'active', 'Enviando a la API…');
-      if (snapRef.current?.scheduledIds.includes(id)) {
+  function advance(runId: string) {
+    const run = runsRef.current[runId];
+    if (!run || run.procedure.kind !== 'schedule' || !alive.current) return;
+    const next = currentParcel(run);
+    if (next) {
+      actionsRef.current.selectParcel(next);
+      commit(runId, r => ({ ...r, phase: 'awaiting' }));
+      setAnnounce(`Inspección ${run.procedure.parcelIds.indexOf(next) + 1} de ${run.procedure.parcelIds.length}. ¿Programar ${codeOf(next)}?`);
+      return;
+    }
+    setStep(runId, 'propose', 'done', 'Revisión finalizada');
+    commit(runId, r => ({ ...r, phase: 'done' }));
+    const results = Object.values(run.results);
+    const ok = results.filter(r => r !== 'skipped' && r.ok).length;
+    const failed = results.some(r => r !== 'skipped' && !r.ok);
+    setAnnounce(`Inspecciones programadas: ${ok}.${failed ? ' Puedes reintentar las que fallaron.' : ''}`);
+    express(failed ? 'warning' : ok ? 'success' : 'explaining');
+    if (ok && results.length === 1) settleAfterAction(`Programada · ${codeOf(run.parcelIds[0])}. Mírala en la cola.`);
+  }
+
+  function skipRun(runId: string, id: string, remaining = false) {
+    const run = runsRef.current[runId];
+    if (run?.phase !== 'awaiting' || run.procedure.kind !== 'schedule' || currentParcel(run) !== id) return;
+    for (const target of remaining ? run.procedure.parcelIds : [id]) {
+      if (run.results[target]) continue;
+      commit(runId, r => ({ ...r, results: { ...r.results, [target]: 'skipped' } }));
+      setStep(runId, 'send-' + target, 'skipped', 'Omitida por ti');
+    }
+    advance(runId);
+  }
+
+  async function confirmRun(runId: string, id: string, retry = false) {
+    const run = runsRef.current[runId];
+    const snapshot = snapRef.current;
+    if (!run || run.procedure.kind !== 'schedule' || executing.current.size || !snapshot || snapshot.pending) return;
+    const previous = run.results[id];
+    if (retry) {
+      if (run.phase !== 'done' || !previous || previous === 'skipped' || previous.ok) return;
+    } else if (run.phase !== 'awaiting' || currentParcel(run) !== id) return;
+
+    executing.current.add(runId);
+    try {
+      const stepId = 'send-' + id;
+      if (snapshot.scheduledIds.includes(id) || !snapshot.parcels.some(p => p.id === id)) {
         commit(runId, r => ({ ...r, results: { ...r.results, [id]: 'skipped' } }));
-        setStep(runId, stepId, 'skipped', 'Ya estaba programada; no se reenvía');
-        continue;
+        setStep(runId, stepId, 'skipped', 'Ya programada o fuera de la cola');
+        return;
       }
-      if (batch) { actionsRef.current.selectParcel(id); await pace(160); }
+      commit(runId, r => {
+        const results = { ...r.results };
+        delete results[id];
+        return { ...r, phase: 'executing', results, parcelIds: retry ? r.parcelIds : [...r.parcelIds, id] };
+      });
+      setStep(runId, stepId, 'active', 'Enviando a la API…');
       let result: ScheduleResult;
       try {
         const r = await actionsRef.current.scheduleInspection(id);
@@ -857,46 +900,17 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       commit(runId, r => ({ ...r, results: { ...r.results, [id]: result } }));
       setStep(runId, stepId, result.ok ? 'done' : 'error', result.ok ? 'Registrada en esta sesión' : result.message);
       if (result.ok) fireBeam('queue', `Cola · ${codeOf(id)} programada`);
-      if (batch) await pace(220);
+    } finally {
+      executing.current.delete(runId);
+      advance(runId);
     }
-    const final = runsRef.current[runId];
-    const okCount = targets.filter(id => { const r = final?.results[id]; return r && r !== 'skipped' && r.ok; }).length;
-    const failCount = targets.filter(id => { const r = final?.results[id]; return r && r !== 'skipped' && !r.ok; }).length;
-    commit(runId, r => ({ ...r, phase: 'done' }));
-    setAnnounce(failCount ? `${failCount === 1 ? 'Una inspección no se confirmó' : `${failCount} inspecciones no se confirmaron`}. Puedes reintentar.` : `${okCount === 1 ? 'Inspección programada' : `${okCount} inspecciones programadas`}.`);
-    express(failCount ? 'warning' : okCount ? 'success' : 'explaining');
-    // Con un fallo, «Reintentar» está en la hoja: no se baja. Con éxito, la consola muestra el sello en la cola.
-    if (!failCount && okCount) settleAfterAction(okCount === 1 ? `Programada · ${codeOf(targets.find(id => { const r = final?.results[id]; return r && r !== 'skipped' && r.ok; }) ?? targets[0])}. Mírala en la cola.` : `${okCount} inspecciones programadas. Míralas en la cola.`);
-  }
-
-  async function confirmRun(runId: string) {
-    const run = runsRef.current[runId];
-    if (!run || run.phase !== 'awaiting' || executing.current.has(runId) || snapRef.current?.pending) return;
-    if (run.procedure.kind !== 'schedule') return;
-    executing.current.add(runId);
-    const targets = run.procedure.parcelIds;
-    commit(runId, r => ({ ...r, phase: 'executing', parcelIds: targets }));
-    setStep(runId, 'propose', 'done', 'Aprobada por ti');
-    try { await executeSchedule(runId, targets); } finally { executing.current.delete(runId); }
-  }
-
-  async function retryRun(runId: string) {
-    const run = runsRef.current[runId];
-    if (!run || run.phase !== 'done' || executing.current.has(runId) || snapRef.current?.pending) return;
-    const failed = run.parcelIds.filter(id => { const r = run.results[id]; return r && r !== 'skipped' && !r.ok; });
-    if (!failed.length) return;
-    executing.current.add(runId);
-    commit(runId, r => {
-      const results = { ...r.results };
-      failed.forEach(id => { delete results[id]; });
-      return { ...r, phase: 'executing', results };
-    });
-    try { await executeSchedule(runId, failed); } finally { executing.current.delete(runId); }
   }
 
   function cancelRun(runId: string) {
     const run = runsRef.current[runId];
-    if (!run || run.phase !== 'awaiting') return;
+    if (run?.phase !== 'awaiting') return;
+    const id = currentParcel(run);
+    if (id && Object.keys(run.results).length) return skipRun(runId, id, true);
     commit(runId, r => ({
       ...r, phase: 'cancelled',
       steps: r.steps.map(s => s.id === 'propose' ? { ...s, state: 'skipped', detail: 'Cancelada por ti' } : s.state === 'pending' ? { ...s, state: 'skipped' } : s),
@@ -951,7 +965,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       return runId;
     },
     startRun: runId => { const run = runsRef.current[runId]; if (run) void startRun(runId, run.procedure); },
-    confirmRun: runId => void confirmRun(runId),
+    confirmRun: (runId, id) => void confirmRun(runId, id),
     cancelRun: runId => cancelRun(runId),
     chatIssue: chatIssue?.failure ?? null,
     retryChat: () => { if (chatIssue) void ask(chatIssue.question); },
@@ -1004,7 +1018,9 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         return voice;
       }
       let answer: SurcoChatAnswer | undefined;
-      if (surcoApi && text.length <= MAX_SURCO_MESSAGE) {
+      const plan = respond(text, snapRef.current);
+      const localPlan = plan.intent === 'schedule-batch';
+      if (!localPlan && surcoApi && text.length <= MAX_SURCO_MESSAGE) {
         try { answer = await surcoApi.chat(text, request.signal, { sessionId: sessionFor(snapRef.current), selectedId: snapRef.current?.selectedId ?? undefined, history: historyRef.current }); }
         catch (error) {
           if (!request.signal.aborted) {
@@ -1012,9 +1028,9 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
             chatFailure = describeSurcoError(error, 'chat');
           }
         }
-      } else await sleep(latencyFor(text));
+      } else if (!localPlan) await sleep(latencyFor(text));
       if (!alive.current || request.signal.aborted) return;
-      const reply = respond(text, snapRef.current);
+      const reply = localPlan ? plan : respond(text, snapRef.current);
       applySuggestedAction(reply, answer);
       let runId: string | undefined;
       if (reply.procedure) {
@@ -1029,7 +1045,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         : reply.blocks;
       const voice = answer?.speechToken ? { text: answer.text, speechToken: answer.speechToken } : undefined;
       const answerId = nextId('a');
-      setMessages(m => [...m, { id: answerId, role: 'assistant', blocks, runId, suggestions: reply.suggestions, voice, ai: !!answer, memory: answer?.memory, weatherPlace: answer?.weatherPlace, weatherAt: answer?.weatherAt }]);
+      setMessages(m => [...m, { id: answerId, role: 'assistant', blocks, runId, localPlan, suggestions: reply.suggestions, voice, ai: !!answer, memory: answer?.memory, weatherPlace: answer?.weatherPlace, weatherAt: answer?.weatherAt }]);
       noteAnswer(answerId, text, answer, chatFailure);
       express(reply.intent === 'out-of-scope' || reply.intent === 'dates' || reply.intent === 'fallback' ? 'warning' : 'explaining');
       if (runId && reply.procedure) void startRun(runId, reply.procedure);
@@ -1269,8 +1285,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
 
         {voiceDock.render(run => <>
           {run.phase === 'running' ? <p className="sv-hint" role="status">Preparando la propuesta en la consola…</p>
-            : <ConfirmCard run={run} env={env} busy={busy} onConfirm={() => void confirmRun(run.id)} onCancel={() => cancelRun(run.id)} />}
-          <RunOutcome run={run} env={env} onRetry={() => void retryRun(run.id)} />
+            : <ConfirmCard run={run} env={env} busy={busy} onConfirm={id => void confirmRun(run.id, id)} onSkip={id => skipRun(run.id, id)} onCancel={() => cancelRun(run.id)} />}
+          <RunOutcome run={run} env={env} onRetry={id => void confirmRun(run.id, id, true)} />
         </>)}
 
         <div className="sv-modes" style={voiceDock.active || peek ? VOICE_HIDDEN : undefined}>
@@ -1317,11 +1333,11 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
                   {m.runId && runs[m.runId] ? <>
                     <PlanCard run={runs[m.runId]} />
                     {runs[m.runId].procedure.kind === 'schedule' && runs[m.runId].phase !== 'running'
-                      ? <ConfirmCard run={runs[m.runId]} env={env} busy={busy} onConfirm={() => void confirmRun(m.runId!)} onCancel={() => cancelRun(m.runId!)} />
+                      ? <ConfirmCard run={runs[m.runId]} env={env} busy={busy} onConfirm={id => void confirmRun(m.runId!, id)} onSkip={id => skipRun(m.runId!, id)} onCancel={() => cancelRun(m.runId!)} />
                       : null}
-                    <RunOutcome run={runs[m.runId]} env={env} onRetry={() => void retryRun(m.runId!)} />
+                    <RunOutcome run={runs[m.runId]} env={env} onRetry={id => void confirmRun(m.runId!, id, true)} />
                   </> : null}
-                  {m.prediction ? null : surcoApi ? (!m.ai ? <p className="sv-source">Guía local · No se pudo consultar Bedrock.</p> : !m.voice ? <p className="sv-source">Voz de ElevenLabs no disponible.</p> : null) : <ListenButton id={m.id} text={speakableText(m.blocks)} state={listen.state} onPlay={(id, text) => void listen.play(id, text)} onStop={listen.stop} />}
+                  {m.prediction || m.localPlan ? null : surcoApi ? (!m.ai ? <p className="sv-source">Guía local · No se pudo consultar Bedrock.</p> : !m.voice ? <p className="sv-source">Voz de ElevenLabs no disponible.</p> : null) : <ListenButton id={m.id} text={speakableText(m.blocks)} state={listen.state} onPlay={(id, text) => void listen.play(id, text)} onStop={listen.stop} />}
                 </div>
               </article>)}
             {thinking ? <div className="sv-thinking" aria-hidden="true">

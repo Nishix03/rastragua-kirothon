@@ -247,3 +247,14 @@ test('Surco solo consulta la predicción al pedírsela y no programa visitas', a
   await expect(dialog.getByRole('link', { name: 'Open-Meteo' })).toBeVisible();
   await expect(dialog.getByRole('button', { name: 'Confirmar' })).toHaveCount(0);
 });
+
+test('tres parcelas con permisos independientes', async ({ page }) => {
+  programs();
+  const dialog = await openSurco(page);
+  await ask(page, 'Manda a revisar 3 parcelas seguidas');
+  for (const [i, code] of ['P01', 'P02', 'P03'].entries()) {
+    await expect(dialog.locator('.sv-confirm.is-awaiting')).toContainText((i + 1) + ' de 3');
+    await dialog.getByRole('button', { name: 'Confirmar y programar ' + code }).click();
+  }
+  await expect(dialog.getByText('3 inspecciones programadas')).toBeVisible();
+});
