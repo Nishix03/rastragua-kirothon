@@ -24,6 +24,12 @@
 
 Se usaron grabaciones en español y un micrófono simulado en Chromium con la API pública. Transcripción, chat y síntesis devolvieron HTTP 200. La comprobación móvil usó emulación. Falta comprobar el micrófono y el altavoz de un teléfono físico.
 
+## Actualización posterior de Lambda
+
+El commit [296e559](https://github.com/Nishix03/rastragua-kirothon/commit/296e5590f9a6f5dfa3b3e3a8f9f6367fe87d98b3) añadió la consulta del plan de ElevenLabs para el presentador. Se desplegó con `-Desactivar`. CloudFormation confirmó **UPDATE_COMPLETE** y ambos parámetros de horario en cero. El panel público y la ruta de cuotas volvieron a comprobarse sin reserva, sin datos de suscripción y sin credenciales. No quedó un evento programado.
+
+Pasaron las 220 pruebas de la API, incluidas 89 de Surco, las dos del runtime y las dos del panel con respuestas simuladas. La consulta de saldo del proveedor devolvió HTTP 401 por falta de `user_read` en la comprobación inicial. Se revisó el consumo directamente en el panel de ElevenLabs. Los saldos del proveedor se mantienen fuera del repositorio. El chat escrito queda disponible como respaldo.
+
 ## Consultar los saldos sin desplegar
 
 Desde la raíz del repositorio, ejecuta en PowerShell 7.4 o posterior

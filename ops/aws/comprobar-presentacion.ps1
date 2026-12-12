@@ -11,8 +11,16 @@ $headers = @{
 $uri = 'https://hd6kpsq945.execute-api.us-east-2.amazonaws.com/v1/surco/demo/quota'
 $data = Invoke-RestMethod -Uri $uri -Method Post -Headers $headers -Body '{}' -ContentType 'application/json' -TimeoutSec 15 -MaximumRedirection 0
 
-if ($null -eq $data.now -or $data.presenter -ne $false -or $data.token -or @($data.quotas).Count -ne 3) {
+if ($data.PSObject.Properties['elevenLabs'] -or $data.PSObject.Properties['token']) {
+  throw 'El endpoint público devolvió campos exclusivos del presentador.'
+}
+if ($null -eq $data.now -or $data.presenter -ne $false -or @($data.quotas).Count -ne 3) {
   throw 'Respuesta inesperada para una consulta pública.'
+}
+# Al desactivar el evento, Lambda omite ambos campos en el JSON público.
+if (($null -eq $data.start) -ne ($null -eq $data.end) -or
+    ($null -ne $data.start -and ([long]$data.start -le 0 -or [long]$data.end -le [long]$data.start))) {
+  throw 'El horario de presentación está incompleto o es inválido.'
 }
 $activo = [long]$data.start -le [long]$data.now -and [long]$data.now -lt [long]$data.end
 $modo = if ($activo) { 'Evento' } else { 'Habitual' }
