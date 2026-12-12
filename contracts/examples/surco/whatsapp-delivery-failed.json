@@ -1,23 +1,24 @@
 {
-  "case": "Fallo de entrega del aviso: la inspección sigue registrada",
-  "status": "PROPUESTA pendiente de acuerdo con Álvaro: evento, estados y reintentos",
-  "event": {
-    "type": "inspection.scheduled",
-    "idempotencyKey": "3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c#p03#2026-12-11T15:05:00.000Z",
-    "parcelId": "p03",
-    "createdAt": "2026-12-11T15:05:00.000Z",
-    "requestId": "SrCo8AbCdEfGhI=",
-    "delivery": {
-      "channel": "WHATSAPP",
-      "states": ["PENDIENTE", "FALLIDO"],
-      "failure": { "code": "DELIVERY_FAILED", "message": "El proveedor no pudo entregar el mensaje." }
-    }
+  "case": "Fallo de entrega del aviso: se guarda REJECTED sin reintento y la inspección sigue registrada",
+  "implementation": { "status": "IMPLEMENTADO" },
+  "consent": { "enabled": true, "sessionIds": ["3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c"], "phoneNumbers": ["+12025550101"] },
+  "streamRecord": {
+    "eventName": "INSERT",
+    "keys": { "pk": "SESSION#3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c", "sk": "PARCEL#p03" },
+    "status": "PROGRAMADA",
+    "createdAt": "2026-12-11T15:05:00.000Z"
+  },
+  "delivery": {
+    "kind": "INSPECTION",
+    "states": ["CLAIMED", "REJECTED"],
+    "providerResult": "REJECTED",
+    "streamRetry": false
   },
   "afterFailure": {
     "request": { "method": "GET", "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/inspections" },
     "response": {
       "status": 200,
-      "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCoAAbCdEfGhI=" },
+      "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCoDAbCdEfGhI=" },
       "body": {
         "inspections": [{ "parcelId": "p03", "status": "PROGRAMADA", "createdAt": "2026-12-11T15:05:00.000Z" }]
       }

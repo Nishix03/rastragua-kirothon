@@ -1,28 +1,23 @@
 {
   "case": "Falta de contexto: la pregunta no se puede responder con el escenario autorizado",
+  "implementation": { "status": "PARCIAL", "pendingFields": ["grounded", "reason", "citations"], "owner": "Álvaro" },
+  "auth": { "type": "jwt", "claims": { "iss": "pilot", "sub": "coordinador-1", "surco_session_id": "3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c" } },
+  "simulated": { "now": "2026-12-11T15:00:00Z", "voiceKey": "fake-test-key" },
   "request": {
     "method": "POST",
-    "path": "/v1/sessions/3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c/assistant/messages",
+    "path": "/v1/surco/chat",
     "headers": { "Content-Type": "application/json" },
-    "body": {
-      "message": "¿Va a llover mañana en la Parcela 07?",
-      "conversationId": "0b7e4c2a-9f1d-4a3b-8c5e-6d7f8a9b0c1d"
-    }
+    "body": { "message": "¿Va a llover mañana en la Parcela 07?", "sessionId": "3f2b8c1e-7d4a-4e9b-9c21-5a6f0e8d1b2c" }
   },
   "response": {
     "status": 200,
-    "headers": { "Content-Type": "application/json; charset=utf-8", "X-Request-Id": "SrCo2AbCdEfGhI=" },
+    "headers": { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Request-Id": "SrCo2AbCdEfGhI=" },
     "body": {
-      "conversationId": "0b7e4c2a-9f1d-4a3b-8c5e-6d7f8a9b0c1d",
-      "messageId": "msg-0002",
-      "reply": {
-        "text": "No tengo esa información. Solo conozco las tres parcelas del escenario simulado de esta sesión y no consulto pronósticos del clima. Puedo explicarte la prioridad de la Parcela 01, 02 o 03.",
-        "grounded": false,
-        "reason": "MISSING_CONTEXT",
-        "citations": []
-      },
-      "scenarioId": "lluvias-lambayeque",
-      "requestId": "SrCo2AbCdEfGhI="
+      "text": "No tengo esa información. Solo conozco las tres parcelas del escenario simulado de esta sesión y no consulto pronósticos del clima. Puedo explicarte la prioridad de la Parcela 01, 02 o 03.",
+      "speechToken": "1797001500.4adc607a9379048df33a8d4b006bcb83ab5c1aa87d4d6d5264db63e877a3ef9f",
+      "grounded": false,
+      "reason": "MISSING_CONTEXT",
+      "citations": []
     }
   }
 }
