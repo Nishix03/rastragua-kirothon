@@ -61,6 +61,7 @@ export function buildSessionScenario(reports: FieldReport[]): SessionScenario {
     const { priority, reasons } = calculatePriority(observations);
     if (!report) return { ...raw, observations, priority, reasons };
     const parcel: SessionParcel = { ...raw, observations, priority, reasons, reportedAt: report.reportedAt };
+    if (report.reporter) parcel.reporter = { ...report.reporter };
     if (report.details) parcel.details = { ...report.details };
     return parcel;
   });

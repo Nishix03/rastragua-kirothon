@@ -28,6 +28,20 @@ function sessionScenario(sessionId = SESSION): RouterRequest {
 }
 
 describe("PUT /v1/sessions/{sessionId}/reports/{parcelId}", () => {
+  it("solo muestra al cosechador del último reporte en su sesión", async () => {
+    const repo = new InMemoryRepo();
+    const reporter = { name: "María León", id: "14a3d72f-eaec-4e30-95af-ec26452fa820" };
+    for (const bad of [null, { ...reporter, id: "123" }, { ...reporter, name: "Ana" }, { ...reporter, extra: true }]) {
+      expect((await route(report("p03", { ...ALL_TRUE, reporter: bad }), repo, repo)).statusCode).toBe(400);
+    }
+    const saved = await route(report("p03", { ...ALL_TRUE, reporter }), repo, repo);
+    expect(JSON.parse(saved.body).reporter).toEqual(reporter);
+    expect((await route(sessionScenario(), repo, repo)).body).toContain(reporter.id);
+    expect((await route(sessionScenario(OTHER), repo, repo)).body).not.toContain(reporter.name);
+    await route(report("p03", ALL_FALSE), repo, repo);
+    expect((await route(sessionScenario(), repo, repo)).body).not.toContain(reporter.id);
+  });
+
   it("guarda el reporte y devuelve la prioridad recalculada", async () => {
     const repo = new InMemoryRepo();
     const res = await route(report("p03", ALL_TRUE), repo, repo);

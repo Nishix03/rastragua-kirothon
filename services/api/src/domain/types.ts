@@ -1,3 +1,4 @@
+export interface Reporter { name: string; id: string }
 // ─── Tipos compartidos del dominio ───────────────────────────────────────────
 
 export type Priority = "ALTA" | "MEDIA" | "BAJA";
@@ -52,6 +53,7 @@ export interface ReportDetails {
 /** Parcela con las observaciones que reportó el agricultor en la sesión. */
 export interface SessionParcel extends Parcel {
   reportedAt?: string; // ISO 8601 UTC; ausente si nadie reportó esa parcela
+  reporter?: Reporter;
   details?: ReportDetails; // solo si el reporte incluyó el detalle
 }
 
@@ -63,12 +65,14 @@ export interface SessionScenario extends Omit<Scenario, "parcels"> {
 export interface FieldReport {
   parcelId: string;
   observations: Observations;
+  reporter?: Reporter;
   details?: ReportDetails;
   reportedAt: string; // ISO 8601 UTC
 }
 
 export interface ReportInput {
   observations: Observations;
+  reporter?: Reporter;
   details?: ReportDetails;
 }
 

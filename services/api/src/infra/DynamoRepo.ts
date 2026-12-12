@@ -141,6 +141,9 @@ export class DynamoRepo implements InspectionRepository, ReportRepository {
               affected: item["affected"] as ReportDetails["affected"],
             };
           }
+          if (typeof item["reporterName"] === "string" && typeof item["reporterId"] === "string") {
+            report.reporter = { name: item["reporterName"], id: item["reporterId"] };
+          }
           reports.push(report);
         }
       }
@@ -160,11 +163,13 @@ export class DynamoRepo implements InspectionRepository, ReportRepository {
         parcelId,
         ...input.observations,
         ...(input.details ?? {}),
+        ...(input.reporter ? { reporterName: input.reporter.name, reporterId: input.reporter.id } : {}),
         reportedAt,
         expiresAt: Math.floor(now / 1000) + TTL_SECONDS,
       },
     }));
     const report: FieldReport = { parcelId, observations: { ...input.observations }, reportedAt };
+    if (input.reporter) report.reporter = { ...input.reporter };
     if (input.details) report.details = { ...input.details };
     return report;
   }

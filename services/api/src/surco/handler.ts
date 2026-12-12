@@ -337,7 +337,8 @@ const handleSurco = createSurcoHandler({
     if (!tableName) throw new SurcoUnavailable();
     repo ??= new DynamoRepo(tableName);
     const [reports, inspections] = await Promise.all([repo.listReports(sessionId), repo.listBySession(sessionId)]);
-    return { scenario: buildSessionScenario(reports), inspections };
+    // El modelo solo recibe datos agrícolas de la sesión.
+    return { scenario: buildSessionScenario(reports.map(({ reporter: _person, ...report }) => report)), inspections };
   },
   invokeRuntime,
   getVoiceKey: getElevenLabsKey,

@@ -44,7 +44,17 @@ export function parseReportBody(body: string | null | undefined): ReportInput | 
   if (!isRecord(value)) return null;
   const keys = Object.keys(value);
   const hasDetails = "details" in value;
-  if (keys.length !== REPORT_KEYS.length + (hasDetails ? 1 : 0)) return null;
+  let reporter: ReportInput["reporter"];
+  if ("reporter" in value) {
+    const person = value["reporter"];
+    if (!isRecord(person) || Object.keys(person).length !== 2) return null;
+    const { name, id } = person;
+    if (typeof id !== "string" || !isValidUuidV4(id) || typeof name !== "string") return null;
+    const fullName = name.normalize("NFC").trim().replace(/ +/g, " ");
+    if (fullName.length > 80 || !/^\p{L}[\p{L}\p{M}.’'-]*(?: \p{L}[\p{L}\p{M}.’'-]*)+$/u.test(fullName)) return null;
+    reporter = { name: fullName, id };
+  }
+  if (keys.length !== REPORT_KEYS.length + Number(hasDetails) + Number(!!reporter)) return null;
   if (!REPORT_KEYS.every((key) => typeof value[key] === "boolean")) return null;
 
   const observations = {
@@ -52,11 +62,13 @@ export function parseReportBody(body: string | null | undefined): ReportInput | 
     recentHeavyRain: value["recentHeavyRain"] as boolean,
     drainageLimited: value["drainageLimited"] as boolean,
   };
-  if (!hasDetails) return { observations };
+  const input: ReportInput = { observations };
+  if (reporter) input.reporter = reporter;
+  if (!hasDetails) return input;
 
   const details = parseDetails(value["details"]);
   if (!details) return null;
   if (observations.standingWater !== (details.waterDays !== "none")) return null;
   if (observations.drainageLimited !== (details.drainage !== "ok")) return null;
-  return { observations, details };
+  return { ...input, details };
 }
