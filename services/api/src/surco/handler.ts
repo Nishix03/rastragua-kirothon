@@ -1,4 +1,5 @@
-import { describePlan, validateActions } from "./actions";
+import { describePlan } from "./actions";
+import { requestPlan } from "./request-plan";
 import { asksForecast, rainReport } from "./prediction";
 import { chiclayo, location } from "../rain/forecast";
 import { greeting } from "./providers";
@@ -161,7 +162,10 @@ function readHistory(value: unknown): SurcoTurn[] {
 
 /** Texto para la interfaz y la voz: sin marcas de Markdown que se leerían literales. */
 export function plainText(value: string): string {
+  // Nova puede anteponer anotaciones de herramienta incluso al pedir aclaraciones.
+  // Descartarlas antes de mostrar el texto, guardarlo en Memory o firmarlo para voz.
   return value
+    .replace(/<thinking\b[^>]*>[\s\S]*?(?:<\/thinking\s*>|$)/gi, "")
     .replace(/\*\*(.+?)\*\*/gs, "$1")
     .replace(/__(.+?)__/gs, "$1")
     .replace(/(^|\s)\*(\S[^*\n]*?)\*(?=\s|[.,;:!?]|$)/g, "$1$2")
@@ -297,12 +301,11 @@ export function createSurcoHandler(deps: SurcoDependencies) {
         const selection = typeof selectedId === "string" && /^p0[1-3]$/.test(selectedId)
           ? { ...context, selectedId } : context;
         const enriched = forecast ? { ...selection, weather: forecast } : selection;
-        const result = await deps.invokeRuntime(runtimeSessionId, message, enriched, turns);
-        const proposals = typeof result !== 'string';
-        const actions = proposals && !asksForecast(message)
-          ? validateActions(result.suggestedActions, context.scenario.parcels.map(p => p.id), context.inspections.map(i => i.parcelId))
-          : [];
-        const response = proposals ? describePlan(actions) : plainText(result);
+        const plan = requestPlan(message, context, typeof selectedId === "string" ? selectedId : undefined);
+        const result = plan.clarification ?? await deps.invokeRuntime(runtimeSessionId, message, enriched, turns);
+        const actions = typeof result !== "string" && !asksForecast(message)
+          ? plan.reconcile(result.suggestedActions) : [];
+        const response = typeof result === "string" ? plainText(result) : describePlan(actions);
         const text = route.demo && response.length > maxSpeechText
           ? response.slice(0, maxSpeechText - 1).replace(/\s+\S*$/, "").trimEnd() + "…"
           : response;

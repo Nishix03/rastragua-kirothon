@@ -227,3 +227,53 @@ test("la voz solo acepta el pronóstico exacto generado en servidor", async () =
     expect(deps.synthesize).toHaveBeenCalledWith("fake-test-key", text);
   } finally { fetchMock.mockRestore(); }
 });
+
+test.each(["Organiza P01 y P99", "Organiza las parcelas 01, 99", "Programa P01 o P02", "Organiza una visita para esa parcela"])(
+  "pide aclaración sin permitir al modelo sustituir una referencia: %s", async message => {
+    const { deps, handle } = setup();
+    const result = await handle(request("chat", { message }));
+    const answer = JSON.parse(result.body!);
+    expect(result.statusCode).toBe(200);
+    expect(answer.text).toContain("¿");
+    expect(answer.suggestedActions).toBeUndefined();
+    expect(deps.invokeRuntime).not.toHaveBeenCalled();
+  },
+);
+
+test("la petición manda sobre el orden de Nova y no acepta sustituciones", async () => {
+  const { deps, handle } = setup();
+  deps.invokeRuntime.mockResolvedValue({ text: "", suggestedActions: ["p01", "p03", "p01"].map(proposal) });
+  const ask = async (message: string) => JSON.parse((await handle(request("chat", { message }))).body!);
+  expect((await ask("Programa P03, P01 y P03")).suggestedActions).toEqual([proposal("p03"), proposal("p01")]);
+  expect((await ask("Programa P03 y P02")).suggestedActions).toBeUndefined();
+  expect((await ask("No programes P01 ni P03")).suggestedActions).toBeUndefined();
+});
+
+test("una cantidad usa el orden de la sesión actual, excluye altas y conserva el contrato individual", async () => {
+  const { deps, handle } = setup();
+  deps.readContext.mockResolvedValue({
+    scenario: { parcels: ["p03", "p01", "p02"].map(id => ({ id })) }, inspections: [{ parcelId: "p01" }],
+  });
+  deps.invokeRuntime.mockResolvedValue({ text: "", suggestedActions: ["p02", "p01"].map(proposal) });
+  const ask = async (message: string) => JSON.parse((await handle(request("chat", { message, sessionId: client }))).body!);
+  expect((await ask("Manda a revisar dos parcelas")).suggestedActions).toEqual([proposal("p03"), proposal("p02")]);
+  const single = await ask("Programa P01 y P02");
+  expect(single.suggestedAction).toEqual(proposal("p02"));
+  expect(single.suggestedActions).toEqual([single.suggestedAction]);
+  deps.invokeRuntime.mockResolvedValue({ text: "", suggestedActions: [proposal("p99")] });
+  expect((await ask("Manda a revisar dos parcelas")).suggestedActions).toBeUndefined();
+});
+
+test("la ficha debe coincidir con la referencia, y el texto nunca equivale a una orden", async () => {
+  const { deps, handle } = setup();
+  deps.invokeRuntime.mockResolvedValueOnce({ text: "", suggestedActions: [{type:"SHOW_PARCEL", parcelId:"p03"}] })
+    .mockResolvedValueOnce("<thinking>nota privada</thinking>Consulta la ficha.")
+    .mockResolvedValueOnce(JSON.stringify({ suggestedActions: [proposal("p01")] }));
+  const ask = async () => JSON.parse((await handle(request("chat", { message: "Enséñame esa parcela", selectedId: "p02" }))).body!);
+  expect((await ask()).suggestedActions).toBeUndefined();
+  const clean = await ask();
+  expect(clean.text).toBe("Consulta la ficha.");
+  expect((await handle(request("speech", { text: clean.text, speechToken: clean.speechToken }))).statusCode).toBe(200);
+  expect(deps.synthesize).toHaveBeenCalledWith("fake-test-key", clean.text);
+  expect((await ask()).suggestedActions).toBeUndefined();
+});
