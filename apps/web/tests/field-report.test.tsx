@@ -39,6 +39,29 @@ describe('adaptador de reportes', () => {
     expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({ ...yes, details: worst.details });
   });
 
+  it('usa solo las tres señales cuando Lambda rechaza identidad y detalle', async () => {
+    const reporter = { name: 'Ana León', id: crypto.randomUUID() };
+    const basic = { parcelId: 'p03', observations: yes, reportedAt: '2026-12-11T15:00:00Z', priority: 'ALTA', reasons: [] };
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(json({ code: 'INVALID_REPORT' }, 400))
+      .mockResolvedValueOnce(json({ code: 'INVALID_REPORT' }, 400))
+      .mockResolvedValueOnce(json(basic));
+    const api = createLiveApi('https://api.example', fetcher);
+    expect((await api.submitReport(session, 'p03', { ...worst, reporter })).data).toEqual(basic);
+    expect(fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
+      { ...yes, details: worst.details, reporter }, { ...yes, details: worst.details }, yes,
+    ]);
+  });
+
+  it.each([[400, 'INVALID_SESSION'], [429, 'LIMIT'], [500, 'INVALID_REPORT']] as const)(
+    'no reduce el reporte ante %i %s', async (status, code) => {
+      const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ code }, status));
+      await expect(createLiveApi('https://api.example', fetcher).submitReport(session, 'p03', worst))
+        .rejects.toMatchObject({ status, code });
+      expect(fetcher).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it('live: lee el escenario de la sesión y envía observaciones y detalle como JSON', async () => {
     const report = { parcelId: 'p03', observations: yes, details: worst.details, reportedAt: '2026-12-11T15:00:00Z', priority: 'ALTA', reasons: ['STANDING_WATER'] };
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json(scenario)).mockResolvedValueOnce(json(report));

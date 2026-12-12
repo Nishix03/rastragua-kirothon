@@ -201,6 +201,7 @@ function ReportResult({ result, onAgain, headingRef }: { result: Result; onAgain
     <p className="fr-kicker"><span className="fr-kicker__dot" aria-hidden="true" />Reporte recibido</p>
     <h1 ref={headingRef} tabIndex={-1} className="fr-title">Ya llegó al coordinador</h1>
     {report.reporter && <p className="fr-worker">{report.reporter.name}<small>ID {report.reporter.id}</small></p>}
+    {input.details && !report.details && <p className="fr-note">El coordinador recibió las señales de agua, lluvia y drenaje. Esta versión no guarda la duración, la superficie afectada ni el estado exacto del canal.</p>}
     {input.reporter && !report.reporter && <p className="fr-note">El servidor recibió las señales, pero aún no admite el nombre ni el ID del cosechador.</p>}
     <p className="fr-lead">{parcel.name} quedó con</p>
     <p className={`fr-done__badge fr-done__badge--${report.priority.toLowerCase()}`}>{priorityLabel[report.priority]}</p>
