@@ -20,7 +20,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: repo:Nishix03/rastragua-kirothon:ref:refs/heads/main
+                token.actions.githubusercontent.com:sub: repo:Nishix03@230292497/rastragua-kirothon@1492837915:ref:refs/heads/main
       Policies:
         - PolicyName: PublishMainOnly
           PolicyDocument:
