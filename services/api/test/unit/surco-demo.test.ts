@@ -325,3 +325,39 @@ test('una pregunta hipotética no aprueba ni propone una acción del modelo', as
   expect(answer.suggestedActions).toBeUndefined();
   expect(answer.text).not.toContain('Ya se programó');
 });
+
+test('explica por qué se usan los dos servicios si el modelo repite la comparación anterior', async () => {
+  const { deps, handle } = setup();
+  const comparison = 'Lambda aplica reglas y Bedrock conversa.';
+  deps.invokeRuntime.mockResolvedValue(comparison);
+  const message = '¿Por qué hacen falta los dos?';
+  const history = [{ role: 'user', text: 'Compara Lambda y Bedrock' }, { role: 'assistant', text: comparison }];
+  const answer = JSON.parse((await handle(request('chat', { message, history }))).body!);
+  expect(answer.text).toContain('reglas comprobables');
+  expect(answer.suggestedActions).toBeUndefined();
+  expect((await handle(request('speech', answer))).statusCode).toBe(200);
+  const other = JSON.parse((await handle(request('chat', { message }))).body!);
+  expect(other.text).toBe(comparison);
+});
+
+test.each(['¿Cuál fue el rendimiento real del piloto de Rastragua?', '¿Qué impacto real tuvo el piloto?'])(
+  'indica las mediciones que faltan sin inventar cifras para %s', async message => {
+    const { deps, handle } = setup();
+    deps.invokeRuntime.mockResolvedValue('La mejora fue del 90 %.');
+    const answer = JSON.parse((await handle(request('chat', { message }))).body!);
+    expect(answer.text).toContain('Faltan registros de campo');
+    expect(answer.text).toContain('primera visita');
+    expect(answer.text).not.toContain('90');
+    expect(deps.invokeRuntime.mock.calls[0][2].readOnly).toBe(true);
+  });
+
+test('distingue la programación hipotética de la fecha del aviso', async () => {
+  const { deps, handle } = setup();
+  deps.invokeRuntime.mockResolvedValue('Ya te agendé una visita.');
+  const message = '¿Qué pasaría si programo la parcela 01?';
+  const answer = JSON.parse((await handle(request('chat', { message }))).body!);
+  expect(answer.text).toContain('Solo al confirmar');
+  expect(answer.text).toContain('Mi agenda');
+  expect(answer.text).not.toContain('agendé');
+  expect(answer.suggestedActions).toBeUndefined();
+});

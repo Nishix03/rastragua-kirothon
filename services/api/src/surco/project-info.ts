@@ -32,9 +32,37 @@ export function projectReference(now: number) {
 const normalized = (message: string) => message.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 
+function asksPilotResults(q: string) {
+  return /\bpiloto\b/.test(q) && /\b(rendimiento|resultados?|impacto|mejora|reduccion|eficacia)\b/.test(q)
+    && /\b(real\w*|medid\w*|fue|tuv\w*|obtuv\w*|logr\w*)\b/.test(q);
+}
+
 export function isExplanation(message: string) {
   const q = normalized(message).replace(/^(hola )?surco /, '');
-  return /^(?:por favor )?(?:me puedes explicar|puedes explicarme|explica\w*|ayudame a entender|describ\w*|resum\w*|cuentame|analiza|razona|justifica|que pas\w*|que ocurr\w*|que cambi\w*|que har\w*|que es|que son|que diferencia\w*|que relacion|que implic\w*|que signific\w*|que opin\w*|por que|como|de que manera|en que|cual es|cuales son|y si|si tuviera\w*|si solo)\b/.test(q);
+  return asksPilotResults(q) || /^(?:por favor )?(?:me puedes explicar|puedes explicarme|explica\w*|ayudame a entender|describ\w*|resum\w*|cuentame|analiza|razona|justifica|que pas\w*|que ocurr\w*|que cambi\w*|que har\w*|que es|que son|que diferencia\w*|que relacion|que implic\w*|que signific\w*|que opin\w*|por que|como|de que manera|en que|cual (?:es|fue)|cuales (?:son|fueron)|y si|si tuviera\w*|si solo)\b/.test(q);
+}
+
+// El modelo puede repetir una respuesta o inferir resultados que la demo no mide.
+// Antes de firmar la lectura, ancla esas explicaciones en hechos verificables de la consola.
+export function groundExplanation(message: string, prior: readonly { role: string; text: string }[], answer: string) {
+  const q = normalized(message);
+  const reply = normalized(answer);
+  const previous = prior[prior.length - 1];
+  if (previous?.role === 'assistant' && /\b(ambos|los dos|los 2)\b/.test(q)
+      && /\b(por que|para que|necesit\w*|hacen falta)\b/.test(q)
+      && /\blambda\b/i.test(previous.text) && /\bbedrock\b/i.test(previous.text)
+      && (reply === normalized(previous.text) || !/\b(porque|sin|permite|para que|asi)\b/.test(reply))) {
+    return 'Los separamos para que la prioridad dependa de reglas comprobables. Lambda valida cada reporte y aplica las mismas reglas aunque cambie la conversación. Bedrock permite preguntar en lenguaje natural y entender el resultado sin modificar esas reglas.';
+  }
+  if (asksPilotResults(q)) {
+    return 'Todavía no medimos el rendimiento de un piloto real de Rastragua. Faltan registros de campo con la hora de cada reporte, la primera visita y la urgencia confirmada. Con esos datos podríamos comparar los tiempos de atención con y sin Rastragua.';
+  }
+  if (/\bsi (?:yo )?(?:programo|programara|agendo|agendara)\b/.test(q) && /\b(parcela|p0?[123]|inspeccion|visita)\b/.test(q)) {
+    const effect = 'Solo al confirmar se marcaría la inspección como programada en esta sesión. La fecha y la hora del aviso se eligen en Mi agenda. Esta consulta no cambió nada.';
+    if (/\b(ya|programad[ao]|programe|se programo|te agende|confirmar|agenda|automaticamente)\b/.test(reply)) return effect;
+    return effect + ' ' + answer;
+  }
+  return answer;
 }
 
 function needsReasoning(q: string) {
@@ -72,7 +100,7 @@ function basicHelp(q: string) {
 
 export function projectInfo(message: string, now: number): string | undefined {
   const q = normalized(message);
-  if (needsReasoning(q)) return;
+  if (needsReasoning(q) || asksPilotResults(q)) return;
   if (!/\b(programa|confirma|cancela|omite|activa|desactiva|oculta|muestrame|llovera|pronostico|prediccion|aws|arquitectura|tecnologias|creadores|creo|hora|impacto|kiro|privacidad|qr de la parcela 0[123])\b/.test(q)) {
     const help = basicHelp(q);
     if (help) return help;
