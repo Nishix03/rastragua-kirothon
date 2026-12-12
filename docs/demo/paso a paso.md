@@ -2,7 +2,14 @@
 
 Actualiza solo **RastraguaSurcoWeb** en **us-east-2**. El [script de despliegue](./desplegar-presentacion.ps1) prepara Lambda y AgentCore, conserva la voz de ElevenLabs, los orígenes, la tabla y el JWT configurados, y comprueba las cuotas públicas al terminar. La web se publica desde main. El stack del QR queda intacto.
 
-## 1. Preparar el despliegue
+## 1. Comprobar el saldo de ElevenLabs antes de desplegar
+
+- [ ] Entra en [ElevenLabs](https://elevenlabs.io/app/subscription) con la cuenta del equipo y selecciona el espacio de trabajo que usa Surco. No copies la clave de la API.
+- [ ] Anota los créditos disponibles, la fecha de renovación y la hora de consulta en Perú. Comprueba si la clave de Surco tiene un límite de gasto propio.
+- [ ] Confirma que el saldo cubre el ensayo y la presentación. Si es insuficiente o no puedes verificarlo, avisa a Iván y prepara el chat de texto como respaldo. Aumentar las cuotas en AWS no añade créditos a ElevenLabs.
+- [ ] Después del ensayo de voz del paso 6, vuelve a consultar el saldo. Comunica a Iván cuánto queda y si funcionaron tanto la transcripción como la respuesta hablada.
+
+### Preparar el despliegue
 
 Usa PowerShell 7.4+, Git, Node.js 24, AWS CLI v2 y una copia limpia. Guarda el SHA del último despliegue estable. Si usas SSO, ejecuta `aws sso login --profile NOMBRE_DEL_PERFIL`. Desde la raíz ejecuta
 
