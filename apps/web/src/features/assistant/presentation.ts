@@ -18,6 +18,9 @@ export interface Counter {
   left: number; alert: 0 | 80 | 95; resetAt: number;
 }
 export interface Quotas {
+  elevenLabs?:
+    | { status: 'ok'; remaining: number; limit: number; used: number; checkedAt: number; resetAt?: number }
+    | { status: 'denied' | 'unavailable' };
   now: number; start?: number; end?: number; active: boolean; presenter: boolean; quotas: Counter[];
 }
 

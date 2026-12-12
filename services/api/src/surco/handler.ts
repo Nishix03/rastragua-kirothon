@@ -19,7 +19,7 @@ import { DynamoRepo } from "../infra/DynamoRepo";
 import { presentationAuth, presentationKey, type Presentation } from "./presentation";
 import { activeWindow, quotaReader, type PresentationAccess, createDemoQuota, DemoQuotaExceeded, type ConsumeDemoQuota, type SurcoRoute } from "./demo-quota";
 import {
-  getElevenLabsKey, invokeRuntime, MAX_SPEECH_TEXT, SurcoUnavailable, synthesize, transcribe,
+  getElevenLabsKey, planBalanceReader, invokeRuntime, MAX_SPEECH_TEXT, SurcoUnavailable, synthesize, transcribe,
   type SurcoContext, type SurcoTurn,
 } from "./providers";
 
@@ -39,6 +39,7 @@ interface SurcoDependencies {
   readContext(sessionId: string, includeReporter?: boolean): Promise<SurcoContext>;
   invokeRuntime: typeof invokeRuntime;
   getVoiceKey: typeof getElevenLabsKey;
+  readBalance?: ReturnType<typeof planBalanceReader>;
   transcribe: typeof transcribe;
   synthesize: typeof synthesize;
   hasSpeechVoice(): boolean;
@@ -271,8 +272,15 @@ export function createSurcoHandler(deps: SurcoDependencies) {
       const kind = route.kind;
       if (kind === 'quota') {
         if (!config || !browser) throw new SurcoUnavailable();
-        const quotas = await config.read(browser.sourceIp, now, access).catch(() => { throw new SurcoUnavailable(); });
-        return json(200, { now, active: !!access, start: config.window?.start, end: config.window?.end, ...auth, quotas });
+        const [quotas, elevenLabs] = await Promise.all([
+          config.read(browser.sourceIp, now, access).catch(() => { throw new SurcoUnavailable(); }),
+          auth.presenter ? deps.readBalance?.().catch(() => ({ status: 'unavailable' })) : undefined,
+        ]);
+        const checked = deps.now();
+        if (auth.presenter && !activeWindow(checked, config.window)) {
+          throw new RequestError(401, "PRESENTER_DENIED", "Terminó el evento");
+        }
+        return json(200, { now: checked, active: !!access, start: config.window?.start, end: config.window?.end, ...auth, quotas, elevenLabs });
       }
       const takeQuota = () => demo && browser && useDemoQuota(demo.consumeQuota, kind, browser.sourceIp, deps.now(), access);
 
@@ -406,6 +414,7 @@ const handleSurco = createSurcoHandler({
   },
   invokeRuntime,
   getVoiceKey: getElevenLabsKey,
+  readBalance: planBalanceReader(getElevenLabsKey),
   transcribe,
   synthesize,
   hasSpeechVoice: () => Boolean(process.env.ELEVENLABS_VOICE_ID),

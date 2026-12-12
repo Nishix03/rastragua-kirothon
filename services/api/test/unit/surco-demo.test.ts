@@ -1,3 +1,4 @@
+import { planBalanceReader } from "../../src/surco/providers";
 import { DynamoDBClient, TransactWriteItemsCommand, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
 import { quotaReader, createDemoQuota, DemoQuotaExceeded } from "../../src/surco/demo-quota";
 import { createSurcoHandler, type SurcoEvent } from "../../src/surco/handler";
@@ -419,15 +420,23 @@ describe('presentación de Surco', () => {
     const { deps } = setup();
     const read = jest.fn().mockResolvedValue([]);
     const password = 'a'.repeat(36);
-    const handle = createSurcoHandler({ ...deps, demo: { ...deps.demo,
+    const readBalance = jest.fn().mockResolvedValue({ status: 'denied' });
+    const handle = createSurcoHandler({ ...deps, readBalance, demo: { ...deps.demo,
       presentation: { window, read, key: async () => password } } });
     const status = async (body: object) => handle(request('quota', body));
     expect((await status({ password: 'incorrecta' })).statusCode).toBe(401);
     const guest = JSON.parse((await status({ presenter: true })).body!);
     expect(guest.presenter).toBe(false);
     expect(guest.token).toBeUndefined();
+    expect(guest.elevenLabs).toBeUndefined();
+    expect(readBalance).not.toHaveBeenCalled();
     const granted = JSON.parse((await status({ password })).body!);
     expect(granted.presenter).toBe(true);
+    expect(granted.elevenLabs).toEqual({ status: 'denied' });
+    const refresh = request('quota', {});
+    refresh.headers!.Authorization = 'Bearer ' + granted.token;
+    readBalance.mockRejectedValueOnce(new Error('privado'));
+    expect(JSON.parse((await handle(refresh)).body!)).toMatchObject({ quotas: [], elevenLabs: { status: 'unavailable' } });
     expect(granted.token).toHaveLength(64);
     expect(deps.demo.consumeQuota).not.toHaveBeenCalled();
     const event = request('chat', { message: '¿Qué hora es?' });
@@ -444,5 +453,28 @@ describe('presentación de Surco', () => {
       presentation: { window, read, key: async () => password } } });
     expect((await after(event)).statusCode).toBe(200);
     expect(deps.demo.consumeQuota).toHaveBeenLastCalledWith('chat', '192.0.2.9', window.end);
+  });
+});
+
+describe('Saldo de ElevenLabs', () => {
+  it('filtra facturación, limita consultas y distingue el sobregiro', async () => {
+    let time = now;
+    const api = jest.fn().mockResolvedValueOnce(Response.json({
+      character_count: 810, character_limit: 1000, next_character_count_reset_unix: 1800000000, open_invoices: ['privado'],
+    })).mockResolvedValueOnce(Response.json({ character_count: 1100, character_limit: 1000 }));
+    const read = planBalanceReader(async () => 'test', () => time, api);
+    expect(await read()).toEqual({ status: 'ok', remaining: 190, used: 810, limit: 1000, resetAt: 1800000000000, checkedAt: now });
+    await read();
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(api).toHaveBeenCalledWith('https://api.elevenlabs.io/v1/user/subscription',
+      expect.objectContaining({ headers: { 'xi-api-key': 'test' }, redirect: 'error' }));
+    time += 30000;
+    expect(await read()).toMatchObject({ remaining: 0, used: 1100 });
+  });
+
+  it.each([401, 403, 429, 500, 200])('gestiona HTTP %i o datos incompletos sin inventar saldo', async code => {
+    const api = jest.fn().mockResolvedValue(Response.json({ character_count: -1 }, { status: code }));
+    const read = planBalanceReader(async () => 'test', Date.now, api);
+    expect(await read()).toEqual({ status: [401, 403].includes(code) ? 'denied' : 'unavailable' });
   });
 });

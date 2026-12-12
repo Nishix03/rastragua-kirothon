@@ -5,7 +5,7 @@ Actualiza solo **RastraguaSurcoWeb** en **us-east-2**. El [script de despliegue]
 ## 1. Comprobar el saldo de ElevenLabs antes de desplegar
 
 - [ ] Entra en [ElevenLabs](https://elevenlabs.io/app/subscription) con la cuenta del equipo y selecciona el espacio de trabajo que usa Surco. No copies la clave de la API.
-- [ ] Anota los créditos disponibles, la fecha de renovación y la hora de consulta en Perú. Comprueba si la clave de Surco tiene un límite de gasto propio.
+- [ ] Revisa el saldo antes del evento y comprueba si la clave de Surco tiene un límite de gasto propio. Para la lectura automática, la clave de voz que ya usa Lambda debe poder consultar [GET /v1/user/subscription](https://elevenlabs.io/docs/api-reference/user/subscription/get). Conserva los permisos de voz. No hace falta añadir otra clave a la web.
 - [ ] Confirma que el saldo cubre el ensayo y la presentación. Si es insuficiente o no puedes verificarlo, avisa a Iván y prepara el chat de texto como respaldo. Aumentar las cuotas en AWS no añade créditos a ElevenLabs.
 - [ ] Después del ensayo de voz del paso 6, vuelve a consultar el saldo. Comunica a Iván cuánto queda y si funcionaron tanto la transcripción como la respuesta hablada.
 
@@ -31,6 +31,15 @@ pwsh -NoProfile -File "./docs/demo/desplegar-presentacion.ps1"
 En CloudFormation abre **RastraguaSurcoWeb → Outputs → PresenterSecretArn**. Busca ese ARN en Secrets Manager y recupera el valor en privado. Comparte la clave únicamente con el presentador por un canal seguro. Evita mostrarla al proyectar, registrarla en Git o usar la clave de ElevenLabs. El secreto se reutiliza entre eventos. Rótalo si cambia el equipo autorizado.
 
 En la [consola](https://main.d1w78scu5l2kjd.amplifyapp.com/#consola) abre **Configuración → Modo presentación**. Durante el evento ingresa la clave y verifica **Reserva habilitada**. El permiso permanece en memoria y depende de la pestaña, red y horario. Vuelve a entrar tras recargar o cambiar de red. Pulsa **Salir del modo presentador** al terminar.
+
+### Verificar la consulta automática
+
+Con el evento activo y la reserva habilitada, abre **Configuración → Modo presentación**. La sección **ElevenLabs** muestra el saldo incluido del plan, el consumo, el límite, la hora de consulta y la próxima renovación si el proveedor la informa. Se actualiza al entrar y cada 30 segundos con el panel visible. **Actualizar saldos** puede reutilizar una lectura de hasta 30 segundos. El público no recibe los datos del plan.
+
+Contrasta la primera lectura con la cuenta de ElevenLabs. El panel avisa al consumir el 80 % y el 95 %. El saldo corresponde al plan compartido. El gasto adicional y los topes propios de la clave se revisan en ElevenLabs. Los créditos no equivalen a una cantidad fija de turnos de voz.
+
+- **Sin acceso al saldo** indica que ElevenLabs rechazó la consulta. Verifica la vigencia y los permisos de lectura de la clave en el espacio de trabajo correcto.
+- **Saldo no disponible** indica que falta la actualización de Lambda o que falló la lectura. Espera 30 segundos, vuelve a consultar y usa el panel de ElevenLabs si persiste. Las cuotas de Surco siguen disponibles si su ruta responde.
 
 ## 4. Vigilar la demo y terminar
 
