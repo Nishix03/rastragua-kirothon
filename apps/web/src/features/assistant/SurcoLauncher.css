@@ -108,6 +108,38 @@
   right: calc(1rem + var(--sv-safe-r)); bottom: calc(var(--sv-actionbar-h, 0px) + .9rem + var(--sv-lift, 0px) + var(--sv-safe-b)); }
 .sv-root.is-compact .sv-launcher__tag { display: none; }
 
+/* ── Botón de la barra de acción (pantalla pequeña, Requirement 15.1) ──
+   Un disco de 48 px en el hueco que la consola reserva a la derecha de su barra fija. Sin etiqueta visible:
+   el nombre accesible lo da aria-label. Solo se animan transform y opacity. */
+.sv-barslot { display: contents; }
+.sv-root .sv-launcher.sv-launcher--bar {
+  position: relative; inset: auto; z-index: auto;
+  display: grid; place-items: center; flex: none;
+  width: 48px; height: 48px; padding: 0; border-radius: 50%;
+  transition: opacity .22s var(--sv-ease), transform .32s var(--sv-ease), visibility 0s;
+  -webkit-tap-highlight-color: transparent;
+}
+.sv-barbtn__disc {
+  position: absolute; inset: 0; border-radius: inherit;
+  background: var(--sv-grain), radial-gradient(85% 85% at 50% 18%, var(--tone-sheet), var(--tone-paper-dim) 92%);
+  box-shadow: inset 0 0 0 1px rgb(var(--rgb-ink) / .14), inset 0 -6px 10px -8px rgb(var(--rgb-earth) / .45), 0 6px 14px -8px rgb(var(--rgb-shadow-deep) / .55);
+}
+/* Surco asoma desde el borde inferior del disco, con su surco de tierra recortado por el círculo. */
+.sv-barbtn__art { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+.sv-barbtn__art > :is(.sv-avatar, .sv-launcher__still) { position: absolute; left: 50%; bottom: -4px; width: 46px; height: 46px; margin-left: -23px; }
+/* Anillo de estado: oliva cuando la hoja está abierta (aria-expanded). Es un borde fijo, sin animar su tamaño. */
+.sv-barbtn__ring { position: absolute; inset: -3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--sv-leaf); opacity: 0; transform: scale(.92); transition: opacity .2s, transform .3s var(--sv-spring); }
+.sv-launcher--bar[aria-expanded='true'] .sv-barbtn__ring { opacity: 1; transform: none; }
+.sv-root .sv-launcher--bar:focus-visible { outline: 3px solid var(--sv-focus); outline-offset: 3px; }
+.sv-root .sv-launcher--bar:active { transform: scale(.93); }
+/* Abierta la hoja, el botón sigue en su hueco (la hoja lo cubre; en la franja vuelve a verse). */
+.sv-root .sv-launcher--bar.is-open { opacity: 1; transform: none; visibility: visible; pointer-events: auto; }
+/* Desplazándose hacia abajo se recoge; vuelve al subir o al detenerse. El hueco conserva su sitio. */
+.sv-root .sv-launcher--bar.is-tucked { opacity: 0; transform: translateY(10px) scale(.7); visibility: hidden; pointer-events: none;
+  transition: opacity .16s, transform .22s var(--sv-ease), visibility 0s .22s; }
+.sv-root .sv-launcher--bar.is-dropping .sv-barbtn__art > * { animation: sv-bar-pop .9s var(--sv-spring) both; }
+@keyframes sv-bar-pop { 0% { transform: translateY(46px); } 60% { transform: translateY(-3px); } 100% { transform: none; } }
+
 /* ── Acceso secundario en la cabecera de la consola ──────────────── */
 .sv-slot { display: contents; }
 .sv-headpill { display: inline-flex; align-items: center; gap: .5rem; width: 100%; min-height: 2.75rem; padding: .25rem .6rem .25rem .3rem; border-radius: 999px;

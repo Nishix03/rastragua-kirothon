@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { asApiError, createFixtureApi, createLiveApi, getSessionId, type ParcelApi } from '../../lib/parcel-api';
 import { type ApiError, type Inspection, type Parcel, type Scenario } from '../../lib/types';
 import { BRAND_MARK_READY, BrandMark, BrandSymbol } from './BrandMark';
@@ -22,6 +22,40 @@ type Failure = { error: ApiError; parcelId?: string; parcelName?: string };
 type Loaded = { scenario: Scenario; inspections: Inspection[]; api: ParcelApi; sessionId: string };
 type ScheduleOutcome = Awaited<ReturnType<ConsoleActions['scheduleInspection']>>;
 const layerKey: Record<SignalLayer, SignalKey> = { water: 'standingWater', rain: 'recentHeavyRain', drainage: 'drainageLimited' };
+/** Pantalla pequeña: el mismo corte que la cabecera compacta, AssistantDock y TourGuide. */
+const COMPACT_QUERY = '(max-width: 47.99rem)';
+/** Vistas del selector segmentado de pantalla pequeña (Requirement 16.2). */
+type View = 'queue' | 'map';
+const VIEWS: View[] = ['queue', 'map'];
+
+/** Coincidencia de una media query. Empieza en false para que la hidratación coincida con el HTML del servidor. */
+function useMedia(query: string) {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const mq = window.matchMedia(query);
+    const update = () => setMatches(mq.matches);
+    update();
+    mq.addEventListener?.('change', update);
+    return () => mq.removeEventListener?.('change', update);
+  }, [query]);
+  return matches;
+}
+
+/** true mientras la guía de bienvenida pinta su velo (portal .tour-overlay en <body>). */
+function useTourActive() {
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined' || !document.body) return;
+    const check = () => setActive(Boolean(document.querySelector('body > .tour-overlay')));
+    check();
+    // Solo los hijos directos de <body>: el coste es mínimo y no observa el árbol entero.
+    const observer = new MutationObserver(check);
+    observer.observe(document.body, { childList: true });
+    return () => observer.disconnect();
+  }, []);
+  return active;
+}
 
 function ErrorNotice({ failure, retry, retryRef }: { failure: Failure; retry: () => void; retryRef?: Ref<HTMLButtonElement> }) {
   const [copyStatus, setCopyStatus] = useState('');
@@ -97,6 +131,14 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const actionRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
   const peekRef = useRef<HTMLButtonElement>(null);
+  // Selector Cola | Plano (solo pantalla pequeña). Con la guía activa se ven las dos vistas, como en escritorio,
+  // para que cada paso encuentre su región a la vista.
+  const compact = useMedia(COMPACT_QUERY);
+  const touring = useTourActive();
+  const [view, setView] = useState<View>('queue');
+  const tabbed = compact && !touring;
+  const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ queue: null, map: null });
+  const panelRefs = useRef<Record<View, HTMLDivElement | null>>({ queue: null, map: null });
   /** true cuando la ficha se muestra como hoja inferior (lo decide el CSS por ancho de la consola). */
   const isSheetMode = () => {
     const side = sideRef.current;
@@ -113,13 +155,23 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     if (!root) return;
     const update = () => {
       const sheet = bar ? getComputedStyle(bar).getPropertyValue('--pc-sheet-mode').trim() === '1' : false;
-      root.style.setProperty('--pc-actionbar-h', `${sheet && bar ? Math.round(bar.getBoundingClientRect().height) : 0}px`);
+      const height = sheet && bar ? bar.getBoundingClientRect().height : 0;
+      // Altura real de la barra (con la hoja abierta incluida): la leen Surco y su botón de 48 px.
+      root.style.setProperty('--pc-actionbar-h', `${Math.round(height)}px`);
+      // Altura de la barra recogida, sin la hoja: reserva el hueco bajo la última tarjeta para que nada quede debajo.
+      const card = sheetRef.current;
+      const cardH = card && sheet ? card.getBoundingClientRect().height : 0;
+      const open = card && cardH > 0 ? cardH + parseFloat(getComputedStyle(card).marginTop) + parseFloat(getComputedStyle(card).marginBottom) : 0;
+      root.style.setProperty('--pc-actionbar-rest', `${Math.max(0, Math.round(height - (open || 0)))}px`);
+      // Alto de la cabecera fija: la hoja abierta se limita para no taparla.
+      root.style.setProperty('--pc-head-h', `${Math.round(headRef.current?.getBoundingClientRect().height ?? 0)}px`);
     };
     update();
     if (!bar || typeof ResizeObserver === 'undefined') return;
     const observer = new ResizeObserver(update);
     observer.observe(bar);
     observer.observe(root);
+    if (headRef.current) observer.observe(headRef.current);
     return () => observer.disconnect();
   }, [hasWorkspace]);
   // Escape recoge la hoja desde cualquier punto (también con el foco en el plano o la cola).
@@ -137,8 +189,19 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   useEffect(() => {
     if (sheetOpen && focusSheetOnOpen.current) { focusSheetOnOpen.current = false; sheetRef.current?.focus({ preventScroll: true }); }
   }, [sheetOpen]);
+  // Hoja abierta con la cabecera aún en el flujo (p. ej. con la alerta de lluvia encima): se lleva la cabecera
+  // a su posición fija para que la hoja, limitada a lo que queda bajo ella, nunca tape el selector.
+  useEffect(() => {
+    const head = headRef.current, sentinel = headSentinelRef.current;
+    if (!sheetOpen || !head || !sentinel || 'stuck' in head.dataset || !isSheetMode()) return;
+    const barH = parseFloat(rootRef.current ? getComputedStyle(rootRef.current).getPropertyValue('--pc-bar-h') : '') || 0;
+    const delta = sentinel.getBoundingClientRect().top - barH;
+    if (delta > 1) window.scrollBy({ top: delta, behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  }, [sheetOpen]);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const ids = { reasons: `${uid}-razones`, queue: `${uid}-cola`, map: `${uid}-plano`, help: `${uid}-ayuda`, detail: `${uid}-detalle`, sheet: `${uid}-ficha`, report: `${uid}-reporte` };
+  const tabId = (v: View) => `${uid}-pestana-${v}`;
+  const panelId = (v: View) => `${uid}-vista-${v}`;
 
   useEffect(() => {
     let active = true;
@@ -354,6 +417,28 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     return () => { observer?.disconnect(); window.removeEventListener('resize', update); };
   }, []);
 
+  /** Cambia de vista. Si la cabecera ya va pegada, el panel nuevo empieza justo bajo ella (sin animar el scroll). */
+  const showView = (next: View, focus = false) => {
+    setView(next);
+    if (focus) tabRefs.current[next]?.focus();
+    const head = headRef.current;
+    if (!head || !('stuck' in head.dataset)) return;
+    requestAnimationFrame(() => {
+      const panel = panelRefs.current[next];
+      if (panel) window.scrollBy({ top: panel.getBoundingClientRect().top - head.getBoundingClientRect().bottom - 12, behavior: 'auto' });
+    });
+  };
+  // Pestañas con activación automática: flechas izquierda y derecha (circulares), Inicio y Fin.
+  const onTabKey = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    const index = VIEWS.indexOf(view);
+    const keys: Record<string, number> = { ArrowRight: index + 1, ArrowLeft: index - 1, Home: 0, End: VIEWS.length - 1 };
+    if (!(event.key in keys)) return;
+    event.preventDefault();
+    showView(VIEWS[(keys[event.key] + VIEWS.length) % VIEWS.length], true);
+  };
+  /** Atributos de cada vista: solo con el selector activo son paneles de pestaña y se ocultan. */
+  const panelProps = (v: View) => tabbed ? { role: 'tabpanel', id: panelId(v), 'aria-labelledby': tabId(v), hidden: view !== v } : {};
+
   // ── Contrato con el asistente (src/features/assistant/types.ts) ──
   const snapshot = useMemo<ConsoleSnapshot | null>(() => loaded ? {
     mode, scenarioName: loaded.scenario.name, parcels: loaded.scenario.parcels,
@@ -363,28 +448,34 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     pending: pendingId !== null,
   } : null, [loaded, mode, selectedId, layers, pendingId]);
   // Las acciones son estables y siempre llaman a la versión vigente de la lógica de la consola.
-  const latest = useRef({ schedule, parcels, choose, isSheetMode, openSheet });
-  latest.current = { schedule, parcels, choose, isSheetMode, openSheet };
+  const latest = useRef({ schedule, parcels, choose, isSheetMode, openSheet, tabbed, setView });
+  latest.current = { schedule, parcels, choose, isSheetMode, openSheet, tabbed, setView };
   const actions = useMemo<ConsoleActions>(() => ({
     selectParcel: id => { if (latest.current.parcels.some(p => p.id === id)) latest.current.choose(id); },
     scheduleInspection: id => latest.current.schedule(id),
     setLayer: (layer, visible) => setLayers(current => ({ ...current, [layerKey[layer]]: visible })),
     reveal: target => {
       if (target === 'detail' && latest.current.isSheetMode()) { latest.current.openSheet(true, true); return; }
-      const element = { map: mapRef, detail: sheetRef, queue: queueRef }[target].current;
-      if (!element) return;
-      element.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
-      element.focus({ preventScroll: true });
+      const go = () => {
+        const element = { map: mapRef, detail: sheetRef, queue: queueRef }[target].current;
+        if (!element) return;
+        element.scrollIntoView?.({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+        element.focus({ preventScroll: true });
+      };
+      // Con el selector Cola | Plano, primero se muestra la vista pedida y se espera a que se pinte.
+      if ((target === 'map' || target === 'queue') && latest.current.tabbed) { latest.current.setView(target); requestAnimationFrame(go); return; }
+      go();
     },
   }), []);
 
-  return <section ref={rootRef} className={`parcel-console${docked ? ' is-docked' : ''}`} aria-labelledby="consola-titulo" data-mode={mode}>
+  return <section ref={rootRef} className={`parcel-console${docked ? ' is-docked' : ''}`} aria-labelledby="consola-titulo" data-mode={mode} data-view={tabbed ? view : undefined}>
     {/* Testigo de 1 px: cuando sale por arriba bajo la barra de marca, la cabecera móvil ya está pegada (data-stuck). */}
     <span ref={headSentinelRef} className="pc-head-sentinel" aria-hidden="true" />
     <header ref={headRef} className="pc-head">
       <div className="pc-head__eyebrow">
         <BrandMark className="pc-head__mark" />
-        <p className="pc-eyebrow">Escenario simulado · {mode === 'fixture' ? 'datos locales' : 'conectado a la API'}</p>
+        {/* En la cabecera compacta el modo de datos baja a su propia línea: «Escenario simulado» se lee entero. */}
+        <p className="pc-eyebrow"><span className="pc-eyebrow__scope">Escenario simulado</span><span className="pc-eyebrow__sep"> · </span><span className="pc-eyebrow__mode">{mode === 'fixture' ? 'datos locales' : 'conectado a la API'}</span></p>
       </div>
       <h2 id="consola-titulo" className="pc-title">{loaded?.scenario.name ?? 'Consola de parcelas'}</h2>
       {/* Recuento compacto (solo pantalla pequeña): el mismo dato que «n de N parcelas programadas» del resumen. */}
@@ -393,6 +484,16 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
         <span aria-hidden="true"><b className="pc-head__count-num">{scheduledCount2}/{parcels.length}</b> programadas</span>
         <span className="pc-sr">{scheduledCount2} de {parcels.length} {parcels.length === 1 ? 'parcela programada' : 'parcelas programadas'}</span>
       </p> : null}
+      {/* Selector segmentado Cola | Plano (Requirement 16.2): cambia de vista sin tocar la parcela elegida. */}
+      {tabbed && loaded && selected ? <div className="pc-views" role="tablist" aria-label="Vista de la consola" data-view={view}>
+        <span className="pc-views__thumb" aria-hidden="true" />
+        {VIEWS.map(v => <button key={v} ref={el => { tabRefs.current[v] = el; }} type="button" role="tab" id={tabId(v)} aria-controls={panelId(v)}
+          aria-selected={view === v} tabIndex={view === v ? 0 : -1} className={`pc-views__tab${view === v ? ' is-active' : ''}`}
+          onClick={() => showView(v)} onKeyDown={onTabKey}>
+          <span className="pc-views__label">{v === 'queue' ? 'Cola' : 'Plano'}</span>
+          <span className="pc-views__meta" aria-hidden="true">{v === 'queue' ? parcels.length : plotCode(selected, selectedIndex)}</span>
+        </button>)}
+      </div> : null}
       <p className="pc-lead">Revisa las señales de cada parcela y programa la siguiente inspección.</p>
       <aside className="pc-header-aside" aria-label="Resumen de la sesión">
         {loaded && parcels.length ? <>
@@ -437,6 +538,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     </div> : null}
 
     {loaded && selected ? <div className="pc-workspace">
+      <div ref={el => { panelRefs.current.map = el; }} className="pc-panel pc-panel--map" {...panelProps('map')}>
       <section ref={mapRef} tabIndex={-1} className="pc-map" aria-labelledby={ids.map}>
         <div className="pc-section-head">
           <span className="pc-section-head__num" aria-hidden="true">01</span>
@@ -466,7 +568,9 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
           <li><PinIcon className="pc-legend__icon pc-legend__icon--pin" filled />Inspección programada</li>
         </ul>
       </section>
+      </div>
 
+      <div ref={el => { panelRefs.current.queue = el; }} className="pc-panel pc-panel--queue" {...panelProps('queue')}>
       <section ref={queueRef} tabIndex={-1} className="pc-queue" aria-labelledby={ids.queue}>
         <div className="pc-section-head">
           <span className="pc-section-head__num" aria-hidden="true">02</span>
@@ -503,6 +607,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
           })}
         </ol>
       </section>
+      </div>
 
       <div ref={sideRef} className={`pc-side${sheetOpen ? ' is-open' : ''}${hasCta ? '' : ' no-cta'}`}>
         <div className="pc-side__handle" aria-hidden="true" {...swipeHandlers} />
@@ -573,6 +678,8 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
               {pendingId === null ? <ArrowIcon className="pc-cta__arrow" /> : null}
               <span className="pc-cta__progress" aria-hidden="true" />
             </button> : null}
+            {/* Hueco de 48 × 48 px para el botón de Surco en pantalla pequeña: AssistantDock lo monta aquí con un portal. */}
+            <div className="pc-actionbar__assistant" data-assistant-slot="actionbar" />
           </div>
         </div>
       </div>

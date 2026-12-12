@@ -73,26 +73,26 @@ Plan de implementación del frontend en `apps/web/**`, con la evidencia en `docs
   - [x] 17.3 Ajustar el agua al tema oscuro y su atenuación con la capa apagada. Prueba en `field-textures.test.ts`
     - _Requirements: 14.4_
 
-- [ ] 18. Checkpoint: vitest, `astro check`, build y Playwright en los dos proyectos en verde. Capturas en claro y oscuro en `.local/rondas/r09/`
+- [x] 18. Checkpoint: vitest, `astro check`, build y Playwright en los dos proyectos en verde. Capturas en claro y oscuro en `.local/rondas/r09/`
 
-- [ ] 19. Consola reorganizada para pantalla pequeña
+- [x] 19. Consola reorganizada para pantalla pequeña
   - [x] 19.1 Ocultar la portada por debajo de 48rem sin descargar sus imágenes (fuentes `data:` en los `<picture>` eager, preload condicionada y sin intro en móvil)
     - _Requirements: 16.6, 16.7_
   - [x] 19.2 Cabecera fija y compacta con escenario, «Escenario simulado», recuento y engranaje
     - _Requirements: 16.1_
-  - [ ] 19.3 Selector segmentado **Cola** y **Plano** (`role="tablist"`) que conserva la parcela elegida
+  - [x] 19.3 Selector segmentado **Cola** y **Plano** (`role="tablist"`) que conserva la parcela elegida
     - _Requirements: 16.2_
-  - [ ] 19.4 Ficha como hoja inferior con las razones a la vista y barra de acción fija sobre `safe-area-inset-bottom`. Objetivos de 44 px y sin scroll horizontal a 320, 375 y 412 px
+  - [x] 19.4 Ficha como hoja inferior con las razones a la vista y barra de acción fija sobre `safe-area-inset-bottom`. Objetivos de 44 px y sin scroll horizontal a 320, 375 y 412 px
     - _Requirements: 16.3, 16.4, 16.5_
-  - [ ] 19.5 Escribir `tests/e2e/mobile-console.spec.ts` con el flujo completo y la recarga, y ajustar las e2e que dependen de la portada en móvil
+  - [x] 19.5 Escribir `tests/e2e/mobile-console.spec.ts` con el flujo completo y la recarga, y ajustar las e2e que dependen de la portada en móvil
     - _Requirements: 16.5, 16.8, 7.2_
 
-- [ ] 20. Surco discreto en pantalla pequeña
-  - [ ] 20.1 Botón de 48 px en la barra inferior, sin etiqueta, que se oculta al desplazarse hacia abajo
+- [x] 20. Surco discreto en pantalla pequeña
+  - [x] 20.1 Botón de 48 px en la barra inferior, sin etiqueta, que se oculta al desplazarse hacia abajo
     - _Requirements: 15.1, 15.4_
-  - [ ] 20.2 Hoja a media altura ampliable al arrastrarla, que baja a la franja tras una acción y no se abre sola salvo en la guía
+  - [x] 20.2 Hoja a media altura ampliable al arrastrarla, que baja a la franja tras una acción y no se abre sola salvo en la guía
     - _Requirements: 15.2, 15.3, 15.5_
-  - [ ] 20.3 e2e en móvil: el botón no tapa la CTA, la hoja deja ver la consola y no se abre sola
+  - [x] 20.3 e2e en móvil: el botón no tapa la CTA, la hoja deja ver la consola y no se abre sola
     - _Requirements: 15.1, 15.2, 15.5_
 
 - [x] 21. Modo voz con ElevenLabs

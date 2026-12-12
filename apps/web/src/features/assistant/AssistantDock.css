@@ -2146,15 +2146,61 @@
   cursor: grab;
 }
 
+/* La hoja solo se mueve con transform: el navegador la sube a su propia capa. */
+.sv-panel.is-sheet {
+  will-change: transform;
+  outline: none;
+}
+
+/* Asa: arrastrar amplía, reduce o cierra; tocarla (o Intro con el teclado) alterna media altura y ampliada. */
 .sv-handle {
   position: absolute;
-  top: .7rem;
+  top: 0;
   left: 50%;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 5.5rem;
+  height: 1.75rem;
+  margin-left: -2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0 0 14px 14px;
+  background: none;
+  touch-action: none;
+  cursor: grab;
+}
+
+.sv-handle>span {
   width: 2.75rem;
   height: 5px;
-  margin-left: -1.375rem;
   border-radius: 3px;
   background: rgb(var(--rgb-ink) / .22);
+  transition: transform .25s var(--sv-spring);
+}
+
+.sv-handle:hover>span {
+  transform: scaleX(1.15);
+}
+
+.sv-handle:active {
+  cursor: grabbing;
+}
+
+.sv-root .sv-handle:focus-visible {
+  outline: 3px solid var(--sv-focus);
+  outline-offset: -3px;
+}
+
+/* Media altura: lo esencial para conversar; la tira de contexto y la pista vuelven al ampliar. */
+.sv-panel.is-sheet.is-half .sv-strip,
+.sv-panel.is-sheet.is-half .sv-composer .sv-hint {
+  display: none;
+}
+
+/* Con la API, «Conversar por voz» ya ofrece la voz a media altura; el Modo voz vuelve al ampliar la hoja. */
+.sv-panel.is-sheet.is-half.has-live .sv-talk {
+  display: none;
 }
 
 .sv-panel.is-sheet :is(.sv-strip, .sv-log, .sv-composer) {
@@ -2207,7 +2253,7 @@
 
 .sv-panel.is-peek {
   height: auto;
-  bottom: var(--sv-actionbar-h, 0px);
+  bottom: var(--sv-peek-b, var(--sv-actionbar-h, 0px));
 }
 
 .sv-panel.is-peek :is(.sv-strip, .sv-body, .sv-composer) {
@@ -2386,187 +2432,12 @@
   justify-content: center;
 }
 
-/* ── Guía de bienvenida: ficha de cuaderno con los pasos ───────── */
-.sv-tour {
-  position: relative;
-  display: grid;
-  gap: .9rem;
-  margin: .25rem 0 .5rem;
-  padding: 1rem 1.05rem 1rem 1.35rem;
-  border-radius: 16px;
-  border: 1px solid var(--sv-line);
-  background:
-    linear-gradient(90deg, transparent 0 .55rem, rgb(var(--rgb-alta) / .28) .55rem calc(.55rem + 1px), transparent calc(.55rem + 1px)),
-    repeating-linear-gradient(180deg, transparent 0 1.55rem, rgb(var(--rgb-agua) / .1) 1.55rem calc(1.55rem + 1px)),
-    var(--sv-card);
-  box-shadow: 0 14px 28px -20px rgb(var(--rgb-shadow) / .55);
-}
-
-.sv-tour__top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: .75rem;
-}
-
-.sv-tour__count {
-  margin: 0;
-  color: var(--sv-olive);
-}
-
-.sv-tour__dots {
-  display: flex;
-  gap: .35rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.sv-tour__dots li {
-  width: .5rem;
-  height: .5rem;
-  border-radius: 50%;
-  background: rgb(var(--rgb-ink) / .18);
-  transition: width .35s var(--sv-ease), background-color .25s;
-}
-
-.sv-tour__dots li.is-past {
-  background: var(--sv-leaf);
-}
-
-.sv-tour__dots li.is-on {
-  width: 1.4rem;
-  border-radius: 999px;
-  background: var(--sv-agua);
-}
-
-.sv-tour__body {
-  display: grid;
-  gap: .4rem;
-  animation: sv-tour-in .45s var(--sv-ease) both;
-}
-
-.sv-tour__label {
-  margin: 0;
-  font: 600 .6875rem/1.2 var(--sv-mono);
-  letter-spacing: .12em;
-  text-transform: uppercase;
-  color: var(--sv-agua);
-}
-
-.sv-tour__title {
-  margin: 0;
-  font: 650 1.25rem/1.2 var(--sv-display);
-  color: var(--sv-ink);
-  outline: none;
-}
-
-/* El título recibe el foco por programa (tabIndex −1) solo para que se anuncie: no es un control, sin anillo. */
-.sv-tour__title:focus,
-.sv-tour__title:focus-visible {
-  outline: none;
-}
-
-.sv-tour__text {
-  margin: 0;
-  font-size: .95rem;
-  line-height: 1.5;
-  color: var(--sv-ink-soft);
-}
-
-.sv-tour__sample {
-  margin-top: .35rem;
-  padding: .75rem .85rem;
-  border: 1.5px dashed var(--sv-leaf);
-  border-radius: 12px;
-  background: var(--sv-leaf-soft);
-}
-
-.sv-tour__sample-k {
-  margin: 0 0 .25rem;
-  font: 600 .6875rem/1.2 var(--sv-mono);
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--sv-olive);
-}
-
-.sv-tour__sample-q {
-  margin: 0 0 .55rem;
-  font-weight: 600;
-}
-
-.sv-tour__sample-btns {
-  display: flex;
-  gap: .5rem;
-  opacity: .72;
-  pointer-events: none;
-}
-
-.sv-tour__nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .5rem;
-}
-
-.sv-tour__spacer {
-  flex: 1;
-}
-
+/* Entrada lateral corta, compartida por el aviso de voz (antes vivía con la guía dentro del panel). */
 @keyframes sv-tour-in {
   from {
     opacity: 0;
     transform: translateX(12px);
   }
-}
-
-/* Región de la consola señalada por la guía (el atributo lo pone y quita Surco). */
-[data-tour-active] {
-  outline: 3px solid var(--color-water-deep) !important;
-  outline-offset: 6px;
-  border-radius: 12px;
-  box-shadow: 0 0 0 9px rgb(var(--rgb-water-light) / .65);
-  animation: sv-tour-ring 1.8s var(--ease-out-expo, ease-out) infinite;
-}
-
-@keyframes sv-tour-ring {
-  0% {
-    box-shadow: 0 0 0 0 rgb(var(--rgb-agua) / .45), 0 0 0 9px rgb(var(--rgb-water-light) / .65);
-  }
-
-  70%,
-  100% {
-    box-shadow: 0 0 0 22px rgb(var(--rgb-agua) / 0), 0 0 0 9px rgb(var(--rgb-water-light) / .65);
-  }
-}
-
-/* En móvil la hoja de Surco baja a media altura para que se vea la región señalada. */
-.sv-panel.is-sheet.is-tour {
-  height: min(64dvh, 34rem);
-}
-
-/* Ficha de la guía más compacta en la hoja móvil para que los botones queden siempre a la vista. */
-.sv-panel.is-sheet.is-tour .sv-tour {
-  gap: .6rem;
-  margin-top: 0;
-  padding: .8rem .85rem .85rem 1.15rem;
-}
-
-.sv-panel.is-sheet.is-tour .sv-tour__title {
-  font-size: 1.1rem;
-}
-
-.sv-panel.is-sheet.is-tour .sv-tour__text {
-  font-size: .9rem;
-  line-height: 1.45;
-}
-
-.sv-panel.is-sheet.is-tour .sv-head {
-  padding-bottom: .25rem;
-}
-
-.sv-panel.is-sheet.is-tour .sv-strip {
-  display: none;
 }
 
 /* ── Voz: micrófono, estado y «Escuchar» ───────────────────────── */
@@ -2807,10 +2678,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  [data-tour-active] {
-    animation: none;
-  }
-
   .sv-mic.is-recording {
     animation: none;
   }

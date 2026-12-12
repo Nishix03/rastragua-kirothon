@@ -116,22 +116,25 @@ describe('voz de Surco en el escenario de práctica', () => {
     const { user, actions } = setup(true);
     await user.click(await screen.findByRole('button', { name: /Abrir Surco, asistente de la consola/ }));
     const input = screen.getByRole('textbox', { name: /Escribe a Surco/ });
-    await user.type(input, `${question}{Enter}`);
+    // Pegar en lugar de teclear letra a letra: lo comprobado es el hilo enviado, no el tecleo, y así la prueba
+    // no roza el límite por defecto de 5 s cuando corre toda la batería.
+    const send = async (text: string) => { await user.click(input); await user.paste(text); await user.keyboard('{Enter}'); };
+    await send(question);
     expect(await screen.findByText('La Parcela 03 tiene agua hace más de 2 días.')).toBeInTheDocument();
     expect(screen.getAllByText(/Respuesta con IA/)).toHaveLength(1);
-    await user.type(input, 'Dame consejos de manejo para mañana{Enter}');
+    await send('Dame consejos de manejo para mañana');
     expect(await screen.findByText('Abre zanjas hacia el dren.')).toBeInTheDocument();
     expect(bodies[0]).toEqual({ message: question, selectedId: 'p01', sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/i) });
     expect(bodies[1]).toMatchObject({ sessionId: bodies[0].sessionId, history: [
       { role: 'user', text: question }, { role: 'assistant', text: expect.stringContaining('Parcela 03') },
     ] });
-    await user.type(input, 'Programa P01{Enter}');
+    await send('Programa P01');
     const confirm = await screen.findByRole('button', { name: 'Confirmar y programar' }, { timeout: 5000 });
     expect(actions.scheduleInspection).not.toHaveBeenCalled();
     expect(network).toHaveBeenCalledTimes(3);
     await user.click(confirm);
     await waitFor(() => expect(actions.scheduleInspection).toHaveBeenCalledWith('p01'));
-  });
+  }, 15_000);
 });
 
 it.each(['¿Cómo se calcula la prioridad?', '¿Qué significa drenaje?', '¿Cuántas inspecciones llevo?', '¿Por qué esta parcela?', '¿Los datos son simulados?'])('consulta Bedrock y ofrece ElevenLabs para %s', async message => {

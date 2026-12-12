@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import AssistantDock from '../src/features/assistant/AssistantDock';
 import type { ConsoleActions, ConsoleSnapshot, SignalLayer } from '../src/features/assistant/types';
 import { TOUR_EVENT, TOUR_KEY, TOUR_STEPS } from '../src/features/assistant/WelcomeTour';
-import { VoiceError, createApiVoice, type VoiceAdapter } from '../src/features/assistant/voice';
+import { createVoice, type VoiceAdapter } from '../src/features/assistant/voice';
 import type { Parcel } from '../src/lib/types';
 
 const LONG = { timeout: 4000 };
@@ -259,31 +259,17 @@ describe('Voz', () => {
   });
 });
 
-describe('Adaptador de voz api', () => {
-  const audio = new Blob(['a'], { type: 'audio/webm' });
-
-  it('envía el audio y devuelve el texto', async () => {
-    const fetcher = vi.fn(async () => new Response(JSON.stringify({ text: 'hola' }), { status: 200 }));
+describe('Adaptador de voz con PUBLIC_VOICE_MODE=api', () => {
+  // El adaptador antiguo llamaba a /v1/assistant/*, que no existe: la voz con API va por /v1/surco/* (surco-voice).
+  it('se desactiva con un aviso y usa la voz local sin llamar a la red', async () => {
+    const fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);
-    await expect(createApiVoice('https://api.example/').transcribe(audio)).resolves.toEqual({ text: 'hola', simulated: false });
-    expect(fetcher).toHaveBeenCalledWith('https://api.example/v1/assistant/transcribe', expect.objectContaining({ method: 'POST', body: audio }));
-  });
-
-  it.each([
-    [429, 'rate'],
-    [500, 'server'],
-  ])('traduce %i a un error accionable (%s) con requestId', async (status, code) => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ code: 'X', message: 'x', requestId: 'req-1' }), { status })));
-    const error = await createApiVoice('https://api.example').transcribe(audio).catch(e => e);
-    expect(error).toBeInstanceOf(VoiceError);
-    expect(error.code).toBe(code);
-    expect(error.requestId).toBe('req-1');
-  });
-
-  it('sin red devuelve un error de conexión', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
-    const error = await createApiVoice('https://api.example').speak('hola').catch(e => e);
-    expect(error).toBeInstanceOf(VoiceError);
-    expect(error.code).toBe('network');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const voice = createVoice({ mode: 'api' });
+    expect(voice.mode).toBe('fixture');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('/v1/surco/'));
+    await expect(voice.transcribe(new Blob(['a'], { type: 'audio/webm' }), { hint: 'hola' })).resolves.toEqual({ text: 'hola', simulated: false });
+    expect(fetcher).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
