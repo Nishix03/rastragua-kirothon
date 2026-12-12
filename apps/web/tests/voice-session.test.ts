@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSurcoApi, parseRetryAfter, SurcoNetworkError, SurcoRequestError } from '../src/features/assistant/surco-api';
 import { encodeWav } from '../src/features/assistant/surco-voice';
 import { describeSurcoError, whenBack } from '../src/features/assistant/voice-errors';
+import { liveVoiceNotice } from '../src/features/assistant/live-voice';
 import { voiceModeKind } from '../src/features/assistant/voice-mode';
 import { createVoiceTools, explicitAnswer, type ProposalOutcome } from '../src/features/assistant/voice-tools';
 import type { ConsoleActions, ConsoleSnapshot } from '../src/features/assistant/types';
@@ -95,6 +96,14 @@ describe('Cliente de Surco v1 (surco-api.ts)', () => {
 describe('Errores accionables (voice-errors.ts)', () => {
   const now = new Date('2026-12-11T10:00:00-05:00');
   const err = (status: number, code?: string, retryAfter?: number) => new SurcoRequestError(status, code, 'req-1', retryAfter);
+
+  it('la conversación distingue el límite diario de una pausa breve sin cambiar de voz', () => {
+    const quota = liveVoiceNotice(err(429, 'DEMO_QUOTA_EXCEEDED', 3600), now);
+    expect(quota).toContain(whenBack(3600, now));
+    expect(quota).toContain('seguir por escrito');
+    expect(liveVoiceNotice(err(429, undefined, 12))).toContain('Espera 12 s');
+    expect(liveVoiceNotice(err(429))).toContain('Espera unos segundos');
+  });
 
   it('cuota de la demo: dice cuándo vuelve y sigue por escrito', () => {
     const f = describeSurcoError(err(429, 'DEMO_QUOTA_EXCEEDED', 9 * 3600), 'chat', now);
