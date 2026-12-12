@@ -357,8 +357,6 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       // teclado del móvil no tape la consola nada más abrir.
       if (!reduced && canAnimate(panel)) {
         panel.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 420, easing: EASE_OUT_EXPO });
-        const inner = panel.querySelector('.sv-panel__inner');
-        if (canAnimate(inner)) inner.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 90, easing: 'ease-out', fill: 'backwards' });
       }
       panel?.focus({ preventScroll: true });
       return;
@@ -375,7 +373,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         { transformOrigin: origin, transform: 'none', opacity: 1 },
       ], { duration: 440, easing: EASE_OUT_EXPO });
       const inner = panel.querySelector('.sv-panel__inner');
-      if (canAnimate(inner)) inner.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 140, easing: EASE_OUT_EXPO, fill: 'backwards' });
+      if (canAnimate(inner)) inner.animate([{ transform: 'translateY(10px)' }, { transform: 'none' }], { duration: 320, delay: 140, easing: EASE_OUT_EXPO, fill: 'backwards' });
       if (ar && canAnimate(avatar)) {
         const dx = from.left + from.width / 2 - (ar.left + ar.width / 2);
         const dy = from.top + from.height / 2 - (ar.top + ar.height / 2);

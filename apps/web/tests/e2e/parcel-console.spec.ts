@@ -200,7 +200,7 @@ test('con el dock de Surco abierto (≥ 1280 px) la consola cede sitio sin solap
   await expect(consoleBox).not.toHaveClass(/is-docked/);
 });
 
-test('las texturas del plano se cargan solo cuando el plano entra en vista', async ({ page, isMobile }) => {
+test('las texturas esperan al reposo en móvil y a la vista del plano en escritorio', async ({ page, isMobile }) => {
   const requested: string[] = [];
   page.on('request', request => { if (request.url().includes('/field/')) requested.push(request.url()); });
   await page.goto('/');
@@ -211,8 +211,15 @@ test('las texturas del plano se cargan solo cuando el plano entra en vista', asy
   await page.evaluate(() => document.fonts.ready.then(() => true));
   await page.waitForTimeout(400);
   expect(requested).toEqual([]);
-  if (isMobile) await showMap(page);
-  else {
+  if (isMobile) {
+    const panel = page.locator('.pc-panel--map');
+    await expect(panel.locator('[data-plot-id="p01"] image')).toHaveAttribute('href', /parcela-maiz-anegada/);
+    await expect(panel).toBeHidden();
+    await expect(panel).toHaveAttribute('inert', '');
+    await expect(panel.locator('.pc-field svg').first()).toHaveCSS('animation-play-state', 'paused');
+    await showMap(page);
+    await expect(panel).not.toHaveAttribute('inert', '');
+  } else {
     await page.locator('#consola').scrollIntoViewIfNeeded();
     await page.locator('.pc-map').scrollIntoViewIfNeeded();
   }
