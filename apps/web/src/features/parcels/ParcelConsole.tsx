@@ -7,7 +7,7 @@ import { type SignalKey, formatTime, inspectionsLabel, plotCode, priorityLabel, 
 import LazyAssistantDock from '../assistant/LazyAssistantDock';
 import type { ConsoleActions, ConsoleSnapshot, SignalLayer } from '../assistant/types';
 import FieldMap from './FieldMap';
-import FieldReportInvite from './FieldReportInvite';
+import FieldReportInvite, { type RefreshOutcome } from './FieldReportInvite';
 import { describeDetails } from './field-report';
 import { prefersReducedMotion } from './motion';
 import { AlertIcon, ArrowIcon, PinIcon, SignalIcon } from './icons';
@@ -168,24 +168,40 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const loadedSession = loaded?.sessionId;
   const scenarioRef = useRef<Scenario | null>(null);
   scenarioRef.current = loaded?.scenario ?? null;
+  // Misma consulta para el sondeo, la vuelta a la pestaña y el botón «Actualizar la cola» de la tarjeta de reporte.
+  const refreshRef = useRef<() => Promise<RefreshOutcome>>(async () => 'busy');
   useEffect(() => {
     if (!loadedApi || !loadedSession) return;
     let busy = false;
-    const timer = window.setInterval(async () => {
-      if (busy || submitting.current || (typeof document !== 'undefined' && document.visibilityState === 'hidden')) return;
+    const refresh = async (): Promise<RefreshOutcome> => {
+      if (busy || submitting.current) return 'busy';
       busy = true;
       try {
         const next = (await loadedApi.getScenario(loadedSession)).data;
         const current = scenarioRef.current;
-        if (!current || JSON.stringify(current) === JSON.stringify(next)) return;
+        if (!current || JSON.stringify(current) === JSON.stringify(next)) return 'same';
         const before = new Map(current.parcels.map(p => [p.id, p.reportedAt]));
         const fresh = next.parcels.find(p => p.reportedAt && p.reportedAt !== before.get(p.id));
         setLoaded(state => state && state.api === loadedApi ? { ...state, scenario: next } : state);
         if (fresh) setReportNotice(`Llegó un reporte de campo de ${fresh.name}: ${priorityLabel[fresh.priority].toLowerCase()}.`);
-      } catch { /* Sin conexión momentánea: se reintenta en el siguiente ciclo. */ }
+        return 'updated';
+      } catch { return 'error'; /* Sin conexión momentánea: se reintenta en el siguiente ciclo. */ }
       finally { busy = false; }
+    };
+    refreshRef.current = refresh;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState !== 'hidden') void refresh();
     }, REPORT_POLL_MS);
-    return () => window.clearInterval(timer);
+    // Al volver a la pestaña de la consola (p. ej. tras enviar el reporte en otra), se consulta enseguida.
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('focus', onVisible);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('focus', onVisible);
+      refreshRef.current = async () => 'busy';
+    };
   }, [loadedApi, loadedSession]);
 
   async function schedule(parcelId: string): Promise<ScheduleOutcome> {
@@ -416,7 +432,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       {/* Plegada, la región viva de la tarjeta no se pinta: el aviso de reporte nuevo se lee aquí. */}
       <p className="pc-report-fold__notice" aria-live="polite">{reportOpen ? '' : reportNotice}</p>
       <div id={ids.report} className="pc-report-fold__body">
-        <FieldReportInvite sessionId={loaded.sessionId} notice={reportNotice} parcels={parcels} />
+        <FieldReportInvite sessionId={loaded.sessionId} notice={reportNotice} parcels={parcels} onRefresh={() => refreshRef.current()} />
       </div>
     </div> : null}
 
