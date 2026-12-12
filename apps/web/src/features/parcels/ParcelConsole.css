@@ -2555,6 +2555,16 @@
     color: var(--pc-baja-ink);
   }
 
+  .pc-peek__close {
+    grid-area: meta;
+    justify-self: end;
+    color: var(--color-ink);
+    font-size: .875rem;
+    font-weight: 650;
+    text-decoration: underline;
+    text-underline-offset: .18em;
+  }
+
   .pc-peek__chevron {
     grid-area: chev;
     width: 1.3rem;
@@ -3741,8 +3751,11 @@
 .pc-locate__arrow { width: 1rem; height: 1rem; }
 @media (max-width: 47.99rem) {
   .parcel-console :is(.pc-reasons-toggle, .pc-views__tab, .pc-layer, .pc-peek) { min-height: 44px; }
-  .parcel-console :is(.pc-item, .pc-layer, .pc-locate, .pc-views__tab, .pc-peek, .pc-cta) {
+  .parcel-console :is(.pc-item, .pc-layer, .pc-locate, .pc-views__tab, .pc-cta) {
     touch-action: manipulation;
+  }
+  /* Las pestañas y la barra inferior ya están fijas. Un margen adicional las desplaza al enfocar. */
+  .parcel-console :is(.pc-item, .pc-layer) {
     scroll-margin-block: calc(var(--pc-head-h, 10rem) + 4rem) calc(var(--pc-actionbar-rest, 8rem) + 1rem);
   }
   .parcel-console :is(.pc-item, .pc-layer, .pc-locate, .pc-views__tab, .pc-peek, .pc-cta):focus-visible {

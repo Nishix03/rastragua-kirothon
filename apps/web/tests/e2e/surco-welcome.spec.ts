@@ -230,3 +230,31 @@ test('si falta la hoja de ilustraciones, la guía conserva el avatar original', 
   await page.getByRole('button', { name: 'Siguiente' }).click();
   await expect(guide(page).locator('.sv-avatar__img.is-shown')).toBeVisible();
 });
+
+test('Siguiente conserva contraste tras pulsar y pasar el puntero en tema oscuro', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('rastragua.theme', 'dark'));
+  await toConsole(page);
+  const next = guide(page).getByRole('button', { name: 'Siguiente' });
+  await next.click();
+  await next.click();
+  await expect(guide(page)).toContainText('El plano muestra las señales');
+  await next.hover();
+  await expect(next).toBeEnabled();
+  await expect.poll(() => next.evaluate(el => {
+    const css = getComputedStyle(el);
+    const canvas = document.createElement('canvas').getContext('2d')!;
+    const luminance = (color: string) => {
+      canvas.fillStyle = color;
+      canvas.fillRect(0, 0, 1, 1);
+      const [r, g, b] = Array.from(canvas.getImageData(0, 0, 1, 1).data).map(n => {
+        const v = n / 255;
+        return v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4;
+      });
+      return .2126 * r + .7152 * g + .0722 * b;
+    };
+    const a = luminance(css.color), b = luminance(css.backgroundColor);
+    return (Math.max(a, b) + .05) / (Math.min(a, b) + .05);
+  })).toBeGreaterThanOrEqual(4.5);
+  await next.click();
+  await expect(guide(page)).toContainText('La ficha explica el porqué');
+});
