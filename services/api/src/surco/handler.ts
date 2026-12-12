@@ -16,7 +16,8 @@ import type {
 import { buildSessionScenario } from "../domain/catalog";
 import { isValidUuidV4 } from "../domain/validation";
 import { DynamoRepo } from "../infra/DynamoRepo";
-import { createDemoQuota, DemoQuotaExceeded, type ConsumeDemoQuota, type SurcoRoute } from "./demo-quota";
+import { presentationAuth, presentationKey, type Presentation } from "./presentation";
+import { activeWindow, quotaReader, type PresentationAccess, createDemoQuota, DemoQuotaExceeded, type ConsumeDemoQuota, type SurcoRoute } from "./demo-quota";
 import {
   getElevenLabsKey, invokeRuntime, MAX_SPEECH_TEXT, SurcoUnavailable, synthesize, transcribe,
   type SurcoContext, type SurcoTurn,
@@ -42,13 +43,14 @@ interface SurcoDependencies {
   synthesize: typeof synthesize;
   hasSpeechVoice(): boolean;
   now(): number;
-  demo?: { allowedOrigins: readonly string[]; consumeQuota: ConsumeDemoQuota };
+  demo?: { allowedOrigins: readonly string[]; consumeQuota: ConsumeDemoQuota; presentation?: Presentation };
 }
 
-const routes = new Map<string, { kind: SurcoRoute; demo: boolean }>([
+const routes = new Map<string, { kind: SurcoRoute | "quota"; demo: boolean }>([
   ["POST /v1/surco/chat", { kind: "chat", demo: false }],
   ["POST /v1/surco/transcribe", { kind: "transcribe", demo: false }],
   ["POST /v1/surco/speech", { kind: "speech", demo: false }],
+  ["POST /v1/surco/demo/quota", { kind: "quota", demo: true }],
   ["POST /v1/surco/demo/chat", { kind: "chat", demo: true }],
   ["POST /v1/surco/demo/transcribe", { kind: "transcribe", demo: true }],
   ["POST /v1/surco/demo/speech", { kind: "speech", demo: true }],
@@ -133,9 +135,10 @@ function demoPrincipal(event: SurcoEvent, allowedOrigins: readonly string[]) {
   return { id, sourceIp, allowsSession: (sessionId: string) => isValidUuidV4(sessionId) };
 }
 
-async function useDemoQuota(consume: ConsumeDemoQuota, route: SurcoRoute, ip: string, now: number) {
+async function useDemoQuota(consume: ConsumeDemoQuota, route: SurcoRoute, ip: string, now: number, access?: PresentationAccess) {
   try {
-    await consume(route, ip, now);
+    if (access) await consume(route, ip, now, access);
+    else await consume(route, ip, now);
   } catch (error) {
     if (error instanceof DemoQuotaExceeded) {
       throw new RequestError(429, "DEMO_QUOTA_EXCEEDED", "Se alcanzó el límite diario de la demo de Surco", error.retryAfterSeconds);
@@ -254,7 +257,24 @@ export function createSurcoHandler(deps: SurcoDependencies) {
       const maxAudioBytes = route.demo ? MAX_DEMO_AUDIO_BYTES : MAX_AUDIO_BYTES;
       const maxSpeechText = route.demo ? MAX_DEMO_SPEECH_TEXT : MAX_SPEECH_TEXT;
       const body = payload(event, route.kind === "transcribe" ? Math.ceil(maxAudioBytes / 3) * 4 + 1024 : 32 * 1024);
-      const takeQuota = () => demo && browser && useDemoQuota(demo.consumeQuota, route.kind, browser.sourceIp, deps.now());
+      const config = demo?.presentation;
+      const now = deps.now();
+      const authorization = Object.entries(event.headers ?? {}).find(([k]) => k.toLowerCase() === 'authorization')?.[1];
+      const password = route.kind === 'quota' ? body.password : undefined;
+      const auth = config && browser
+        ? await presentationAuth(config, now, caller.id, authorization, password).catch(() => { throw new SurcoUnavailable(); })
+        : { presenter: false };
+      const access = activeWindow(now, config?.window) ? { ...config.window, presenter: auth.presenter } : undefined;
+      if ((password !== undefined || (authorization && access)) && !auth.presenter) {
+        throw new RequestError(401, "PRESENTER_DENIED", "Acceso de presentador inválido o fuera de horario");
+      }
+      const kind = route.kind;
+      if (kind === 'quota') {
+        if (!config || !browser) throw new SurcoUnavailable();
+        const quotas = await config.read(browser.sourceIp, now, access).catch(() => { throw new SurcoUnavailable(); });
+        return json(200, { now, active: !!access, start: config.window?.start, end: config.window?.end, ...auth, quotas });
+      }
+      const takeQuota = () => demo && browser && useDemoQuota(demo.consumeQuota, kind, browser.sourceIp, deps.now(), access);
 
       if (route.kind === "chat") {
         const message = typeof body.message === "string" ? body.message.trim() : "";
@@ -373,6 +393,8 @@ export function createSurcoHandler(deps: SurcoDependencies) {
 let repo: DynamoRepo | undefined;
 const demoQuotaTable = process.env.SURCO_DEMO_QUOTA_TABLE;
 const allowedDemoOrigins = (process.env.SURCO_DEMO_ORIGINS ?? "").split(",").map(value => value.trim()).filter(Boolean);
+const start = Number(process.env.SURCO_PRESENTATION_START);
+const end = Number(process.env.SURCO_PRESENTATION_END);
 const handleSurco = createSurcoHandler({
   async readContext(sessionId, includeReporter = false) {
     const tableName = process.env.INSPECTIONS_TABLE_NAME;
@@ -389,7 +411,13 @@ const handleSurco = createSurcoHandler({
   hasSpeechVoice: () => Boolean(process.env.ELEVENLABS_VOICE_ID),
   now: Date.now,
   demo: demoQuotaTable && allowedDemoOrigins.length
-    ? { allowedOrigins: allowedDemoOrigins, consumeQuota: createDemoQuota(demoQuotaTable) }
+    ? { allowedOrigins: allowedDemoOrigins, consumeQuota: createDemoQuota(demoQuotaTable),
+      presentation: {
+        window: start > 0 && end > start ? { start, end } : undefined,
+        read: quotaReader(demoQuotaTable),
+        key: presentationKey(process.env.SURCO_PRESENTATION_SECRET_ARN),
+      },
+    }
     : undefined,
 });
 

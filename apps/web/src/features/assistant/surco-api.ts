@@ -1,13 +1,10 @@
+import { demoHeaders, quotaChanged } from './presentation';
 import { validateActions, type Action } from '../../../../../services/api/src/surco/actions';
 // Cliente de las rutas de demo de Surco. Contrato en contracts/surco-actions-v1.md.
 import { selectedZone } from '../../lib/rain-location';
 
 export const MAX_SURCO_MESSAGE = 1200;
 const MAX_SPEECH_TEXT = 1800;
-const CLIENT_KEY = 'rastragua.surco.client';
-const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-let temporaryClientId: string | undefined;
-
 export interface SurcoAnswer { text: string; speechToken?: string }
 export type SurcoSpeech = Required<SurcoAnswer>;
 
@@ -71,16 +68,6 @@ export function parseRetryAfter(value: string | null, now = Date.now()): number 
 
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
-function clientId() {
-  try {
-    const saved = localStorage.getItem(CLIENT_KEY);
-    if (saved && uuidV4.test(saved)) return saved;
-  } catch { /* El navegador puede bloquear localStorage. */ }
-  const id = temporaryClientId ??= crypto.randomUUID();
-  try { localStorage.setItem(CLIENT_KEY, id); } catch { /* Reutiliza el identificador en esta página. */ }
-  return id;
-}
-
 /** Quita marcas de Markdown que se verían o se leerían literales (**negrita**, # títulos, listas). */
 export function plainText(value: string): string {
   return value
@@ -100,7 +87,8 @@ export function createSurcoApi(baseUrl: string) {
     try {
       request = await fetch(`${base}/${path}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Surco-Client': clientId() },
+        headers: demoHeaders(base),
+        redirect: 'error',
         body: JSON.stringify(body),
         signal: AbortSignal.any([signal, timeout.signal]),
       });
@@ -109,6 +97,7 @@ export function createSurcoApi(baseUrl: string) {
     } finally {
       clearTimeout(timer);
     }
+    quotaChanged(base, request.status);
     if (!request.ok) {
       let code: string | undefined;
       let requestId = request.headers.get('X-Request-Id') ?? undefined;

@@ -6,6 +6,7 @@ import '../styles/surfaces.css';
 import '../styles/brand.css';
 import '../styles/settings.css';
 import BrandMark from './BrandMark.astro';
+import Presentation from '../components/Presentation.astro';
 import CreditsPanel from '../components/CreditsPanel.astro';
 
 interface Props {
@@ -220,6 +221,7 @@ const og = {
           ))}
         </fieldset>
 
+        {Astro.url.pathname === '/' && import.meta.env.PUBLIC_SURCO_API_BASE_URL && <Presentation />}
         <div class="settings__group settings__links">
           <button type="button" class="settings__action" data-settings-tour>
             <span class="settings__action-name">Ver la guía otra vez</span>

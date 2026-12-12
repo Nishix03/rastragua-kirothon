@@ -19,3 +19,11 @@ Ejemplo de respuesta
 Si hay una sola inspección se puede devolver también `suggestedAction`. El cliente prefiere la lista cuando está presente. Ningún permiso se deduce del historial ni de la respuesta del modelo. Las acciones de interfaz sugeridas por el modelo se ofrecen como opciones de la consola.
 
 `forecast: true` en la petición indica una solicitud explícita de pronóstico de lluvia con `message` y `point` opcional. Solo se acepta si el mensaje pide una predicción. La respuesta incluye `forecast: true` y, si hay datos, `weatherAt` en hora de Lima y `weatherPlace`. El servidor genera y firma el parte con Open-Meteo. Esta ruta no genera acciones. La ausencia de la marca en la respuesta permite detectar versiones anteriores.
+
+## Cuotas de la demo pública
+
+`POST /v1/surco/demo/quota` usa el origen autorizado y `X-Surco-Client` de la demo. Envía `{}` para consultar o `{"password":"<clave de presentación>"}` para entrar durante el evento. Nunca registres el cuerpo ni el encabezado de autorización. La consulta no descuenta solicitudes de conversación.
+
+La respuesta incluye `now`, `active`, `presenter`, el horario opcional `start` y `end` (milisegundos Unix, fin exclusivo), y `quotas` con una fila por `route` (chat, transcribe, speech). Cada fila contiene `ipLimit`, `ipLeft`, `globalLimit`, `globalLeft`, el mínimo disponible `left`, `alert` (0, 80 o 95) y `resetAt` en milisegundos.
+
+El acceso correcto devuelve también `token` para `Authorization: Bearer <token>` en estas cuatro rutas de demo. Se vincula al cliente, IP y horario. Un acceso inválido durante el evento devuelve 401. Al terminar, se ignora el permiso y vuelve la cuota habitual. El agotamiento devuelve 429. Consulta los [límites y operación](../docs/demo/paso%20a%20paso.md).

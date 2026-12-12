@@ -1,0 +1,169 @@
+<details class="settings__group presentation" data-presentation>
+  <summary class="settings__action">
+    <span class="settings__action-name">Modo presentación</span>
+    <span class="settings__hint" data-mode>Horario, acceso y solicitudes de Surco</span>
+  </summary>
+  <div class="budget">
+    <p data-schedule></p>
+    <div data-counters></div>
+    <p class="settings__hint">Cuenta cada servicio por separado. Una conversación por voz puede usar los tres. El saldo efectivo es el menor entre tu red y toda la demo.</p>
+    <form hidden>
+      <label for="presenter-password">Clave de presentador</label>
+      <input id="presenter-password" type="password" autocomplete="off" required maxlength="128" spellcheck="false" />
+      <button type="submit">Entrar como presentador</button>
+    </form>
+    <button type="button" data-exit hidden>Salir del modo presentador</button>
+    <button type="button" data-refresh>Actualizar saldos</button>
+    <p role="status" data-status></p>
+  </div>
+</details>
+<script>
+  import { demoHeaders, readQuota, signOut, type Quotas } from '../features/assistant/presentation';
+
+  const root = document.querySelector<HTMLDetailsElement>('[data-presentation]');
+  if (root) setup(root);
+
+  function setup(root: HTMLDetailsElement) {
+    const base = (import.meta.env.PUBLIC_SURCO_API_BASE_URL ?? '').trim().replace(/\/+$/, '') + '/v1/surco/demo';
+    const form = root.querySelector('form')!;
+    const input = form.querySelector('input')!;
+    const status = root.querySelector<HTMLElement>('[data-status]')!;
+    const mode = root.querySelector<HTMLElement>('[data-mode]')!;
+    const schedule = root.querySelector<HTMLElement>('[data-schedule]')!;
+    const list = root.querySelector<HTMLElement>('[data-counters]')!;
+    const exit = root.querySelector<HTMLButtonElement>('[data-exit]')!;
+    const labels = { chat: 'Chat', transcribe: 'Transcripción', speech: 'Lectura en voz alta' };
+    const date = (n: number) => new Intl.DateTimeFormat('es-PE', {
+      timeZone: 'America/Lima', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    }).format(n);
+    const toast = document.createElement('div');
+    toast.className = 'presentation-toast';
+    toast.setAttribute('role', 'status');
+    document.body.append(toast);
+    let timer = 0, expiry = 0, hint = 0, poll = 0;
+    let pending: AbortController | undefined;
+    let authenticating = false;
+    const warned = new Set<string>();
+
+    function render(data: Quotas) {
+      mode.textContent = data.presenter ? 'Presentador · Reserva habilitada' : data.active ? 'Evento activo · Público' : 'Cuotas habituales';
+      const hours = data.start && data.end && data.end > data.now
+        ? `Evento del ${date(data.start)} al ${date(data.end)} (Perú).` : 'No hay un evento pendiente.';
+      schedule.textContent = hours + (data.active
+        ? data.presenter ? ' El permiso termina al salir, recargar o finalizar el evento.' : ' El último 20 % está reservado. Los saldos públicos excluyen esa reserva.'
+        : '');
+      form.hidden = !data.active || data.presenter;
+      exit.hidden = !data.presenter;
+      const warnings: string[] = [];
+      const notices: string[] = [];
+      list.replaceChildren();
+      for (const q of data.quotas) {
+        const row = document.createElement('div');
+        const label = document.createElement('strong');
+        label.textContent = `${labels[q.route]} · ${q.left} disponibles`;
+        const bar = document.createElement('progress');
+        bar.max = 100;
+        bar.value = 100 * (1 - Math.min(q.ipLeft / q.ipLimit, q.globalLeft / q.globalLimit));
+        bar.setAttribute('aria-label', 'Consumo de ' + labels[q.route]);
+        const detail = document.createElement('small');
+        detail.textContent = `Tu red ${q.ipLeft}/${q.ipLimit} · Global ${q.globalLeft}/${q.globalLimit}`;
+        row.append(label, bar, detail);
+        list.append(row);
+        if (q.alert) {
+          const message = q.left === 0 ? `${labels[q.route]} sin saldo.` : `${labels[q.route]} al ${Math.floor(bar.value + 1e-8)} %. Quedan ${q.left}.`;
+          row.dataset.alert = String(q.alert);
+          warnings.push(message);
+          const key = [data.presenter, q.resetAt, q.route, q.left ? q.alert : 100].join('-');
+          if (!warned.has(key)) notices.push(message);
+          warned.add(key);
+        }
+      }
+      status.textContent = [...warnings, 'Próximo cambio de cuota ' + date(data.quotas[0].resetAt) + ' (Perú).'].join(' ');
+      if (!warnings.length) toast.textContent = '';
+      if (notices.length && !(root.open && root.closest('dialog')?.open)) {
+        toast.textContent = notices.join(' ');
+        clearTimeout(hint);
+        hint = window.setTimeout(() => toast.textContent = '', 9000);
+      }
+      clearTimeout(expiry);
+      const next = data.start && data.start > data.now ? Math.min(data.start, data.quotas[0].resetAt) : data.quotas[0].resetAt;
+      expiry = window.setTimeout(() => void refresh(), Math.max(1000, next - data.now + 300));
+    }
+
+    async function refresh(password?: string) {
+      if (pending && !password) return;
+      authenticating = !!password;
+      pending?.abort();
+      const controller = pending = new AbortController();
+      root.setAttribute('aria-busy', 'true');
+      try {
+        const data = await readQuota(base, controller.signal, password);
+        render(data);
+        if (password && data.presenter) exit.focus();
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        status.textContent = e instanceof Error && e.name === 'Error' ? e.message : 'No se pudo actualizar el saldo. Vuelve a intentarlo.';
+        if (password) input.focus();
+        if (!exit.hidden && !demoHeaders(base).Authorization) {
+          exit.hidden = true; form.hidden = false; mode.textContent = 'Acceso de presentador cerrado';
+          list.replaceChildren();
+        }
+      } finally {
+        if (pending === controller) {
+          pending = undefined; authenticating = false;
+          root.removeAttribute('aria-busy');
+        }
+      }
+    }
+
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      const password = input.value.trim();
+      input.value = '';
+      if (password) void refresh(password);
+    });
+    exit.addEventListener('click', () => {
+      pending?.abort(); pending = undefined;
+      signOut(); exit.hidden = true; form.hidden = false;
+      list.replaceChildren(); mode.textContent = 'Acceso de presentador cerrado';
+      input.focus(); void refresh();
+    });
+    root.querySelector('[data-refresh]')!.addEventListener('click', () => void refresh());
+    root.addEventListener('toggle', () => {
+      clearInterval(poll);
+      if (!root.open) { input.value = ''; return; }
+      void refresh();
+      poll = window.setInterval(() => {
+        if (root.closest('dialog')?.open && !document.hidden) void refresh();
+      }, 30000);
+    });
+    root.closest('dialog')?.addEventListener('close', () => {
+      root.open = false;
+      input.value = '';
+      if (authenticating) pending?.abort();
+    });
+    window.addEventListener('surco-quota', e => {
+      if ((e as CustomEvent).detail !== base) return;
+      clearTimeout(timer);
+      timer = window.setTimeout(() => void refresh(), 600);
+    });
+  }
+</script>
+<style>
+  .budget { padding: .6rem .85rem; font-size: .9rem; line-height: 1.4; }
+  .budget p { margin: .55rem 0; }
+  .budget [data-counters] { display: grid; gap: .85rem; margin: .85rem 0; }
+  .budget :global(progress) { display: block; width: 100%; height: .65rem; accent-color: var(--color-water); }
+  .budget :global([data-alert] progress) { accent-color: var(--color-earth); }
+  .budget :global(small) { font-family: var(--font-mono); }
+  .budget input, .budget button { width: 100%; min-height: 44px; border-radius: .8rem; margin: .3rem 0; border: 1px solid currentColor; color: inherit; background: transparent; font: inherit; padding: .5rem; }
+  .budget input { font-size: 1rem; }
+  .budget button { cursor: pointer; font-weight: 650; }
+  .budget button[type=submit] { background: var(--color-ink); color: var(--color-paper-light); }
+  .budget :focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+  :global(.presentation-toast:not(:empty)) {
+    position: fixed; top: max(1rem, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
+    z-index: 9999; max-width: 30rem; width: calc(100% - 2rem); border-radius: 1rem; padding: .9rem;
+    background: var(--color-ink); color: var(--color-paper-light); pointer-events: none;
+  }
+</style>
