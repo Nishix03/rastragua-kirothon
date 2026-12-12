@@ -1,5 +1,5 @@
 /**
- * Equipo KiroLab USAT: fuente única para la sección Equipo de la portada y el panel de Créditos (Requirement 13.2).
+ * Equipo KiroLab USAT: fuente única del panel de Créditos (la portada ya no tiene sección Equipo) (Requirement 13.2).
  * Cada ficha tiene un rol (texto), un acento de color (`tone`) y un icono propio del rol.
  * Enlaces tomados de la rama pierovelezzz/tarjetas-equipo.
  */
