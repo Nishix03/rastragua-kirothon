@@ -189,7 +189,7 @@ test('mover a Surco no desplaza el plano ni la ficha', async ({ page, isMobile }
   const consoleBox = page.locator('.parcel-console');
   const initial = (await consoleBox.boundingBox())!;
   await launcher.click();
-  await page.getByRole('button', { name: 'Usar chat flotante' }).click();
+  await expect(page.locator('html')).toHaveAttribute('data-surco', 'floating');
   await page.locator('.sv-head__name').hover();
   await page.mouse.down();
   await page.mouse.move(200, 120, { steps: 5 });
