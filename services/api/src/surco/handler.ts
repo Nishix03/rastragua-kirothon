@@ -11,7 +11,7 @@ import { DynamoRepo } from "../infra/DynamoRepo";
 import { createDemoQuota, DemoQuotaExceeded, type ConsumeDemoQuota, type SurcoRoute } from "./demo-quota";
 import {
   getElevenLabsKey, invokeRuntime, MAX_SPEECH_TEXT, SurcoUnavailable, synthesize, transcribe,
-  type SurcoContext,
+  type SurcoContext, type SurcoTurn,
 } from "./providers";
 
 export interface SurcoEvent {
@@ -48,13 +48,15 @@ const routes = new Map<string, { kind: SurcoRoute; demo: boolean }>([
 const MAX_MESSAGE = 1200;
 const MAX_CHAT_ANSWER = 4000;
 const MAX_AUDIO_BYTES = 1_000_000;
-const MAX_DEMO_SPEECH_TEXT = 1000;
+const MAX_DEMO_SPEECH_TEXT = MAX_SPEECH_TEXT;
 const WAV_HEADER_BYTES = 44;
 const WAV_SAMPLE_RATE = 16_000;
 const WAV_BYTES_PER_SAMPLE = 2;
 const DEMO_AUDIO_SECONDS = 15;
 const MAX_DEMO_AUDIO_BYTES = WAV_HEADER_BYTES + WAV_SAMPLE_RATE * WAV_BYTES_PER_SAMPLE * DEMO_AUDIO_SECONDS;
 const speechTokenTtl = 5 * 60;
+const MAX_HISTORY_TURNS = 6;
+const MAX_HISTORY_TEXT = 600;
 const formats = new Map([
   ["audio/webm", "webm"],
   ["audio/ogg", "ogg"],
@@ -118,7 +120,9 @@ function demoPrincipal(event: SurcoEvent, allowedOrigins: readonly string[]) {
     throw new RequestError(400, "INVALID_DEMO_CLIENT", "Falta un identificador válido del navegador");
   }
   const id = createHash("sha256").update(JSON.stringify(["surco-demo", sourceIp, clientId.toLowerCase()])).digest("hex");
-  return { id, sourceIp, allowsSession: () => false };
+  // El sessionId de Rastragua es un UUID aleatorio que ya da lectura pública de su escenario
+  // (GET /v1/sessions/{sessionId}/scenario). Conversar sobre él no expone nada nuevo.
+  return { id, sourceIp, allowsSession: (sessionId: string) => isValidUuidV4(sessionId) };
 }
 
 async function useDemoQuota(consume: ConsumeDemoQuota, route: SurcoRoute, ip: string, now: number) {
@@ -130,6 +134,37 @@ async function useDemoQuota(consume: ConsumeDemoQuota, route: SurcoRoute, ip: st
     }
     throw new RequestError(503, "DEMO_QUOTA_UNAVAILABLE", "La demo de Surco está ocupada. Inténtalo en unos segundos", 5);
   }
+}
+
+/** Últimos turnos de la conversación del propio navegador. Solo texto: el contexto lo arma el servidor. */
+function readHistory(value: unknown): SurcoTurn[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_HISTORY_TURNS) {
+    throw new RequestError(400, "INVALID_HISTORY", "El historial debe tener como máximo 6 turnos");
+  }
+  return value.map(turn => {
+    const entry = turn as Record<string, unknown> | null;
+    const role = entry?.role;
+    const text = typeof entry?.text === "string" ? entry.text.trim() : "";
+    if ((role !== "user" && role !== "assistant") || !text || text.length > MAX_HISTORY_TEXT ||
+      Object.keys(entry ?? {}).length !== 2) {
+      throw new RequestError(400, "INVALID_HISTORY", "Cada turno lleva role (user o assistant) y text de hasta 600 caracteres");
+    }
+    return { role, text };
+  });
+}
+
+/** Texto para la interfaz y la voz: sin marcas de Markdown que se leerían literales. */
+export function plainText(value: string): string {
+  return value
+    .replace(/\*\*(.+?)\*\*/gs, "$1")
+    .replace(/__(.+?)__/gs, "$1")
+    .replace(/(^|\s)\*(\S[^*\n]*?)\*(?=\s|[.,;:!?]|$)/g, "$1$2")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/^\s*[-*]\s+/gm, "• ")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
 }
 
 function signSpeech(key: string, callerId: string, text: string, expiresAt: number): Buffer {
@@ -207,10 +242,7 @@ export function createSurcoHandler(deps: SurcoDependencies) {
       const caller = browser ?? principal(event);
       const maxAudioBytes = route.demo ? MAX_DEMO_AUDIO_BYTES : MAX_AUDIO_BYTES;
       const maxSpeechText = route.demo ? MAX_DEMO_SPEECH_TEXT : MAX_SPEECH_TEXT;
-      const body = payload(event, route.kind === "transcribe" ? Math.ceil(maxAudioBytes / 3) * 4 + 1024 : 16 * 1024);
-      if (browser && body.sessionId !== undefined) {
-        throw new RequestError(403, "SESSION_FORBIDDEN", "La demo de Surco usa el escenario público");
-      }
+      const body = payload(event, route.kind === "transcribe" ? Math.ceil(maxAudioBytes / 3) * 4 + 1024 : 32 * 1024);
       const takeQuota = () => demo && browser && useDemoQuota(demo.consumeQuota, route.kind, browser.sourceIp, deps.now());
 
       if (route.kind === "chat") {
@@ -229,13 +261,20 @@ export function createSurcoHandler(deps: SurcoDependencies) {
           }
         }
 
+        const history = readHistory(body.history);
         await takeQuota();
         const runtimeSessionId = createHash("sha256").update(JSON.stringify([caller.id, sessionId ?? null])).digest("hex");
         const keyPromise = deps.hasSpeechVoice() ? deps.getVoiceKey().catch(() => undefined) : undefined;
         const context = sessionId
           ? await deps.readContext(sessionId)
           : { scenario: buildSessionScenario([]), inspections: [] };
-        const text = (await deps.invokeRuntime(runtimeSessionId, message, context)).trim();
+        const selectedId = body.selectedId;
+        const selection = typeof selectedId === "string" && /^p0[1-3]$/.test(selectedId)
+          ? { ...context, selectedId } : context;
+        const response = plainText(await deps.invokeRuntime(runtimeSessionId, message, selection, history));
+        const text = route.demo && response.length > maxSpeechText
+          ? response.slice(0, maxSpeechText - 1).replace(/\s+\S*$/, "").trimEnd() + "…"
+          : response;
         if (!text || text.length > MAX_CHAT_ANSWER) throw new Error("Respuesta de Surco fuera del límite");
         const key = text.length <= maxSpeechText ? await keyPromise : undefined;
         const speechToken = key ? issueSpeechToken(key, caller.id, text, deps.now()) : undefined;

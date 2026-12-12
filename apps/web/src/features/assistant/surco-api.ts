@@ -5,6 +5,17 @@ const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 let temporaryClientId: string | undefined;
 
 export interface SurcoAnswer { text: string; speechToken?: string }
+/** Turno previo de la conversación. El servidor arma el contexto de parcelas; esto es solo el hilo. */
+export interface SurcoTurn { role: 'user' | 'assistant'; text: string }
+export const MAX_HISTORY_TURNS = 6;
+export const MAX_HISTORY_TEXT = 600;
+/** Últimos turnos válidos para el backend, recortados a su límite. */
+export function historyFor(turns: SurcoTurn[]): SurcoTurn[] {
+  return turns
+    .map(turn => ({ role: turn.role, text: turn.text.replace(/\s+/g, ' ').trim().slice(0, MAX_HISTORY_TEXT) }))
+    .filter(turn => turn.text)
+    .slice(-MAX_HISTORY_TURNS);
+}
 
 export class SurcoRequestError extends Error {
   constructor(public readonly status: number) { super('Surco no pudo completar la solicitud.'); }
@@ -20,6 +31,16 @@ function clientId() {
   return id;
 }
 
+/** Quita marcas de Markdown que se verían o se leerían literales (**negrita**, # títulos, listas). */
+export function plainText(value: string): string {
+  return value
+    .replace(/\*\*(.+?)\*\*/gs, '$1')
+    .replace(/__(.+?)__/gs, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^\s*[-*]\s+/gm, '• ')
+    .replace(/`([^`]+)`/g, '$1')
+    .trim();
+}
 export function createSurcoApi(baseUrl: string) {
   const base = `${baseUrl.replace(/\/+$/, '')}/v1/surco/demo`;
   async function post(path: 'chat' | 'transcribe' | 'speech', body: object, signal: AbortSignal) {
@@ -34,10 +55,14 @@ export function createSurcoApi(baseUrl: string) {
   }
 
   return {
-    async chat(message: string, signal: AbortSignal): Promise<SurcoAnswer> {
-      const { text, speechToken } = await (await post('chat', { message }, signal)).json();
+    async chat(message: string, signal: AbortSignal, options: { sessionId?: string; selectedId?: string; history?: SurcoTurn[] } = {}): Promise<SurcoAnswer> {
+      const history = historyFor(options.history ?? []);
+      const body = { message, ...(options.selectedId ? { selectedId: options.selectedId } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}), ...(history.length ? { history } : {}) };
+      const { text, speechToken } = await (await post('chat', body, signal)).json();
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_SPEECH_TEXT) throw new Error('Respuesta inválida.');
-      return { text, speechToken: typeof speechToken === 'string' && speechToken ? speechToken : undefined };
+      // La firma de voz corresponde exactamente al texto normalizado por el servidor.
+      const token = typeof speechToken === 'string' && speechToken ? speechToken : undefined;
+      return { text: token ? text : plainText(text), speechToken: token };
     },
     async transcribe(audioBase64: string, signal: AbortSignal): Promise<string> {
       const { text } = await (await post('transcribe', { audioBase64, mimeType: 'audio/wav' }, signal)).json();

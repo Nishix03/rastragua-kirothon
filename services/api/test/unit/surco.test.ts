@@ -73,7 +73,7 @@ describe("API de Surco", () => {
     chat.requestContext.authorizer!.jwt!.claims["custom:surco_session_id"] = sessionId;
     expect((await handle(chat)).statusCode).toBe(200);
     expect(deps.readContext).toHaveBeenCalledWith(sessionId);
-    expect(deps.invokeRuntime).toHaveBeenLastCalledWith(expect.any(String), "¿Qué inspecciones hay?", context);
+    expect(deps.invokeRuntime).toHaveBeenLastCalledWith(expect.any(String), "¿Qué inspecciones hay?", context, []);
 
     chat.requestContext.authorizer = { iam: {
       accountId: "111111111111", accessKey: "", callerId: "", cognitoIdentity: null, principalOrgId: "",

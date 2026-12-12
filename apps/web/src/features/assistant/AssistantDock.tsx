@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { BlockView, ConfirmCard, PlanCard, RunOutcome, type BlockEnv } from './blocks';
-import { findParcels, normalize, respond, suggestionsFor, type Procedure, type Reply, type RevealTarget } from './engine';
+import { respond, suggestionsFor, type Procedure, type RevealTarget } from './engine';
 import { ASSISTANT_NAME, layerLabel, plotCode, priorityShort, ruleClause, signals } from './knowledge';
 import { latencyFor, sleep, type Message, type Run, type ScheduleResult, type Step } from './run';
 import { SurcoAvatar, type AvatarMood } from './SurcoAvatar';
-import { createSurcoApi, MAX_SURCO_MESSAGE, type SurcoAnswer } from './surco-api';
+import { createSurcoApi, MAX_SURCO_MESSAGE, type SurcoAnswer, type SurcoTurn } from './surco-api';
+import { getSessionId } from '../../lib/parcel-api';
 import type { AssistantDockProps, ConsoleSnapshot, SignalLayer } from './types';
 import { TOUR_STEPS, TourCard, markTourDone, tourDone, useTourHighlight } from './WelcomeTour';
 import { ListenButton, MicButton, VoiceStatus, speakableText, useListen, useVoiceInput } from './VoiceControls';
@@ -55,17 +56,10 @@ function isEditable(target: EventTarget | null): boolean {
 
 const canAnimate = (el: Element | null): el is HTMLElement => !!el && typeof (el as HTMLElement).animate === 'function';
 
-function canAskAgent(message: string, reply: Reply, snapshot: ConsoleSnapshot | null) {
-  if (!snapshot || reply.procedure) return false;
-  if (reply.intent === 'help') return true;
-  if (reply.intent === 'fallback') {
-    return !/\b(report\w*|sesion|seleccionad\w*|programad\w*|pendient\w*|actualiz\w*)\b/.test(normalize(message));
-  }
-  // La API pública solo ve el escenario base y no conoce la selección ni el trabajo de la sesión.
-  if (snapshot.scheduledIds.length > 0 || snapshot.parcels.some(parcel => parcel.reportedAt)) return false;
-  if (reply.intent === 'first') return true;
-  if (reply.intent === 'compare') return findParcels(message, snapshot.parcels).length >= 2;
-  return reply.intent === 'why' && findParcels(message, snapshot.parcels).length > 0;
+/** Sesión de la consola en modo live; el backend lee sus reportes e inspecciones. */
+function sessionFor(snapshot: ConsoleSnapshot | null): string | undefined {
+  if (snapshot?.mode !== 'live') return undefined;
+  try { return getSessionId(); } catch { return undefined; }
 }
 export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMount = null, startInView = false, onReady, voice: voiceProp }: AssistantDockProps & DeferredDockOptions) {
   const surcoApi = useMemo(() => apiBaseUrl ? createSurcoApi(apiBaseUrl) : null, [apiBaseUrl]);
@@ -124,6 +118,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   const autoUntil = useRef(0);
   const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
   const question = useRef<AbortController | null>(null);
+  // Hilo de la conversación para el backend: lo que se dijo antes de la pregunta actual.
+  const historyRef = useRef<SurcoTurn[]>([]);
   const microphone = useSurcoMicrophone(surcoApi, transcript => {
     setDraft(current => `${current.trim() ? `${current.trimEnd()} ` : ''}${transcript}`.slice(0, MAX_SURCO_MESSAGE));
     inputRef.current?.focus();
@@ -134,6 +130,11 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
 
   snapRef.current = snapshot;
   actionsRef.current = actions;
+  historyRef.current = messages.slice(-6).flatMap((m): SurcoTurn[] => {
+    if (m.role === 'user') return [{ role: 'user', text: m.text }];
+    const first = m.blocks.find(b => b.type === 'text');
+    return first && first.type === 'text' ? [{ role: 'assistant', text: first.text }] : [];
+  });
   const nextId = (prefix: string) => `${prefix}-${++seq.current}`;
 
   useEffect(() => { setMounted(true); alive.current = true; return () => { alive.current = false; }; }, []);
@@ -652,23 +653,14 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     setThinking(true);
     try {
       let answer: SurcoAnswer | undefined;
-      const initial = respond(text, snapRef.current);
-      if (surcoApi && text.length <= MAX_SURCO_MESSAGE && canAskAgent(text, initial, snapRef.current)) {
-        try { answer = await surcoApi.chat(text, request.signal); }
+      if (surcoApi && text.length <= MAX_SURCO_MESSAGE) {
+        try { answer = await surcoApi.chat(text, request.signal, { sessionId: sessionFor(snapRef.current), selectedId: snapRef.current?.selectedId ?? undefined, history: historyRef.current }); }
         catch {
           if (!request.signal.aborted) setAnnounce('No se pudo conectar con Surco. Te muestro la respuesta de la consola.');
         }
       } else await sleep(latencyFor(text));
       if (!alive.current || request.signal.aborted) return;
       const reply = respond(text, snapRef.current);
-      if (answer && canAskAgent(text, reply, snapRef.current)) {
-        const { text: response, speechToken } = answer;
-        const blocks = [{ type: 'text' as const, text: response }, ...reply.blocks.filter(block => block.type !== 'text')];
-        const voice = speechToken ? { text: response, speechToken } : undefined;
-        setMessages(m => [...m, { id: nextId('a'), role: 'assistant', blocks, suggestions: reply.suggestions, voice }]);
-        express('explaining');
-        return;
-      }
       let runId: string | undefined;
       if (reply.procedure) {
         runId = nextId('run');
@@ -676,7 +668,12 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         runsRef.current = { ...runsRef.current, [runId]: run };
         setRuns(runsRef.current);
       }
-      setMessages(m => [...m, { id: nextId('a'), role: 'assistant', blocks: reply.blocks, runId, suggestions: reply.suggestions }]);
+      // Bedrock explica. Solo la consola puede ejecutar las acciones y pedir confirmación.
+      const blocks = answer
+        ? [{ type: 'text' as const, text: answer.text }, ...reply.blocks.filter(b => b.type === 'parcel' || b.type === 'ranking')]
+        : reply.blocks;
+      const voice = answer?.speechToken ? { text: answer.text, speechToken: answer.speechToken } : undefined;
+      setMessages(m => [...m, { id: nextId('a'), role: 'assistant', blocks, runId, suggestions: reply.suggestions, voice, ai: !!answer }]);
       express(reply.intent === 'out-of-scope' || reply.intent === 'dates' || reply.intent === 'fallback' ? 'warning' : 'explaining');
       if (runId && reply.procedure) void startRun(runId, reply.procedure);
     } finally {
@@ -769,7 +766,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       </div>
     </div>
     <p className="sv-welcome__honest">{surcoApi
-      ? <>Puedo conversar sobre el escenario de práctica. La grabación se envía para transcribirla. Podrás revisar el texto antes de enviarlo como pregunta.</>
+      ? <>Respondo con IA sobre las parcelas de esta sesión, incluidos los reportes del agricultor, y te ayudo a interpretar las señales del campo. La grabación se envía para transcribirla y podrás revisar el texto antes de enviarlo.</>
       : <><strong>Asistente simulado.</strong> Respondo con reglas locales sobre datos ficticios. No uso IA ni consulto fuentes reales.</>}</p>
     <p className="sv-eyebrow sv-welcome__label">Empieza por aquí</p>
     <ul className="sv-tasks">
@@ -891,6 +888,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
                 <p className="sv-note__by" aria-hidden="true"><SurcoAvatar size={30} blink={false} />{ASSISTANT_NAME}</p>
                 <div className="sv-note">
                   {m.blocks.map((b, i) => <BlockView key={i} block={b} env={env} />)}
+                  {m.ai ? <p className="sv-source">Respuesta con IA (Amazon Nova Lite) sobre esta sesión · revísala antes de actuar</p> : null}
                   {m.voice && surcoApi ? (() => {
                     const voice = m.voice;
                     const clip = playback.state?.id === m.id ? playback.state : null;
@@ -911,7 +909,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
                       : null}
                     <RunOutcome run={runs[m.runId]} env={env} onRetry={() => void retryRun(m.runId!)} />
                   </> : null}
-                  {m.voice && surcoApi ? null : <ListenButton id={m.id} text={speakableText(m.blocks)} state={listen.state} onPlay={(id, text) => void listen.play(id, text)} onStop={listen.stop} />}
+                  {surcoApi ? (!m.ai ? <p className="sv-source">Guía local · No se pudo consultar Bedrock.</p> : !m.voice ? <p className="sv-source">Voz de ElevenLabs no disponible.</p> : null) : <ListenButton id={m.id} text={speakableText(m.blocks)} state={listen.state} onPlay={(id, text) => void listen.play(id, text)} onStop={listen.stop} />}
                 </div>
               </article>)}
             {thinking ? <div className="sv-thinking" aria-hidden="true">

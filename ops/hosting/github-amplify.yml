@@ -1,0 +1,34 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Publish the public Rastragua frontend from GitHub main
+Resources:
+  GitHub:
+    Type: AWS::IAM::OIDCProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+  Publisher:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: RastraguaMainAmplify
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !Ref GitHub
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: repo:Nishix03/rastragua-kirothon:ref:refs/heads/main
+      Policies:
+        - PolicyName: PublishMainOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: [amplify:CreateDeployment, amplify:StartDeployment]
+                Resource: !Sub arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/d1w78scu5l2kjd/branches/main
+              - Effect: Allow
+                Action: amplify:GetJob
+                Resource: !Sub arn:aws:amplify:${AWS::Region}:${AWS::AccountId}:apps/d1w78scu5l2kjd/branches/main/jobs/*
