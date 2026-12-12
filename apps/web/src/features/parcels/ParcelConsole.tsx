@@ -387,18 +387,23 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   // Dock de Surco (≥ 1280 px): la consola cede sitio a la derecha en lugar de quedar tapada.
   const [docked, setDocked] = useState(false);
   useEffect(() => {
-    const root = rootRef.current;
+    const layout = rootRef.current?.closest<HTMLElement>('.console__inner');
+    if (!layout) return;
     const html = document.documentElement;
-    if (!root) return;
     const rem = () => parseFloat(getComputedStyle(html).fontSize) || 16;
+    const clearDockMargins = () => {
+      layout.style.removeProperty('--pc-dock-push');
+      layout.style.removeProperty('--pc-dock-pull');
+    };
     const update = () => {
-      // Primer antepasado con caja propia (el <astro-island> que envuelve la isla usa display: contents).
-      let parent = root.parentElement;
-      while (parent && getComputedStyle(parent).display === 'contents') parent = parent.parentElement;
-      const dock = html.dataset.surco === 'dock' && window.innerWidth >= 1280 && parent;
-      if (!dock) { root.style.setProperty('--pc-dock-push', '0px'); root.style.setProperty('--pc-dock-pull', '0px'); setDocked(false); return; }
-      const styles = getComputedStyle(parent!);
-      const box = parent!.getBoundingClientRect();
+      if (html.dataset.surco !== 'dock' || window.innerWidth < 1280) {
+        clearDockMargins();
+        setDocked(false);
+        return;
+      }
+      // Medir el contenedor estable y compartir el ajuste con el parte de lluvia.
+      const styles = getComputedStyle(layout);
+      const box = layout.getBoundingClientRect();
       const left = box.left + parseFloat(styles.paddingLeft);
       const right = box.right - parseFloat(styles.paddingRight);
       const raw = getComputedStyle(html).getPropertyValue('--surco-dock-w').trim();
@@ -406,15 +411,19 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       const limit = window.innerWidth - dockW - 2.25 * rem();
       const needed = Math.max(0, right - limit);
       const pull = Math.min(Math.max(0, left - 0.5 * rem()), needed);
-      root.style.setProperty('--pc-dock-push', `${Math.round(needed)}px`);
-      root.style.setProperty('--pc-dock-pull', `${Math.round(pull)}px`);
+      layout.style.setProperty('--pc-dock-push', `${Math.round(needed)}px`);
+      layout.style.setProperty('--pc-dock-pull', `${Math.round(pull)}px`);
       setDocked(needed > 0);
     };
     update();
     const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(update);
     observer?.observe(html, { attributes: true, attributeFilter: ['data-surco', 'style'] });
     window.addEventListener('resize', update);
-    return () => { observer?.disconnect(); window.removeEventListener('resize', update); };
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', update);
+      clearDockMargins();
+    };
   }, []);
 
   /** Cambia de vista. Si la cabecera ya va pegada, el panel nuevo empieza justo bajo ella (sin animar el scroll). */
