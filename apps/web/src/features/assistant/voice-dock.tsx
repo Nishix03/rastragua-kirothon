@@ -11,7 +11,7 @@
 */
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { RevealTarget } from './engine';
-import type { Message, Run } from './run';
+import { currentParcel, type Message, type Run } from './run';
 import type { SurcoApi } from './surco-api';
 import type { ConsoleActions, ConsoleSnapshot } from './types';
 import type { SurcoFailure } from './voice-errors';
@@ -68,7 +68,7 @@ export interface VoiceDockOptions {
   /** Crea un procedimiento de programar (fase 'running') y devuelve su id. */
   createRun(parcelIds: string[]): string;
   startRun(runId: string): void;
-  confirmRun(runId: string): void;
+  confirmRun(runId: string, id: string): void;
   cancelRun(runId: string): void;
   chatIssue: SurcoFailure | null;
   retryChat(): void;
@@ -107,7 +107,9 @@ export function useVoiceDock(options: VoiceDockOptions) {
     answer: yes => {
       const r = latestRun();
       if (!r || r.procedure.kind !== 'schedule' || r.phase !== 'awaiting') return false;
-      if (yes) opts.current.confirmRun(r.id); else opts.current.cancelRun(r.id);
+      const id = currentParcel(r);
+      if (!id) return false;
+      if (yes) opts.current.confirmRun(r.id, id); else opts.current.cancelRun(r.id);
       return true;
     },
     // Herramienta `proposeSchedule` (agente en tiempo real): abre la tarjeta del panel y espera la decisión.

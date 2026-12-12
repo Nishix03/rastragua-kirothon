@@ -119,7 +119,7 @@ export function createVoiceTools(host: VoiceToolHost): VoiceTools {
       if (result.outcome === 'rejected') return `ERROR: ${result.message}`;
       const parts = ids.map(id => {
         const r = result.results[id];
-        return `${label(id)}: ${r === 'skipped' ? 'ya estaba programada' : r?.ok ? 'programada' : `no se programó (${r?.message ?? 'sin respuesta'})`}`;
+        return `${label(id)}: ${r === 'skipped' ? 'omitida, sin envío' : r?.ok ? 'programada' : `no se programó (${r?.message ?? 'sin respuesta'})`}`;
       });
       return `Confirmada por la persona. ${parts.join('; ')}.`;
     },

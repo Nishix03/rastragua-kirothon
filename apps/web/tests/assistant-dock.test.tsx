@@ -198,12 +198,38 @@ describe('AssistantDock · propone y la persona aprueba', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('el lote pide una sola confirmación', async () => {
+  it('espera un permiso por inspección en el orden solicitado', async () => {
     const { user, schedule } = setup();
-    await openAndAsk(user, 'Programa todas');
-    await user.click(await screen.findByRole('button', { name: 'Confirmar y programar 3' }, LONG));
+    await openAndAsk(user, 'Programa P03, P01 y P02');
+    for (const [i, code] of ['P03', 'P01', 'P02'].entries()) {
+      const approve = await screen.findByRole('button', { name: 'Confirmar y programar ' + code }, LONG);
+      expect(schedule).toHaveBeenCalledTimes(i);
+      await user.click(approve);
+    }
     expect(await screen.findByText('3 inspecciones programadas', {}, LONG)).toBeInTheDocument();
-    expect(schedule.mock.calls.map(c => c[0])).toEqual(['p01', 'p02', 'p03']);
+    expect(schedule.mock.calls.map(c => c[0])).toEqual(['p03', 'p01', 'p02']);
+  });
+
+  it('reintenta solo el fallo elegido aunque haya dos errores', async () => {
+    const { user, schedule } = setup(vi.fn(async (_id: string): Promise<Result> => ({ ok: false, message: 'Sin conexión' })));
+    await openAndAsk(user, 'Programa dos parcelas');
+    for (const code of ['P01', 'P02']) {
+      await user.click(await screen.findByRole('button', { name: 'Confirmar y programar ' + code }, LONG));
+    }
+    const buttons = await screen.findAllByRole('button', { name: 'Reintentar' }, LONG);
+    await user.click(buttons[1]);
+    expect(schedule.mock.calls.map(c => c[0])).toEqual(['p01', 'p02', 'p02']);
+  });
+
+  it('omite y cancela sin reenviar ni perder lo aprobado', async () => {
+    const { user, schedule } = setup();
+    await openAndAsk(user, 'Manda a revisar tres parcelas seguidas');
+    for (const name of ['Confirmar y programar P01', 'Omitir P02', 'Cancelar restantes']) {
+      await user.click(await screen.findByRole('button', { name }, LONG));
+    }
+    expect(await screen.findByText('Programada · Parcela 01', {}, LONG)).toBeInTheDocument();
+    expect(schedule.mock.calls.map(c => c[0])).toEqual(['p01']);
+    expect(screen.queryByRole('button', { name: /Confirmar y programar/ })).toBeNull();
   });
 });
 

@@ -120,6 +120,21 @@ describe('procedimientos', () => {
     expect(textOf(r.blocks)).toMatch(/ya tiene la inspección programada/);
   });
 
+  it.each([
+    ['Manda a revisar 3 parcelas seguidas', ['p01', 'p02', 'p03']],
+    ['Programa las dos primeras parcelas', ['p01', 'p02']],
+    ['Programa las parcelas 3, 1 y 2', ['p03', 'p01', 'p02']],
+    ['Agenda P02, P02 y P01', ['p02', 'p01']],
+  ] as const)('%s conserva orden y cantidad', (question, parcelIds) => {
+    expect(respond(question, snap()).procedure).toEqual({ kind: 'schedule', parcelIds, batch: true });
+  });
+
+  it('limita la cantidad a las pendientes y pide aclaración si hay una parcela desconocida', () => {
+    expect(respond('Programa tres parcelas', snap({ scheduledIds: ['p01'] })).procedure)
+      .toEqual({ kind: 'schedule', parcelIds: ['p02', 'p03'], batch: true });
+    expect(respond('Programa P01 y P99', snap()).procedure).toBeUndefined();
+  });
+
   it('«Programa todas las de prioridad alta» → lote con las altas pendientes', () => {
     const r = respond('Programa todas las de prioridad alta', snap());
     expect(r.intent).toBe('schedule-batch');

@@ -113,6 +113,27 @@ describe('Modo voz simulado (sin API de Surco)', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: /Escribe a Surco/ })).toHaveFocus());
   }, 15000);
 
+  it('un sí en modo voz solo autoriza la parcela visible', async () => {
+    stubMicrophone();
+    const schedule = vi.fn(async () => ({ ok: true as const }));
+    const user = userEvent.setup();
+    render(<Harness schedule={schedule} />);
+    const { view } = await openVoiceMode(user);
+    const turn = async (text: string) => {
+      await user.click(within(view).getByRole('button', { name: 'Prefiero escribir' }));
+      await user.type(within(view).getByRole('textbox'), text + '{Enter}');
+    };
+    await turn('Manda a revisar tres parcelas');
+    await within(view).findByRole('button', { name: 'Confirmar y programar P01' }, LONG);
+    await turn('Sí');
+    await within(view).findByRole('button', { name: 'Confirmar y programar P02' }, LONG);
+    expect(schedule).toHaveBeenCalledTimes(1);
+    expect(schedule).toHaveBeenCalledWith('p01');
+    await turn('No');
+    await within(view).findByText(/Cancelo la propuesta/, {}, LONG);
+    expect(schedule).toHaveBeenCalledTimes(1);
+  }, 20000);
+
   it('un «no» explícito cancela la propuesta sin programar', async () => {
     stubMicrophone();
     const schedule = vi.fn(async () => ({ ok: true as const }));
