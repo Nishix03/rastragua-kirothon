@@ -1569,6 +1569,11 @@
   mask-image: url("/textures/sello.png");
 }
 
+[data-theme='dark'] .pc-stamp {
+  color: #fff;
+  mix-blend-mode: normal;
+}
+
 .pc-stamp__svg {
   display: block;
   width: 100%;
