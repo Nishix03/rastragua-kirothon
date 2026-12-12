@@ -118,6 +118,8 @@ for (const theme of ['light', 'dark'] as const) {
     test('portada', async ({ page }) => {
       await page.goto('/');
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      // La consola se hidrata al acercarse (client:visible): se baja hasta ella antes de analizar la página entera.
+      await page.locator('#consola').scrollIntoViewIfNeeded();
       await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
       expect(await seriousViolations(page)).toEqual([]);
     });
