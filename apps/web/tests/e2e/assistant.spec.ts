@@ -48,8 +48,10 @@ test('propone, pide confirmación y programa en la consola real', async ({ page,
   const queue = page.getByRole('region', { name: 'Cola de parcelas' });
   await expect(queue).toContainText('0 inspecciones programadas');
 
-  await dialog.getByRole('button', { name: 'Programa la inspección de la parcela más urgente' }).click();
-  await expect(dialog.getByText('Procedimiento')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Programar visita prioritaria' }).click();
+  const procedure = dialog.getByText('Procedimiento');
+  await expect(procedure).toBeVisible();
+  await expect(dialog.locator('.sv-plan__list')).toBeHidden();
   const confirm = dialog.getByRole('button', { name: 'Confirmar y programar' });
   // La tarjeta que pide acción queda a la vista sin desplazar a mano.
   await expect(confirm).toBeInViewport({ ratio: 1 });
@@ -60,6 +62,18 @@ test('propone, pide confirmación y programa en la consola real', async ({ page,
   await expectScheduled(page, isMobile);
   await expect(queue).toContainText('1 inspección programada');
   await expect(queue.getByRole('button', { name: /^Parcela 01/ })).toContainText('Programada');
+});
+
+test('el menú de sugerencias se abre con teclado y Escape conserva la conversación', async ({ page }) => {
+  const dialog = await openSurco(page);
+  await ask(page, 'Hola');
+  const menu = dialog.locator('.sv-more summary');
+  await menu.press('Enter');
+  await expect(dialog.locator('.sv-choices button').first()).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(dialog.locator('.sv-choices')).toBeHidden();
+  await expect(menu).toBeFocused();
+  await expect(dialog.getByRole('log')).toContainText('Hola');
 });
 
 test('la confirmación sigue a la conversación aunque el historial sea largo', async ({ page }) => {
@@ -140,13 +154,13 @@ test.describe('Primera carga sin caché', () => {
   });
 });
 
-test('Surco publica su estado sin reservar espacio en el plano', async ({ page, isMobile }) => {
+test('Surco reserva espacio en escritorio solo mientras está fijado', async ({ page, isMobile }) => {
   const dialog = await openSurco(page);
   const state = () => page.evaluate(() => [document.documentElement.dataset.surco, getComputedStyle(document.documentElement).getPropertyValue('--surco-dock-w').trim()]);
   if (isMobile) expect((await state())[0]).toBe('sheet');
   else {
-    expect((await state())[0]).toBe('floating');
-    expect((await state())[1]).toBe('');
+    expect((await state())[0]).toBe('docked');
+    expect((await state())[1]).toBeTruthy();
     await dialog.getByRole('button', { name: 'Ampliar el asistente' }).click();
     expect((await state())[0]).toBe('immersive');
   }
@@ -166,6 +180,10 @@ test('el parte de lluvia conserva su tamaño al abrir la ventana flotante', asyn
   await realLauncher(page).click();
   const surco = page.getByRole('dialog', { name: 'Surco' });
   await expect(surco).toBeVisible();
+  const dock = (await surco.boundingBox())!;
+  const reserved = (await console.boundingBox())!;
+  expect(reserved.x + reserved.width).toBeLessThanOrEqual(dock.x);
+  await surco.getByRole('button', { name: 'Usar chat flotante' }).click();
 
   const weatherBox = (await rain.boundingBox())!;
   const consoleBox = (await console.boundingBox())!;
@@ -194,6 +212,7 @@ test('el chat se arrastra por la cabecera, permanece visible y vuelve al lateral
   const dialog = await openSurco(page);
   const name = dialog.locator('.sv-head__name');
   const original = (await dialog.boundingBox())!;
+  await dialog.getByRole('button', { name: 'Usar chat flotante' }).click();
   const move = async (x: number, y: number) => {
     await name.hover();
     await page.mouse.down();
@@ -220,8 +239,20 @@ test('la ventana se redimensiona y al minimizar conserva el borrador', async ({ 
   const grip = dialog.locator('.sv-resizer');
   await grip.hover();
   const width = (await dialog.boundingBox())!.width;
+  const handle = (await grip.boundingBox())!;
+  await page.mouse.down();
+  await page.mouse.move(handle.x - 60, handle.y + 20, { steps: 5 });
+  await page.mouse.up();
+  const resized = (await dialog.boundingBox())!;
+  expect(resized.width).toBeGreaterThan(width + 45);
+  const consoleBox = (await page.locator('.parcel-console').boundingBox())!;
+  expect(consoleBox.x + consoleBox.width).toBeLessThanOrEqual(resized.x);
   await grip.press('ArrowLeft');
-  await expect.poll(async () => (await dialog.boundingBox())!.width).toBeGreaterThan(width);
+  await expect.poll(async () => (await dialog.boundingBox())!.width).toBeGreaterThan(resized.width);
+  const finalWidth = (await dialog.boundingBox())!.width;
+  await dialog.getByRole('button', { name: 'Usar chat flotante' }).click();
+  await dialog.getByRole('button', { name: 'Fijar a la derecha' }).click();
+  await expect.poll(async () => (await dialog.boundingBox())!.width).toBe(finalWidth);
   await dialog.getByRole('button', { name: 'Minimizar chat de Surco' }).click();
   await expect(dialog).toBeHidden();
   await page.getByRole('button', { name: 'Restaurar chat de Surco' }).click();

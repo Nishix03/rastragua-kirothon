@@ -84,7 +84,7 @@ describe('AssistantDock · apertura y foco', () => {
     const { user } = setup();
     await user.click(await screen.findByRole('button', { name: /Abrir Surco, asistente simulado/ }));
     expect(await screen.findByRole('button', { name: /Qué parcela reviso primero/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Programa la inspección de la parcela más urgente/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Programar visita prioritaria/ })).toBeInTheDocument();
   });
 
   it('no añade otro botón llamado exactamente «Programar inspección»', async () => {
@@ -121,24 +121,40 @@ describe('AssistantDock · saludo y montaje diferido', () => {
   });
 });
 
-describe('AssistantDock · cabecera y ventana flotante', () => {
+describe('AssistantDock · cabecera y panel lateral', () => {
+  it('mantiene la conversación y el borrador al separar, minimizar y volver a fijar el chat', async () => {
+    const { user } = setup();
+    await openAndAsk(user, 'Hola');
+    const input = screen.getByRole('textbox', { name: /Escribe a Surco/ });
+    await user.type(input, 'Siguiente pregunta');
+    await user.click(screen.getByRole('button', { name: 'Usar chat flotante' }));
+    expect(document.documentElement.dataset.surco).toBe('floating');
+    await user.click(screen.getByRole('button', { name: 'Minimizar chat de Surco' }));
+    expect(document.documentElement.dataset.surco).toBe('minimized');
+    await user.click(screen.getByRole('button', { name: 'Restaurar chat de Surco' }));
+    await user.click(screen.getByRole('button', { name: 'Fijar a la derecha' }));
+    expect(document.documentElement.dataset.surco).toBe('docked');
+    expect(screen.getByRole('log')).toHaveTextContent('Hola');
+    expect(input).toHaveValue('Siguiente pregunta');
+  });
+
   it('la pastilla de la cabecera abre el panel y Escape le devuelve el foco', async () => {
     const { user } = setup();
     const pill = await screen.findByRole('button', { name: /Pregúntale a Surco\s*, abrir desde la cabecera/ });
     expect(pill.closest('[data-assistant-slot]')).not.toBeNull();
     expect(document.documentElement.dataset.surco).toBe('closed');
-    expect(document.documentElement.style.getPropertyValue('--surco-dock-w')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--surco-width')).toBe('');
     await user.click(pill);
     await screen.findByRole('dialog', { name: 'Surco' });
-    expect(document.documentElement.dataset.surco).toBe('floating');
-    expect(document.documentElement.style.getPropertyValue('--surco-dock-w')).toBe('');
+    expect(document.documentElement.dataset.surco).toBe('docked');
+    expect(document.documentElement.style.getPropertyValue('--surco-width')).toBe('');
     await user.click(screen.getByRole('button', { name: 'Ampliar el asistente' }));
     expect(document.documentElement.dataset.surco).toBe('immersive');
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(pill).toHaveFocus());
     expect(document.documentElement.dataset.surco).toBe('closed');
-    expect(document.documentElement.style.getPropertyValue('--surco-dock-w')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--surco-width')).toBe('');
   });
 });
 

@@ -164,8 +164,8 @@ export function PlanCard({ run }: { run: Run }) {
   const total = run.steps.length;
   const done = run.steps.filter(s => s.state === 'done').length;
   const title = run.procedure.kind === 'schedule' ? 'Procedimiento' : 'Pasos en la consola';
-  return <div className={`sv-card sv-plan sv-plan--${run.phase}`}>
-    <p className="sv-eyebrow sv-plan__head"><span>{title}</span><span className="sv-plan__count">{done}/{total}</span></p>
+  return <details className={`sv-card sv-plan sv-plan--${run.phase}`}>
+    <summary className="sv-plan__head"><span>{title}</span><span className="sv-plan__count">{done}/{total} pasos</span></summary>
     <ol className="sv-plan__list">
       {run.steps.map((step, i) => <li key={step.id} className={`sv-step sv-step--${step.state}`}>
         <span className="sv-step__dot" aria-hidden="true">{step.state === 'done' ? '✓' : step.state === 'error' ? '!' : step.state === 'skipped' ? '–' : i + 1}</span>
@@ -176,7 +176,7 @@ export function PlanCard({ run }: { run: Run }) {
         <span className="sv-step__state">{stepWord[step.state]}</span>
       </li>)}
     </ol>
-  </div>;
+  </details>;
 }
 
 export function ConfirmCard({ run, env, busy, onConfirm, onSkip, onCancel }: {
