@@ -2,9 +2,9 @@
 html {
   -webkit-text-size-adjust: 100%;
   accent-color: var(--color-water-deep);
-  scrollbar-color: rgba(77, 90, 47, .55) var(--color-paper-deep);
+  scrollbar-color: rgb(var(--rgb-olive) / .55) var(--color-paper-deep);
 }
-::selection { background: rgba(94, 116, 128, .32); color: var(--color-ink); }
+::selection { background: rgb(var(--rgb-water) / .32); color: var(--color-ink); }
 h1, h2, h3 { text-wrap: balance; }
 p, li { text-wrap: pretty; }
 @media (prefers-reduced-motion: no-preference) {

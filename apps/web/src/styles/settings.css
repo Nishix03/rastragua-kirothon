@@ -46,8 +46,8 @@
 
 /* ── Diálogo ─────────────────────────────────────── */
 .settings {
-  --swatch-light: #f6f1e7;
-  --swatch-dark: #141c17;
+  --swatch-light: var(--swatch-paper);
+  --swatch-dark: var(--swatch-night);
   width: min(26rem, calc(100% - 2 * var(--space-4)));
   max-height: calc(100dvh - 2 * var(--space-4));
   margin: auto;

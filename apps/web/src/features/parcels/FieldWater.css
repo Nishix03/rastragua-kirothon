@@ -10,18 +10,18 @@
 
    Solo variables de color: el tema oscuro (15.3) redefine los tokens y aquí no hay que tocar nada. */
 .pc-field {
-  --fw-deep: var(--color-water-deep, #24414c);
-  --fw-mid: var(--pc-water-deep, #2f5f73);
-  --fw-base: var(--pc-water-bright, #4f8aa0);
-  --fw-light: var(--color-water-light, #d6ebf0);
-  --fw-mud: var(--color-mud, #3a2f22);
-  --fw-earth: var(--color-earth-dark, #6b4220);
-  --fw-glint: var(--color-paper-light, #fbf8f1);
+  --fw-deep: var(--water-deep);
+  --fw-mid: var(--water-mid);
+  --fw-base: var(--water-base);
+  --fw-light: var(--water-shallow);
+  --fw-mud: var(--water-mud);
+  --fw-earth: var(--water-rim);
+  --fw-glint: var(--water-glint);
 }
 
 /* Color base bajo la textura: si la imagen aún no llega, el agua ya se lee como agua. */
 .pc-water__base { fill: var(--fw-base); }
-.pc-water__tex { opacity: .92; }
+.pc-water__tex { opacity: var(--water-tex-opacity); }
 .pc-water__depth { mix-blend-mode: multiply; }
 .pc-water__stop--deep { stop-color: var(--fw-deep); stop-opacity: .38; }
 .pc-water__stop--mid { stop-color: var(--fw-mid); stop-opacity: .14; }
@@ -40,7 +40,7 @@
 .pc-water__inner { fill: none; stroke: var(--fw-deep); stroke-width: 5; opacity: .28; }
 /* Charco: agua turbia poco profunda; deja intuir el suelo y se aclara para no parecer un agujero. */
 .pc-water--pool .pc-water__base { fill: var(--fw-light); }
-.pc-water--pool .pc-water__tex { opacity: .82; }
+.pc-water--pool .pc-water__tex { opacity: var(--water-pool-tex-opacity); }
 .pc-water--pool .pc-water__inner { stroke: var(--fw-mud); stroke-width: 4; opacity: .3; }
 
 /* El reservorio y los charcos ya tienen su propio borde; el de la capa anterior se suaviza. */
@@ -62,8 +62,9 @@
 @keyframes fw-glide { to { stroke-dashoffset: -188; } }
 @keyframes fw-shimmer { 0%, 100% { opacity: .14; } 50% { opacity: .5; } }
 
-/* Tema oscuro: la textura se suma a la luz para que se siga leyendo sobre fondos oscuros. */
-:root[data-theme='dark'] .pc-water__tex { mix-blend-mode: screen; }
+/* Tema oscuro: --water-blend pasa a screen y la textura se suma a la luz para que se siga leyendo
+   sobre la lámina oscura. En claro vale normal. */
+.pc-water__tex { mix-blend-mode: var(--water-blend); }
 
 /* Movimiento reducido: agua quieta con la misma textura y los brillos en su punto medio. */
 @media (prefers-reduced-motion: reduce) {

@@ -108,6 +108,88 @@
   /* Velo sobre fotos y texturas: nada en claro, las atenúa en oscuro sin invertirlas. */
   --photo-veil: rgb(0 0 0 / 0);
   --photo-dim: 1;
+
+  /* Escenas oscuras por diseño (fotos, hero, marea, despedida): iguales en los dos temas. */
+  --rgb-black: 0 0 0;
+  --rgb-scrim: 16 22 18;
+  --rgb-ink-deep: 20 28 23;
+  --rgb-mud: 58 47 34;
+  --rgb-on-dark: 236 228 211;
+  --rgb-on-dark-3: 233 225 207;
+  --rgb-mist: 169 207 219;
+  --rgb-spray: 176 222 236;
+  --rgb-foam: 234 248 251;
+  --rgb-straw: 226 196 143;
+  --rgb-tide-1: 28 46 48;
+  --rgb-tide-2: 26 42 42;
+  --rgb-tide-3: 58 88 98;
+  --color-mist: #a9cfdb;
+  --color-straw: #e2c48f;
+  --color-field-hi: #1a231e;
+  --color-hero-tone: #7b776c;
+  --color-water-dusk: #4a7484;
+  --text-on-dark: #efe3c8;
+  --text-on-dark-2: #ebe4d4;
+  --text-on-dark-3: #e9e1cf;
+  --text-on-dark-4: #e2d9c6;
+  --text-on-dark-soft: #d9d0bd;
+  --tone-glint: #fff;
+  /* Máscaras alfa: solo cuenta la opacidad. */
+  --mask-solid: #000;
+  --text-on-dark-deep: #ddd0b6;
+  --color-water-haze: #7c9cab;
+  /* Muestras fijas del selector de tema (no cambian con el tema). */
+  --swatch-paper: #f6f1e7;
+  --swatch-night: #141c17;
+
+  /* Sombras y canales que cambian con el tema. */
+  --rgb-shadow-deep: 20 28 23;
+  --rgb-paper-deep: 236 228 211;
+  --rgb-paper-lo: 243 236 223;
+  --rgb-tray: 244 238 226;
+  --rgb-sheet-lo: 251 246 234;
+  --rgb-page: 251 248 240;
+  --rgb-card: 255 253 247;
+  --rgb-tape: 226 214 186;
+  --rgb-tide-4: 150 182 192;
+  --rgb-tide-5: 226 238 238;
+  --rgb-water-glow: 47 95 115;
+  --rgb-water-wet: 63 95 110;
+  --rgb-water-bright: 79 138 160;
+  --color-leaf: #6b7a35;
+  --color-water-glint: #bfe3ef;
+  --tone-alta-ink-deep: #4a1d10;
+  /* Grabación de voz en curso (botón de micrófono de Surco). */
+  --color-alert: #923426;
+  --rgb-alert: 146 52 38;
+
+  /* Plano de la consola (suelo, orillas, agua y lluvia). */
+  --map-ground: #e7d9bb;
+  --map-field: #e6d8ba;
+  --map-legend-ground: #d9c09a;
+  --map-bank: #b99a6b;
+  --map-fallow: #eee3cb;
+  --map-soil: #d8bd93;
+  --map-reservoir-bank: #cdb68c;
+  --map-reservoir-water: #7fa9b9;
+  --map-pool: #86adbb;
+  --map-rain: #1d5670;
+  --map-prio-selected: #f3d9b1;
+  --rgb-map-label: 231 217 187;
+  --rgb-map-shadow: 40 26 12;
+  /* Agua del plano (FieldWater.css): lámina, profundidad, orilla y brillo. */
+  --water-deep: #24414c;
+  --water-mid: #2f5f73;
+  --water-base: #4f8aa0;
+  --water-shallow: #d6ebf0;
+  --water-mud: #3a2f22;
+  --water-rim: #6b4220;
+  --water-glint: #fbf8f1;
+  --water-blend: normal;
+  --water-tex-opacity: .92;
+  --water-pool-tex-opacity: .82;
+  /* Señal del plano con su capa apagada (agua, lluvia, drenaje). */
+  --signal-off-opacity: .1;
 }
 
 /*
@@ -195,6 +277,51 @@
   --mix-deep: #fff;
   --photo-veil: rgb(0 0 0 / .22);
   --photo-dim: .82;
+
+  --rgb-shadow-deep: 0 0 0;
+  --rgb-paper-deep: 15 21 17;
+  --rgb-paper-lo: 20 28 23;
+  --rgb-tray: 27 36 31;
+  --rgb-sheet-lo: 31 40 35;
+  --rgb-page: 27 36 31;
+  --rgb-card: 35 45 39;
+  --rgb-tape: 74 66 50;
+  --rgb-tide-4: 60 92 104;
+  --rgb-tide-5: 30 54 64;
+  --rgb-water-glow: 0 0 0;
+  --rgb-water-wet: 133 190 208;
+  --rgb-water-bright: 127 183 204;
+  --color-leaf: #a9b878;
+  --color-water-glint: #d6f0f8;
+  --tone-alta-ink-deep: #f8c3b6;
+  --color-alert: #f07a64;
+  --rgb-alert: 240 122 100;
+
+  --map-ground: #2a2b21;
+  --map-field: #262820;
+  --map-legend-ground: #5a4a32;
+  --map-bank: #6b5638;
+  --map-fallow: #302f25;
+  --map-soil: #4a3d2a;
+  --map-reservoir-bank: #5e4c33;
+  --map-reservoir-water: #3f6b7c;
+  --map-pool: #47778a;
+  --map-rain: #8fc3d6;
+  --map-prio-selected: #5a4428;
+  --rgb-map-label: 20 28 23;
+  --rgb-map-shadow: 0 0 0;
+  --water-deep: #0b232b;
+  --water-mid: #173f4d;
+  --water-base: #357389;
+  --water-shallow: #2e5563;
+  --water-mud: #0a0d0b;
+  --water-rim: #8a6a45;
+  --water-glint: #e4f4fa;
+  --water-blend: screen;
+  /* Con screen la textura aclara: menos opacidad para que el reservorio no deslumbre. */
+  --water-tex-opacity: .58;
+  --water-pool-tex-opacity: .6;
+  --signal-off-opacity: .14;
 }
 
 :root {
@@ -232,4 +359,14 @@
   --dur-2: 240ms;
   --dur-3: 480ms;
   --dur-4: 900ms;
+
+  /* Intro de apertura (BaseLayout): escena de tinta y agua, igual en los dos temas. */
+  --intro-water-hi: #d6ebf0;
+  --intro-water: #5e7480;
+  --intro-water-deep: #24414c;
+  --intro-ink: #1d2a24;
+  --intro-ink-deep: #141c17;
+  --intro-line: #fbf8f1;
+  --intro-ring: #a9cfdb;
+  --intro-word: #ece4d3;
 }
