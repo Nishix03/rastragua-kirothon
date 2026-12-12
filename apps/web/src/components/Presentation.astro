@@ -5,6 +5,7 @@
   </summary>
   <div class="budget">
     <p data-schedule></p>
+    <section hidden data-plan aria-label="Saldo de ElevenLabs"></section>
     <div data-counters></div>
     <p class="settings__hint">Cuenta cada servicio por separado. Una conversación por voz puede usar los tres. El saldo efectivo es el menor entre tu red y toda la demo.</p>
     <form hidden>
@@ -30,6 +31,8 @@
     const status = root.querySelector<HTMLElement>('[data-status]')!;
     const mode = root.querySelector<HTMLElement>('[data-mode]')!;
     const schedule = root.querySelector<HTMLElement>('[data-schedule]')!;
+    const plan = root.querySelector<HTMLElement>('[data-plan]')!;
+    const number = new Intl.NumberFormat('es-PE');
     const list = root.querySelector<HTMLElement>('[data-counters]')!;
     const exit = root.querySelector<HTMLButtonElement>('[data-exit]')!;
     const labels = { chat: 'Chat', transcribe: 'Transcripción', speech: 'Lectura en voz alta' };
@@ -45,7 +48,43 @@
     let authenticating = false;
     const warned = new Set<string>();
 
+    function clearPlan() {
+      plan.hidden = true;
+      plan.replaceChildren();
+    }
+
+    function showPlan(balance: Quotas['elevenLabs']) {
+      const heading = document.createElement('strong');
+      const info = document.createElement('p');
+      heading.textContent = 'ElevenLabs · Saldo del plan';
+      plan.replaceChildren(heading, info);
+      plan.hidden = false;
+      delete plan.dataset.alert;
+      if (balance?.status !== 'ok') {
+        info.textContent = balance?.status === 'denied'
+          ? 'Sin acceso al saldo. Revisa la clave y su permiso de lectura de la suscripción.'
+          : 'Saldo no disponible. Puedes revisar la cuenta de ElevenLabs o volver a intentarlo.';
+        return;
+      }
+      const { remaining, limit, used, checkedAt, resetAt } = balance;
+      const bar = document.createElement('progress');
+      bar.max = Math.max(1, limit);
+      bar.value = Math.min(used, limit);
+      bar.setAttribute('aria-label', 'Créditos consumidos en ElevenLabs');
+      const detail = document.createElement('small');
+      detail.textContent = `Consulta del ${date(checkedAt)}` + (resetAt ? ` · Renovación el ${date(resetAt)}` : '') + ' (Perú)';
+      const share = limit ? used / limit : 1;
+      if (share >= .8) plan.dataset.alert = share >= .95 ? '95' : '80';
+      const warning = !remaining ? 'Sin créditos incluidos. Revisa si hay consumo adicional habilitado.'
+        : share >= .95 ? 'Queda como máximo el 5 %.' : share >= .8 ? 'Queda como máximo el 20 %.' : '';
+      heading.textContent = `ElevenLabs · ${number.format(remaining)} créditos disponibles`;
+      info.textContent = `${number.format(used)} consumidos de ${number.format(limit)} incluidos en el plan. ${warning}`;
+      plan.append(bar, detail);
+    }
+
     function render(data: Quotas) {
+      if (data.presenter) showPlan(data.elevenLabs);
+      else clearPlan();
       mode.textContent = data.presenter ? 'Presentador · Reserva habilitada' : data.active ? 'Evento activo · Público' : 'Cuotas habituales';
       const hours = data.start && data.end && data.end > data.now
         ? `Evento del ${date(data.start)} al ${date(data.end)} (Perú).` : 'No hay un evento pendiente.';
@@ -102,6 +141,7 @@
         if (password && data.presenter) exit.focus();
       } catch (e) {
         if (controller.signal.aborted) return;
+        clearPlan();
         status.textContent = e instanceof Error && e.name === 'Error' ? e.message : 'No se pudo actualizar el saldo. Vuelve a intentarlo.';
         if (password) input.focus();
         if (!exit.hidden && !demoHeaders(base).Authorization) {
@@ -124,6 +164,7 @@
     });
     exit.addEventListener('click', () => {
       pending?.abort(); pending = undefined;
+      clearPlan();
       signOut(); exit.hidden = true; form.hidden = false;
       list.replaceChildren(); mode.textContent = 'Acceso de presentador cerrado';
       input.focus(); void refresh();
@@ -151,6 +192,8 @@
 </script>
 <style>
   .budget { padding: .6rem .85rem; font-size: .9rem; line-height: 1.4; }
+  .budget [data-plan] { margin: .8rem 0; padding: .8rem; border: 1px solid var(--color-water); border-radius: .8rem; }
+  .budget [data-plan][data-alert] { border-color: var(--color-earth); }
   .budget p { margin: .55rem 0; }
   .budget [data-counters] { display: grid; gap: .85rem; margin: .85rem 0; }
   .budget :global(progress) { display: block; width: 100%; height: .65rem; accent-color: var(--color-water); }
