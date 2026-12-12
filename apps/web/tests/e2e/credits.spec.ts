@@ -4,9 +4,9 @@ import { expect as baseExpect, test, type Page } from '@playwright/test';
 const expect = baseExpect.configure({ timeout: 15_000 });
 
 const team = [
-  { name: 'Álvaro Mendoza Marín', role: 'Backend e integraciones AWS', link: 'LinkedIn' },
-  { name: 'Iván Gabriel Rodas Nishio', role: 'Frontend y experiencia de Surco', link: 'Portafolio personal' },
-  { name: 'Piero André Vélez Suárez', role: 'Reglas, contratos y pruebas', link: 'LinkedIn' },
+  { name: 'Álvaro Mendoza Marín', link: 'LinkedIn' },
+  { name: 'Iván Gabriel Rodas Nishio', link: 'Portafolio personal' },
+  { name: 'Piero André Vélez Suárez', link: 'LinkedIn' },
 ];
 
 test.beforeEach(async ({ page }) => {
@@ -42,15 +42,17 @@ test('se abren desde Configuración con el equipo, 7 servicios de AWS y 7 tecnol
   await expect(dialog.getByRole('heading', { name: 'KiroLab USAT', level: 2 })).toBeVisible();
   await expect(dialog.getByText('El nombre del equipo no implica ninguna alianza institucional.', { exact: false })).toBeVisible();
 
-  // Equipo: tres fichas con nombre, rol y enlace con nombre accesible.
+  // Equipo: tres fichas con nombre y enlace con nombre accesible.
   const cards = dialog.locator('.member');
   await expect(cards).toHaveCount(3);
   for (const [i, m] of team.entries()) {
     const card = cards.nth(i);
     await expect(card.getByRole('heading', { name: new RegExp(m.name) })).toBeVisible();
-    await expect(card.getByText(m.role, { exact: true })).toBeVisible();
+    await expect(card.getByRole('heading', { level: 4 })).toHaveCSS('text-align', 'center');
     await expect(card.getByRole('link', { name: `${m.link} de ${m.name} (se abre en otra pestaña)` })).toHaveAttribute('target', '_blank');
   }
+
+  await expect(cards.first().getByText('Dueño de Novvin', { exact: true })).toBeVisible();
 
   // Tecnologías: nombre visible en texto y logo decorativo (aria-hidden) con un SVG dentro.
   for (const group of ['Servicios de AWS', 'Tecnologías']) {

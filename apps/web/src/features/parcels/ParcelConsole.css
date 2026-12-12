@@ -459,6 +459,15 @@
   scroll-margin-bottom: 7rem;
 }
 
+.pc-item:has(> .pc-report-chip) {
+  grid-template-areas: 'rank name signals' 'rank crop crop' 'rank report report' 'rank prio prio' 'rank done done';
+}
+
+.pc-item > .pc-report-chip {
+  grid-area: report;
+  justify-self: start;
+}
+
 .pc-item::before {
   content: '';
   position: absolute;
@@ -1869,6 +1878,10 @@
     grid-template-columns: 2rem 1fr auto;
     grid-template-areas: 'rank name prio' 'rank crop signals' 'rank done done';
     padding: .65rem .75rem .65rem .6rem;
+  }
+
+  .pc-item:has(> .pc-report-chip) {
+    grid-template-areas: 'rank name prio' 'rank crop signals' 'rank report report' 'rank done done';
   }
 
   .pc-item__prio {

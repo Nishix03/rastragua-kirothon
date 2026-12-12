@@ -103,9 +103,10 @@ async function openConsole(page: Page) {
 const order = (queue: ReturnType<Page['getByRole']>) =>
   queue.getByRole('button', { name: /^Parcela \d+/ }).evaluateAll(els => els.map(el => el.textContent?.match(/Parcela \d+/)?.[0] ?? ''));
 
-test('el agricultor reporta desde otro navegador y la consola de esa sesión se reordena; otra sesión queda aislada', async ({ browser, baseURL }) => {
+test('el agricultor reporta desde otro navegador y la consola de esa sesión se reordena; otra sesión queda aislada', async ({ browser, baseURL, viewport }) => {
   const api = mockApi();
-  const [coordinator, farmer, other] = await Promise.all([browser.newContext({ baseURL }), browser.newContext({ baseURL }), browser.newContext({ baseURL })]);
+  const options = { baseURL, viewport };
+  const [coordinator, farmer, other] = await Promise.all([browser.newContext(options), browser.newContext(options), browser.newContext(options)]);
   for (const context of [coordinator, farmer, other]) { await prepare(context); await api.attach(context); }
 
   try {
@@ -120,7 +121,7 @@ test('el agricultor reporta desde otro navegador y la consola de esa sesión se 
     const fold = consolePage.getByRole('button', { name: /Reporte del agricultor/ });
     if (await fold.isVisible()) await fold.click();
     // El enlace de la invitación lleva la misma sesión y apunta al mismo despliegue.
-    const href = await consolePage.getByRole('link', { name: /Abrir el formulario de reporte/ }).getAttribute('href');
+    const href = await consolePage.getByRole('link', { name: /^(Abrir el formulario de reporte|Reportar)\b/ }).getAttribute('href');
     const link = new URL(href!);
     expect(link.origin).toBe(new URL(consolePage.url()).origin);
     expect(link.pathname).toBe('/reportar/');
@@ -150,7 +151,11 @@ test('el agricultor reporta desde otro navegador y la consola de esa sesión se 
     await expect(toast).toContainText(/ID [a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}/);
     const reported = queue.getByRole('button', { name: /^Parcela 03/ });
     await expect(reported).toContainText('Prioridad alta');
-    await expect(reported).toContainText('Reportada');
+    const reportTime = reported.getByText(/^Reportada /);
+    await expect(reportTime).toBeVisible();
+    const crop = await reported.locator('.pc-item__crop').boundingBox();
+    const time = await reportTime.boundingBox();
+    expect(time!.y).toBeGreaterThanOrEqual(crop!.y + crop!.height);
     await reported.click();
     const detail = consolePage.getByRole('region', { name: 'Parcela 03', exact: true });
     await expect(detail.getByText('Agua acumulada en la parcela')).toBeAttached();

@@ -480,17 +480,18 @@
 }
 
 /* ── Fichas de integrante, como hojas del cuaderno de campo ──────────────
-   Las usan la sección Equipo de la portada y el panel de Créditos. */
+   Las usa la sección Equipo del panel de Créditos. */
 .member {
-  /* Acento por rol: --tone (texto y trazo, AA sobre papel), --tone-soft (fondo del sello), --tone-line (tira lateral). */
+  /* Acento por integrante: --tone para texto y trazo, --tone-line para la tira lateral. */
   --tone: var(--color-kiro);
-  --tone-soft: var(--color-kiro-soft);
   --tone-line: color-mix(in srgb, var(--color-kiro) 35%, transparent);
   position: relative;
   display: grid;
+  grid-template-rows: 1fr auto;
   gap: var(--space-2);
-  align-content: start;
-  padding: var(--space-5) var(--space-5) var(--space-5) calc(var(--space-5) + 4px);
+  min-block-size: 10.875rem;
+  padding: 1.4rem var(--space-5) 1.15rem;
+  text-align: center;
   overflow: hidden;
   border-radius: var(--radius-2);
   background: linear-gradient(180deg, var(--color-paper-light), color-mix(in srgb, var(--color-paper-light) 60%, var(--color-paper)));
@@ -501,19 +502,16 @@
 
 .member--agua {
   --tone: var(--color-water-deep);
-  --tone-soft: color-mix(in srgb, var(--color-water) 14%, transparent);
   --tone-line: var(--color-water);
 }
 
 .member--oliva {
   --tone: var(--color-olive);
-  --tone-soft: color-mix(in srgb, var(--color-olive) 15%, transparent);
   --tone-line: color-mix(in srgb, var(--color-olive) 80%, var(--color-paper-light));
 }
 
 .member--tierra {
   --tone: var(--color-earth-dark);
-  --tone-soft: color-mix(in srgb, var(--color-earth) 13%, transparent);
   --tone-line: var(--color-earth);
 }
 
@@ -530,7 +528,7 @@
   transition: opacity var(--dur-2);
 }
 
-/* Patrón de fondo propio del rol, muy tenue, en la esquina superior derecha. */
+/* Patrón tenue por integrante en la esquina superior derecha. */
 .member::after {
   content: '';
   position: absolute;
@@ -555,18 +553,6 @@
   background: repeating-linear-gradient(0deg, transparent 0 11px, color-mix(in srgb, var(--color-earth) 14%, transparent) 11px 12px);
 }
 
-.member:nth-child(1) {
-  rotate: -.5deg;
-}
-
-.member:nth-child(2) {
-  rotate: .4deg;
-}
-
-.member:nth-child(3) {
-  rotate: -.3deg;
-}
-
 .member:hover,
 .member:focus-within {
   transform: translateY(-4px);
@@ -576,61 +562,6 @@
 .member:hover::before,
 .member:focus-within::before {
   opacity: 1;
-}
-
-.member__top {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-bottom: var(--space-1);
-}
-
-.member__badge {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 3.25rem;
-  height: 3.25rem;
-  border-radius: 50%;
-  color: var(--tone);
-  background: var(--tone-soft);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 22%, transparent);
-}
-
-.member__icon {
-  width: 2rem;
-  height: 2rem;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  overflow: visible;
-}
-
-.member__icon-accent {
-  stroke-width: 2.4;
-}
-
-.member--agua .member__icon-accent {
-  stroke: var(--color-water);
-}
-
-.member--oliva .member__icon-accent {
-  fill: var(--tone-soft);
-}
-
-.member__role {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: .75rem;
-  font-weight: 600;
-  letter-spacing: .12em;
-  line-height: 1.35;
-  text-transform: uppercase;
-  color: var(--tone);
 }
 
 .member__name {
@@ -653,23 +584,26 @@
   color: var(--tone);
 }
 
-.member__text {
+.member__caption {
   position: relative;
   z-index: 1;
-  margin: 0;
-  color: var(--color-ink-soft);
+  margin: var(--space-1) 0 0;
+  color: var(--tone);
+  font-size: var(--text-sm);
+  font-weight: 600;
 }
 
 .member__link {
   position: relative;
   z-index: 1;
-  justify-self: start;
+  justify-self: stretch;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: var(--space-2);
   min-height: 44px;
   margin-top: var(--space-1);
-  padding: 0 var(--space-3) 0 var(--space-2);
+  padding-inline: var(--space-2);
   border-radius: 999px;
   font-size: var(--text-sm);
   font-weight: 700;
@@ -704,40 +638,6 @@
 .member__link:hover .member__ext,
 .member__link:focus-visible .member__ext {
   transform: translate(2px, -2px);
-}
-
-/* El icono se dibuja al señalar o enfocar la ficha (solo con movimiento permitido). */
-@media (prefers-reduced-motion: no-preference) {
-
-  .member__icon path,
-  .member__icon rect {
-    stroke-dasharray: 140;
-    stroke-dashoffset: 0;
-  }
-
-  .member:hover .member__icon path,
-  .member:focus-within .member__icon path,
-  .member:hover .member__icon rect,
-  .member:focus-within .member__icon rect {
-    animation: member-icon .9s var(--ease-out-expo) both;
-  }
-
-  .member:hover .member__badge,
-  .member:focus-within .member__badge {
-    animation: member-badge .6s var(--ease-spring) both;
-  }
-}
-
-@keyframes member-icon {
-  from {
-    stroke-dashoffset: 140;
-  }
-}
-
-@keyframes member-badge {
-  40% {
-    transform: scale(1.1) rotate(-6deg);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
