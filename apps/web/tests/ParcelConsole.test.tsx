@@ -26,7 +26,8 @@ it('sincroniza lista, SVG y detalle por clic y teclado, con razones traducidas',
   render(<ParcelConsole mode="fixture" apiBaseUrl="" />);
   expect(screen.getByRole('status')).toHaveTextContent('Cargando');
   await screen.findByRole('heading', { name: scenario.name });
-  expect(screen.getByText('Escenario simulado · datos locales')).toBeVisible();
+  // La etiqueta se parte en piezas (en móvil el modo de datos baja a su línea): se compara el párrafo entero.
+  expect(screen.getByText((_, el) => el?.classList.contains('pc-eyebrow') === true && el.textContent === 'Escenario simulado · datos locales')).toBeVisible();
   const reasons = within(detail()).getByRole('list');
   expect(reasons).toHaveTextContent('Agua acumulada en la parcela');
   expect(reasons).toHaveTextContent('Lluvia fuerte reciente');
@@ -279,4 +280,62 @@ it('lleva en la cabecera el recuento compacto y pliega el reporte del agricultor
   // El recuento sigue al dato de la sesión.
   await user.click(screen.getByRole('button', { name: 'Programar inspección' }));
   await waitFor(() => expect(count).toHaveTextContent(`1/${scenario.parcels.length} programadas`));
+});
+
+// Selector Cola | Plano de pantalla pequeña (Requirement 16.2): pestañas ARIA que conservan la parcela elegida.
+function stubCompact(matches: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: matches && query.includes('47.99rem'), media: query, onchange: null,
+    addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, dispatchEvent: () => false,
+  }));
+}
+
+it('en pantalla pequeña alterna Cola y Plano con pestañas y conserva la parcela elegida', async () => {
+  stubCompact(true);
+  const user = userEvent.setup();
+  const { container } = render(<ParcelConsole mode="fixture" apiBaseUrl="" />);
+  const tablist = await screen.findByRole('tablist', { name: 'Vista de la consola' });
+  const [cola, plano] = within(tablist).getAllByRole('tab');
+  expect(cola).toHaveAccessibleName('Cola');
+  expect(plano).toHaveAccessibleName('Plano');
+  expect(cola).toHaveAttribute('aria-selected', 'true');
+  expect(cola).toHaveAttribute('tabindex', '0');
+  expect(plano).toHaveAttribute('tabindex', '-1');
+  const mapPanel = document.getElementById(plano.getAttribute('aria-controls')!)!;
+  const queuePanel = document.getElementById(cola.getAttribute('aria-controls')!)!;
+  expect(queuePanel).toHaveAttribute('role', 'tabpanel');
+  expect(queuePanel).toHaveAttribute('aria-labelledby', cola.id);
+  expect(queuePanel).not.toHaveAttribute('hidden');
+  expect(mapPanel).toHaveAttribute('hidden');
+
+  await user.click(parcelButton('Parcela 02'));
+  // Flechas (circulares), Inicio y Fin con activación automática.
+  cola.focus();
+  await user.keyboard('{ArrowRight}');
+  expect(plano).toHaveFocus();
+  expect(plano).toHaveAttribute('aria-selected', 'true');
+  expect(mapPanel).not.toHaveAttribute('hidden');
+  expect(queuePanel).toHaveAttribute('hidden');
+  expect(container.querySelector('[data-plot-id="p02"] [aria-pressed="true"]')).not.toBeNull();
+  expect(plano).toHaveTextContent('P02');
+  await user.keyboard('{ArrowRight}');
+  expect(cola).toHaveFocus();
+  await user.keyboard('{End}');
+  expect(plano).toHaveFocus();
+  await user.keyboard('{Home}');
+  expect(cola).toHaveAttribute('aria-selected', 'true');
+  expect(container.querySelector('.parcel-console')).toHaveAttribute('data-view', 'queue');
+  // Un solo botón de acción y el hueco del botón de Surco en la barra.
+  expect(screen.getAllByRole('button', { name: 'Programar inspección' })).toHaveLength(1);
+  expect(container.querySelectorAll('[data-assistant-slot="actionbar"]')).toHaveLength(1);
+});
+
+it('en escritorio no hay selector y las dos vistas se ven sin roles de pestaña', async () => {
+  stubCompact(false);
+  const { container } = render(<ParcelConsole mode="fixture" apiBaseUrl="" />);
+  await screen.findByRole('heading', { name: scenario.name });
+  expect(screen.queryByRole('tablist')).toBeNull();
+  expect(container.querySelectorAll('[role="tabpanel"]')).toHaveLength(0);
+  expect(container.querySelectorAll('.pc-panel[hidden]')).toHaveLength(0);
+  expect(screen.getByRole('region', { name: 'Plano de parcelas' })).toBeInTheDocument();
 });

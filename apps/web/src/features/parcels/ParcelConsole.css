@@ -3257,3 +3257,436 @@
     transition: none;
   }
 }
+/* ══ Consola en pantalla pequeña: selector Cola | Plano, hoja de la ficha y barra de acción (Requirement 16) ══
+   Por debajo de 48rem la consola es la página: va a sangre, ocupa al menos el alto visible y alterna dos vistas
+   con un selector segmentado dentro de la cabecera fija. La barra inferior pegada lleva el resumen de la parcela,
+   «Programar inspección» (un solo botón en el DOM) y el hueco de 48 px del botón de Surco.
+   Rendimiento: solo se animan transform y opacity; nada de filtros ni desenfoques en esta pantalla. */
+.pc-views,
+.pc-actionbar__assistant {
+  display: none;
+}
+
+/* Las envolturas de cada vista no tienen caja fuera del selector: la rejilla de escritorio no cambia. */
+.pc-panel {
+  display: contents;
+}
+
+@media (max-width: 47.99rem) {
+  /* Convivencia con src/styles/rain.css (alertas de lluvia y PWA): fija aquí el margen interior que usan las
+     cabecera y barra a sangre (margin: -pad), y mantiene la cabecera compacta del Requirement 16.1 (el resumen
+     lateral y su botón de Surco no vuelven: en móvil Surco va en la barra de acción). */
+  body .console .parcel-console {
+    --pc-pad: 14px;
+    padding-inline: var(--pc-pad);
+  }
+
+  body .parcel-console .pc-header-aside {
+    display: none;
+  }
+
+  body .parcel-console .pc-head h2.pc-title {
+    font-size: clamp(1.05rem, .15rem + 4.6vw, 1.3rem);
+    line-height: 1.2;
+    white-space: normal;
+    text-wrap: balance;
+  }
+
+  .parcel-console {
+    /* A sangre dentro de la sección (el recuadro de tarjeta resta ancho útil en el teléfono). */
+    margin-inline: calc(50% - 50vw);
+    /* Anula el margen inferior de la sección: la barra de acción llega al borde de la pantalla. */
+    margin-bottom: calc(-1 * var(--space-8, 5rem));
+    min-height: calc(100dvh - var(--pc-bar-h, 3.5rem));
+    display: flex;
+    flex-direction: column;
+    border-inline: 0;
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+    padding-top: var(--space-2, .5rem);
+    transition: none;
+  }
+
+  /* Sin caja propia: la barra pegada toma la consola entera como bloque contenedor y la hoja abierta
+     puede subir hasta la cabecera aunque la vista elegida sea corta. */
+  .pc-workspace {
+    display: contents;
+  }
+
+  /* Sin selector (guía activa) las dos vistas se apilan como antes. */
+  .pc-panel {
+    display: block;
+    min-width: 0;
+    margin-bottom: 1.25rem;
+  }
+
+  .pc-panel[hidden] {
+    display: none;
+  }
+
+  /* Cabecera: etiqueta en dos líneas junto al recuento, escenario a todo el ancho y debajo el selector. */
+  .pc-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'eyebrow count' 'title title' 'tabs tabs';
+    row-gap: .15rem;
+    padding-block: var(--space-2, .5rem) .65rem;
+  }
+
+  .pc-head__count {
+    justify-self: end;
+    margin-top: 0;
+    min-height: 28px;
+  }
+
+  .pc-eyebrow {
+    white-space: normal;
+    line-height: 1.35;
+  }
+
+  .pc-eyebrow__scope,
+  .pc-eyebrow__mode {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pc-eyebrow__sep {
+    display: none;
+  }
+
+  .pc-eyebrow__mode {
+    color: var(--text-soft);
+    letter-spacing: .04em;
+  }
+
+  .pc-title {
+    font-size: clamp(1rem, .1rem + 4.6vw, 1.2rem);
+    margin-top: .2rem;
+  }
+
+  /* Selector segmentado: pista hundida y una pastilla elevada que se desliza (solo transform). */
+  .pc-views {
+    grid-area: tabs;
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: .55rem;
+    padding: 3px;
+    border-radius: 999px;
+    background-color: var(--surface-sunken);
+    border: 1px solid var(--border-color);
+    box-shadow: inset 0 1px 2px rgb(var(--rgb-shade) / .14);
+  }
+
+  .pc-views__thumb {
+    position: absolute;
+    top: 3px;
+    bottom: 3px;
+    left: 3px;
+    width: calc(50% - 3px);
+    border-radius: 999px;
+    background-color: var(--surface-raised);
+    border: 1px solid var(--border-strong);
+    box-shadow: 0 1px 0 rgb(var(--rgb-sheen) / .7) inset, 0 2px 6px -2px rgb(var(--rgb-shade) / .35);
+    transition: transform .34s var(--pc-ease);
+    pointer-events: none;
+  }
+
+  .pc-views[data-view='map'] .pc-views__thumb {
+    transform: translateX(100%);
+  }
+
+  .pc-views__tab {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .45rem;
+    min-height: 44px;
+    padding: 0 .75rem;
+    border: 0;
+    border-radius: 999px;
+    background: transparent;
+    font-weight: 700;
+    font-size: .95rem;
+    color: var(--text-soft);
+    transition: color .2s;
+  }
+
+  .pc-views__tab.is-active {
+    color: var(--text);
+  }
+
+  .pc-views__tab:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .pc-views__meta {
+    min-width: 1.5rem;
+    padding: .05rem .4rem;
+    border-radius: 999px;
+    font-family: var(--pc-mono);
+    font-size: .7rem;
+    font-weight: 700;
+    letter-spacing: .02em;
+    line-height: 1.5;
+    color: var(--text-soft);
+    background-color: rgb(var(--rgb-ink) / .07);
+  }
+
+  .pc-views__tab.is-active .pc-views__meta {
+    color: var(--color-on-ink);
+    background-color: var(--color-ink);
+  }
+
+  /* El reporte del agricultor alimenta la cola: en la vista «Plano» cede su sitio al plano. */
+  .parcel-console[data-view='map'] .pc-report-fold {
+    display: none;
+  }
+
+  .pc-map__help {
+    font-size: .8125rem;
+    line-height: 1.45;
+    color: var(--text-soft);
+  }
+}
+
+/* A 320 px el recuento ya no baja a su fila: la etiqueta ocupa dos líneas cortas y deja sitio. */
+@media (max-width: 22.5rem) {
+  .pc-head {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'eyebrow count' 'title title' 'tabs tabs';
+  }
+
+  .pc-head__count {
+    justify-self: end;
+    margin-top: 0;
+  }
+}
+
+@container pc (max-width: 43.99rem) {
+
+  /* Barra de acción: resumen de la parcela a todo el ancho y, debajo, la acción con el hueco de Surco a la derecha. */
+  .pc-side {
+    grid-template-columns: minmax(0, 1fr) 48px;
+    grid-template-areas: 'handle handle' 'sheet sheet' 'error error' 'status status' 'peek peek' 'cta assistant';
+    column-gap: .6rem;
+    margin-top: auto;
+    padding-bottom: max(.65rem, env(safe-area-inset-bottom));
+    /* Fondo opaco: sin desenfoque, que repinta en cada fotograma de scroll. */
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .pc-side.no-cta {
+    grid-template-areas: 'handle handle' 'sheet sheet' 'error error' 'status status' 'peek assistant';
+  }
+
+  .pc-side__handle {
+    height: 1.1rem;
+  }
+
+  .pc-side__handle::before {
+    top: .45rem;
+  }
+
+  .pc-actionbar__assistant {
+    display: block;
+    grid-area: assistant;
+    width: 48px;
+    height: 48px;
+    align-self: center;
+  }
+
+  .pc-action .pc-cta {
+    width: 100%;
+    min-height: 48px;
+    padding-inline: 1rem;
+    font-size: 1rem;
+  }
+
+  .pc-action .pc-cta__label {
+    white-space: nowrap;
+  }
+
+  /* Resumen en una fila: nombre, prioridad y señales, y el chevrón que abre la ficha. */
+  .pc-peek {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'name meta chev';
+    align-items: baseline;
+    column-gap: .6rem;
+    min-height: 44px;
+    margin-bottom: .35rem;
+    padding: .25rem .25rem .25rem .1rem;
+  }
+
+  .pc-side.no-cta .pc-peek {
+    margin-bottom: 0;
+  }
+
+  .pc-peek__name {
+    font-size: 1.05rem;
+  }
+
+  .pc-peek__meta {
+    font-size: .72rem;
+  }
+
+  .pc-peek__chevron {
+    align-self: center;
+    width: 1.5rem;
+    height: 1.5rem;
+  }
+
+  /* Hoja de la ficha: las razones se leen siempre, sin pliegue. */
+  /* La hoja abierta nunca tapa la cabecera fija (alto medido en --pc-head-h). */
+  .pc-side>.pc-sheet {
+    max-height: max(14rem, min(34rem, calc(100dvh - var(--pc-bar-h, 3.5rem) - var(--pc-head-h, 9rem) - var(--pc-actionbar-rest, 8rem) - 1.5rem)));
+  }
+
+  .pc-side .pc-sheet .pc-reasons-toggle {
+    display: none;
+  }
+
+  /* Hoja más densa para que las razones entren a la vista sin desplazarla en un teléfono normal. */
+  .pc-side .pc-sheet {
+    padding: .85rem .9rem .9rem 1.9rem;
+  }
+
+  .pc-side .pc-sheet__body {
+    gap: .3rem;
+  }
+
+  .pc-side .pc-sheet__title {
+    font-size: clamp(1.35rem, 7cqi, 1.6rem);
+  }
+
+  .pc-side .pc-sheet__label {
+    margin-top: .55rem !important;
+  }
+
+  .pc-side .pc-signals {
+    gap: .3rem;
+  }
+
+  .pc-side .pc-signal {
+    padding: .2rem .5rem .2rem .25rem;
+  }
+
+  .pc-side .pc-signal__icon {
+    width: 1.75rem;
+    height: 1.75rem;
+  }
+
+  .pc-side .pc-signal__icon svg {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  .pc-side .pc-rule {
+    margin-top: .35rem;
+    padding: .5rem .65rem;
+  }
+
+  .pc-side .pc-rule__text {
+    font-size: 1rem;
+  }
+
+  .pc-side .pc-reasons-head {
+    margin-top: .55rem;
+  }
+
+  .pc-side .pc-reasons li {
+    font-size: .9rem;
+  }
+
+
+  .pc-side .pc-sheet:not(.reasons-open) .pc-reasons {
+    display: grid;
+  }
+
+  .pc-plot__hit,
+  .pc-item,
+  .pc-sheet {
+    scroll-margin-bottom: calc(var(--pc-actionbar-rest, 8rem) + 1rem);
+  }
+
+  /* Capas: tres pastillas iguales que nunca se solapan; el recuento va como insignia sobre el icono. */
+  .pc-layers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .4rem;
+    overflow: visible;
+  }
+
+  .pc-layer {
+    position: relative;
+    justify-content: flex-start;
+    min-width: 0;
+    padding: .2rem .5rem .2rem .3rem;
+    gap: .4rem;
+  }
+
+  .pc-layer__label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .pc-layer__count {
+    position: absolute;
+    top: 1px;
+    left: 1.35rem;
+    min-width: 1.1rem;
+    height: 1.1rem;
+    padding: 0 .25rem;
+    font-size: .625rem;
+    line-height: calc(1.1rem - 2px);
+    color: var(--text);
+    background-color: var(--surface-raised);
+    border: 1px solid var(--border-strong);
+  }
+}
+
+/* A 320 px las tres capas caben con su nombre entero: icono y márgenes algo más justos. */
+@container pc (max-width: 21rem) {
+  .pc-layer {
+    gap: .25rem;
+    padding: .2rem .35rem .2rem .25rem;
+  }
+
+  .pc-layer .pc-layer__label {
+    font-size: .8125rem;
+  }
+
+  .pc-layer__icon {
+    width: 1.45rem;
+    height: 1.45rem;
+  }
+
+  .pc-layer__icon svg {
+    width: .9rem;
+    height: .9rem;
+  }
+
+  .pc-layer__count {
+    left: 1.15rem;
+  }
+}
+
+/* Tarjetas de la cola a 320 px: la prioridad cabe junto al nombre sin salirse del borde. */
+@container item (max-width: 19rem) {
+  .pc-item .pc-item__prio {
+    font-size: .64rem;
+    letter-spacing: .06em;
+    padding: .12rem .42rem;
+  }
+}
+
+@media (max-width: 47.99rem) and (prefers-reduced-motion: reduce) {
+  .pc-views__thumb,
+  .pc-views__tab {
+    transition: none;
+  }
+}
