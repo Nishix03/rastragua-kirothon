@@ -10,9 +10,23 @@ import '../styles/credits.css';
 import { team } from '../data/team';
 import { awsLogos, devLogos } from '../assets/logos';
 
+// Pictogramas propios para las integraciones. Evitan cargar recursos externos al abrir Créditos.
+const apis = [
+  ['rastragua', 'API de Rastragua', 'Sincroniza las parcelas, los reportes por QR y las inspecciones.', 'M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2z M9 3v16 M15 5v16'],
+  ['surco', 'API de Surco', 'Conecta el chat y la voz con el asistente y consulta las cuotas.', 'M4 4h16v13H9l-5 4z M8 9h8 M8 13h5'],
+  ['agentcore', 'Amazon Bedrock AgentCore', 'Ejecuta el agente que responde preguntas abiertas sobre la demo.', 'M12 3l9 5v9l-9 5-9-5V8z M3 8l9 5 9-5 M12 13v9'],
+  ['open-meteo', 'Open-Meteo', 'Aporta el pronóstico de lluvia para las predicciones de Surco.', 'M6 15a4 4 0 0 1 0-8 6 6 0 0 1 12 1 3.5 3.5 0 0 1 0 7z M8 18l-1 3 M13 18l-1 3 M18 18l-1 3'],
+  ['elevenlabs', 'ElevenLabs', 'Transcribe tus preguntas y convierte las respuestas de Surco en audio.', 'M3 10v4 M7 6v12 M12 3v18 M17 7v10 M21 10v4'],
+  ['whatsapp', 'WhatsApp Business', 'Integración opcional para enviar avisos por AWS o Meta.', 'M5 17a9 9 0 1 1 4 3l-6 1z M8 8q1 7 8 8'],
+].map(([id, name, use, path]) => ({
+  id, name, use,
+  svg: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="${path}"/></svg>`,
+}));
+
 const groups = [
   { id: 'aws', title: 'Servicios de AWS', items: awsLogos },
   { id: 'dev', title: 'Tecnologías', items: devLogos },
+  { id: 'api', title: 'API e integraciones', items: apis },
 ] as const;
 ---
 <dialog id="creditos" class="credits" aria-labelledby="creditos-kicker creditos-titulo">

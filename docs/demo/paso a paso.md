@@ -1,102 +1,53 @@
-# Álvaro · Activar las nuevas respuestas de voz de Surco
+# Álvaro · Desplegar el modo presentación de Surco
 
-**Objetivo.** Escuchar a Surco responder «¿Quién te creó?», «¿Qué hora es?» y «¿Qué servicios de AWS usa Rastragua?» con la voz masculina habitual. El [PR 24](https://github.com/Nishix03/rastragua-kirothon/pull/24) ya publicó la web. El despliegue del PR 24 ya se [verificó](./verificacion-voz-surco.md). Para activar las preguntas abiertas, la lectura de agricultores y la ayuda de la página, vuelve a actualizar la función `surco.handler` del stack **RastraguaSurcoWeb** en **us-east-2**.
+Actualiza solo **RastraguaSurcoWeb** en **us-east-2**. El [script de despliegue](./desplegar-presentacion.ps1) prepara Lambda y AgentCore, conserva la voz de ElevenLabs, los orígenes, la tabla y el JWT configurados, y comprueba las cuotas públicas al terminar. La web se publica desde main. El stack del QR queda intacto.
 
-Usa PowerShell 7.4 o superior, Node.js 24, Git, AWS CLI v2 y el perfil autorizado de la demo. Ejecuta los bloques en orden en la misma terminal. Los pasos 1 a 3 preparan y revisan el cambio. Solo el paso 4 despliega. Mantén la terminal privada. No compartas credenciales, tokens, ARN ni capturas de la configuración.
+## 1. Preparar el despliegue
 
-## 1. Verifica la cuenta y el código
-
-Desde la raíz del repositorio, usa una copia limpia. Si el perfil usa SSO, inicia sesión con `aws sso login --profile NOMBRE_DEL_PERFIL`. Ten a mano el SHA del último despliegue funcional **del stack de Surco** para poder volver atrás.
+Usa PowerShell 7.4+, Git, Node.js 24, AWS CLI v2 y una copia limpia. Guarda el SHA del último despliegue estable. Si usas SSO, ejecuta `aws sso login --profile NOMBRE_DEL_PERFIL`. Desde la raíz ejecuta
 
 ```powershell
-$ErrorActionPreference = 'Stop'
-$PSNativeCommandUseErrorActionPreference = $true
-$perfil = Read-Host 'Nombre del perfil AWS de la demo'
-$cuenta = Read-Host 'ID de 12 dígitos de la cuenta acordada'
-$stack = 'RastraguaSurcoWeb'
-$region = 'us-east-2'
-$env:AWS_REGION = $env:AWS_DEFAULT_REGION = $region
-$opciones = @('--profile', $perfil, '--region', $region, '--no-cli-pager')
-$actual = aws sts get-caller-identity @opciones --query Account --output text
-if ($cuenta -notmatch '^\d{12}$' -or $actual -ne $cuenta) { throw 'Revisa la cuenta' }
-if (git status --porcelain) { throw 'Usa una copia limpia del repositorio' }
 git fetch origin main
 git switch --detach origin/main
-$sha = git rev-parse HEAD
-git merge-base --is-ancestor 53f7b6446b0226f729950da162dc9340fb90e4ef HEAD
-if (!(Test-Path services/api/src/surco/reporters.ts)) { throw 'Falta la versión que lee reportes' }
-Write-Host "Versión a revisar $sha"
+pwsh -NoProfile -File "./docs/demo/desplegar-presentacion.ps1"
 ```
 
-Si Git da error, detente. El último comando de Git verifica que la versión incluye el PR 24. Si hay commits posteriores, revisa también sus cambios antes de desplegar.
+## 2. Confirmar el horario y revisar CDK
 
-## 2. Recupera la configuración activa sin cambiar la voz
+1. Introduce el perfil y los 12 dígitos de la cuenta autorizada. Escribe inicio y fin con fecha completa en hora peruana de 24 horas, por ejemplo `2026-12-15 09:00` y `2026-12-15 11:30`. Incluye el ensayo. El fin es exclusivo.
+2. El script compila, prueba y muestra el diff. Espera la ruta POST de cuotas, los parámetros de horario, un secreto generado en Secrets Manager, permisos de lectura para ese secreto y BatchGetItem sobre la tabla de cuotas. Revisa los paquetes de Lambda y AgentCore. Detente ante borrados, sustituciones o permisos ajenos.
+3. Revisa cuenta, región, SHA y horas impresas. Escribe `DESPLEGAR` y acepta los cambios de CDK revisados. Para preparar solo el diff usa `-SoloRevision`. El horario se pasa durante el deploy.
+4. Espera **Horario y cuotas verificados**. Si el inicio es futuro debe indicar `False` hasta esa hora. Si la ruta aún no responde, comprueba el estado de CloudFormation y vuelve a consultar los saldos en la web. No vuelvas a desplegar a ciegas.
 
-Este bloque lee los outputs del stack y solo los dos campos necesarios del entorno de la función. Conserva el orden de los orígenes, la tabla, la referencia al secreto de ElevenLabs, el identificador de voz y el JWT si está habilitado.
+## 3. Habilitar al presentador
 
-```powershell
-$web = 'https://main.d1w78scu5l2kjd.amplifyapp.com'
-$api = 'https://hd6kpsq945.execute-api.us-east-2.amazonaws.com'
-$datos = aws cloudformation describe-stacks @opciones --stack-name $stack --query 'Stacks[0]' --output json | ConvertFrom-Json
-if ($datos.StackStatus -notin @('CREATE_COMPLETE','UPDATE_COMPLETE','UPDATE_ROLLBACK_COMPLETE')) { throw 'Revisa el estado del stack' }
-$out = @{}
-foreach ($item in $datos.Outputs) { $out[$item.OutputKey] = $item.OutputValue }
-if ($out.SurcoApiBaseUrl -ne $api -or $out.SurcoDemoEnabled -ne 'true') { throw 'Verifica la API pública y el modo demo' }
-$fns = @(aws cloudformation list-stack-resources @opciones --stack-name $stack --query "StackResourceSummaries[?ResourceType=='AWS::Lambda::Function' && starts_with(LogicalResourceId, 'SurcoHandler')].PhysicalResourceId" --output json | ConvertFrom-Json | ForEach-Object { $_ })
-if ($fns.Count -ne 1) { throw 'Identifica la función SurcoHandler en CloudFormation antes de continuar' }
-$fn = $fns[0]
-$cfg = aws lambda get-function-configuration @opciones --function-name $fn --query '{handler:Handler,tabla:Environment.Variables.INSPECTIONS_TABLE_NAME,origenes:Environment.Variables.SURCO_DEMO_ORIGINS,hash:CodeSha256}' --output json | ConvertFrom-Json
-if ($cfg.handler -ne 'surco.handler' -or !$cfg.tabla -or $web -notin ($cfg.origenes -split ',')) { throw 'Función, tabla u origen inesperados' }
-if (!$out.SurcoElevenLabsSecretArn -or !$out.SurcoElevenLabsVoiceId) { throw 'Falta la configuración de voz' }
-$cdk = @($stack, '--profile', $perfil, '-c', 'surco=true', '-c', 'surcoStandalone=true', '-c', 'surcoDemo=true',
-  '-c', "allowedOrigins=$($cfg.origenes)", '-c', "surcoInspectionsTableName=$($cfg.tabla)",
-  '-c', "elevenLabsSecretArn=$($out.SurcoElevenLabsSecretArn)", '-c', "elevenLabsVoiceId=$($out.SurcoElevenLabsVoiceId)")
-if ($out.SurcoJwtIssuer -or $out.SurcoJwtAudience) {
-  if (!$out.SurcoJwtIssuer -or !$out.SurcoJwtAudience) { throw 'JWT incompleto' }
-  $cdk += @('-c', "surcoJwtIssuer=$($out.SurcoJwtIssuer)", '-c', "surcoJwtAudience=$($out.SurcoJwtAudience)")
-}
-```
+En CloudFormation abre **RastraguaSurcoWeb → Outputs → PresenterSecretArn**. Busca ese ARN en Secrets Manager y recupera el valor en privado. Comparte la clave únicamente con el presentador por un canal seguro. Evita mostrarla al proyectar, registrarla en Git o usar la clave de ElevenLabs. El secreto se reutiliza entre eventos. Rótalo si cambia el equipo autorizado.
 
-Si algún valor difiere, contrasta [el flujo de Amplify](../../.github/workflows/amplify-main.yml) con [la configuración CDK](../../infra/bin/app.ts). No inventes valores ni cambies la voz para pasar la comprobación.
+En la [consola](https://main.d1w78scu5l2kjd.amplifyapp.com/#consola) abre **Configuración → Modo presentación**. Durante el evento ingresa la clave y verifica **Reserva habilitada**. El permiso permanece en memoria y depende de la pestaña, red y horario. Vuelve a entrar tras recargar o cambiar de red. Pulsa **Salir del modo presentador** al terminar.
 
-## 3. Compila y revisa el cambio
+## 4. Vigilar la demo y terminar
 
-```powershell
-npm --prefix services/api ci
-npm --prefix services/api run typecheck
-npm --prefix services/api test -- surco
-npm --prefix services/api run build
-if (!(Select-String -Path services/api/dist/surco.cjs -SimpleMatch 'reporterAnswer' -Quiet)) { throw 'Falta la nueva respuesta en el paquete' }
-npm --prefix services/surco-runtime ci
-node --test services/surco-runtime/test/tools.test.mjs
-npm --prefix services/surco-runtime run build
-npm --prefix infra ci
-Push-Location infra
-try {
-  npm exec -- cdk synth @cdk --quiet
-  npm exec -- cdk diff @cdk
-} finally { Pop-Location }
-```
+Solicitudes diarias **por IP / globales**, con contadores compartidos por el público y presentadores durante el evento.
 
-Busca el cambio en **Code** de **SurcoHandler** y el paquete del runtime de **AgentCore**. Deben actualizarse ambos para habilitar las preguntas abiertas. El stack también contiene el runtime, memoria y avisos de lluvia. Detente si hay sustituciones, borrados, permisos nuevos o cambios ajenos a lo acordado. Si no hay diferencias, pasa al paso 5. Para este cambio no necesitas ejecutar `deploy-api.ps1` ni desplegar el stack `Rastragua` del QR.
+| Servicio | Habitual | Público del evento | Total con reserva |
+| --- | --- | --- | --- |
+| Chat | 120 / 400 | 800 / 2400 | 1000 / 3000 |
+| Transcripción | 45 / 150 | 400 / 1200 | 500 / 1500 |
+| Síntesis de voz | 60 / 200 | 400 / 1200 | 500 / 1500 |
 
-## 4. Publica solo el stack revisado
+El último 20 % queda reservado a presentadores. Un turno de voz puede consumir los tres servicios. Se aplica el menor saldo de red y global. El panel avisa al 80 % y 95 % de cada límite aplicable. Los saldos se actualizan tras las consultas y cada 30 segundos con el panel abierto. También puedes pulsar **Actualizar saldos**.
 
-```powershell
-if ((git rev-parse HEAD) -ne $sha -or (git status --porcelain)) { throw 'Cambió el código desde la revisión' }
-Push-Location infra
-try { npm exec -- cdk deploy @cdk } finally { Pop-Location }
-$estado = aws cloudformation describe-stacks @opciones --stack-name $stack --query 'Stacks[0].StackStatus' --output text
-if ($estado -ne 'UPDATE_COMPLETE') { throw "Revisa CloudFormation, estado $estado" }
-$hash = aws lambda get-function-configuration @opciones --function-name $fn --query CodeSha256 --output text
-if ($hash -eq $cfg.hash) { Write-Warning 'El código de Surco no cambió. Comprueba la respuesta real.' }
-```
+Los contadores diarios se renuevan a las 19:00 de Perú (00:00 UTC). Al finalizar se recupera automáticamente el saldo habitual del día. Cambiar el inicio crea otros contadores de evento. Para terminar antes, ejecuta el mismo script con `-Desactivar`. Comprueba **Cuotas habituales**.
 
-## 5. Comprueba la firma y escucha un MP3
+Antes de presentar revisa créditos y concurrencia de ElevenLabs y capacidad de Bedrock. Las cuotas de Rastragua no garantizan disponibilidad externa. Cada ruta de conversación mantiene el límite de 1 solicitud por segundo con ráfaga de 3. Evita pruebas simultáneas y usa texto si falla el audio.
+
+## 5. Opcional · Comprueba la firma y escucha un MP3
 
 La prueba consume una consulta y una síntesis de la cuota de demo. Usa la misma red y el mismo UUID en ambas peticiones. El token dura cinco minutos y solo vale para el texto exacto. No hace falta escanear un QR ni programar visitas.
 
 ```powershell
+$web = 'https://main.d1w78scu5l2kjd.amplifyapp.com'
+$api = 'https://hd6kpsq945.execute-api.us-east-2.amazonaws.com'
 $cabeceras = @{ Origin = $web; 'X-Surco-Client' = [guid]::NewGuid().ToString() }
 $post = @{ Method = 'Post'; Headers = $cabeceras; ContentType = 'application/json; charset=utf-8' }
 $base = "$api/v1/surco/demo"
@@ -141,10 +92,10 @@ Pregunta «¿Qué diferencia hay entre AWS Lambda y Bedrock en Rastragua?» y lu
 
 ## Si falla
 
-- **Falta projectInfo.** Verifica el SHA, la URL y la función del paso 2. Si la web contesta por escrito, aún puede estar usando la respuesta local.
+- **Falta projectInfo.** Verifica el SHA, la URL y la función SurcoHandler. Si la web contesta por escrito, aún puede estar usando la respuesta local.
 - **Hay texto pero falta speechToken.** Revisa el identificador de voz, la referencia al secreto y el permiso de lectura de la función. No imprimas el secreto.
 - **Error 403 o firma inválida.** Comprueba el origen, mantén la misma red y repite el paso 5 completo. **Error 429.** Espera el intervalo de `Retry-After` antes de probar otra vez.
 - **El MP3 funciona pero el navegador falla.** Comprueba permisos de micrófono y salida de audio. En la pestaña Red revisa los estados de `transcribe`, `chat` y `speech`. Para investigar en CloudWatch basta con el identificador de solicitud, sin copiar el cuerpo de las peticiones.
-- **Regresión tras publicar.** Si CloudFormation está revirtiendo, espera a que termine y revisa sus eventos. Si el despliegue finalizó pero rompió el servicio, recupera en una copia limpia el SHA anterior conocido del stack, conserva el contexto original del paso 2 y repite la compilación, revisión del diff y despliegue con ese SHA. Para una versión anterior al PR 24 omite las comprobaciones de ese PR y valida una conversación que funcionaba antes. No borres el stack.
+- **Regresión tras publicar.** Si CloudFormation está revirtiendo, espera a que termine y revisa sus eventos. Si el despliegue finalizó pero rompió el servicio, recupera en una copia limpia el SHA anterior conocido del stack, conserva los parámetros originales de CDK y repite la compilación, revisión del diff y despliegue con ese SHA. Para una versión anterior al PR 24 omite las comprobaciones de ese PR y valida una conversación que funcionaba antes. No borres el stack.
 
 **Entrega a Iván.** Comunica el SHA, el estado de CloudFormation, si el MP3 usa la voz correcta y el resultado en PC y celular. Si algo falla, añade el paso, el código HTTP y el identificador de solicitud.

@@ -1,4 +1,4 @@
-import { ArnFormat, CfnOutput, Duration, Stack } from 'aws-cdk-lib';
+import { ArnFormat, CfnOutput, CfnParameter, Duration, Stack } from 'aws-cdk-lib';
 import { CfnStage, type HttpApi, HttpMethod, type HttpStage } from 'aws-cdk-lib/aws-apigatewayv2';
 import { HttpIamAuthorizer, HttpJwtAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers';
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
@@ -96,6 +96,23 @@ export class SurcoApi extends Construct {
       resources: [props.inspections.tableArn],
     }));
     if (demoQuota) {
+      if (props.runtimeName === 'Rastragua_Surco_Web') {
+        const start = new CfnParameter(Stack.of(this), 'PresentationStart', {
+          type: 'String', default: '0', allowedPattern: '0|[0-9]{13}', description: 'Inicio UTC en milisegundos, 0 desactiva el evento',
+        });
+        const end = new CfnParameter(Stack.of(this), 'PresentationEnd', {
+          type: 'String', default: '0', allowedPattern: '0|[0-9]{13}', description: 'Fin UTC exclusivo en milisegundos',
+        });
+        const credential = new Secret(this, 'Presenter', {
+          generateSecretString: { passwordLength: 36, excludePunctuation: true },
+        });
+        credential.grantRead(handler);
+        handler.addEnvironment('SURCO_PRESENTATION_START', start.valueAsString);
+        handler.addEnvironment('SURCO_PRESENTATION_END', end.valueAsString);
+        handler.addEnvironment('SURCO_PRESENTATION_SECRET_ARN', credential.secretArn);
+        handler.addToRolePolicy(new PolicyStatement({ actions: ['dynamodb:BatchGetItem'], resources: [demoQuota.tableArn] }));
+        new CfnOutput(Stack.of(this), 'PresenterSecretArn', { value: credential.secretArn });
+      }
       handler.addToRolePolicy(new PolicyStatement({
         actions: ['dynamodb:UpdateItem'],
         resources: [demoQuota.tableArn],
@@ -112,13 +129,14 @@ export class SurcoApi extends Construct {
     const apiRoutes = routes.flatMap(path =>
       props.api.addRoutes({ path, methods: [HttpMethod.POST], integration, authorizer }));
     const demoRoutes = demoQuota ? routes.map(path => path.replace('/surco/', '/surco/demo/')) : [];
+    if (demoQuota && props.runtimeName === 'Rastragua_Surco_Web') demoRoutes.push('/v1/surco/demo/quota');
     for (const path of demoRoutes) {
       apiRoutes.push(...props.api.addRoutes({ path, methods: [HttpMethod.POST], integration }));
     }
     const stage = props.stage.node.defaultChild as CfnStage;
     // CloudFormation treats the route map as raw JSON and expects its property casing.
     stage.addPropertyOverride('RouteSettings', Object.fromEntries([...routes, ...demoRoutes].map(path => [
-      `POST ${path}`, { ThrottlingRateLimit: 1, ThrottlingBurstLimit: 3 },
+      `POST ${path}`, { ThrottlingRateLimit: path.endsWith('/quota') ? 4 : 1, ThrottlingBurstLimit: path.endsWith('/quota') ? 8 : 3 },
     ])));
     props.stage.node.addDependency(...apiRoutes);
 

@@ -1,5 +1,5 @@
 import { DynamoDBClient, TransactWriteItemsCommand, TransactionCanceledException } from "@aws-sdk/client-dynamodb";
-import { createDemoQuota, DemoQuotaExceeded } from "../../src/surco/demo-quota";
+import { quotaReader, createDemoQuota, DemoQuotaExceeded } from "../../src/surco/demo-quota";
 import { createSurcoHandler, type SurcoEvent } from "../../src/surco/handler";
 
 const origin = "https://rastragua.example";
@@ -371,4 +371,78 @@ test('separa la conversación de Bedrock y la voz de ElevenLabs en una comparaci
   expect(answer.text).toContain('ElevenLabs transcribe');
   expect(answer.text).not.toContain('Bedrock procesa la voz');
   expect((await handle(request('speech', answer))).statusCode).toBe(200);
+});
+
+describe('presentación de Surco', () => {
+  const window = { start: now, end: now + 3600000 };
+  const publicAccess = { ...window, presenter: false };
+  const presenter = { ...window, presenter: true };
+
+  it.each([
+    ['chat', 3000, 1000, 400, 120],
+    ['transcribe', 1500, 500, 150, 45],
+    ['speech', 1500, 500, 200, 60],
+  ] as const)('protege el último 20 %% y restaura los topes de %s', async (route, total, local, normal, perIp) => {
+    const send = jest.fn().mockResolvedValue({});
+    const consume = createDemoQuota('Q', { send } as unknown as DynamoDBClient);
+    await consume(route, ip, now - 1, presenter);
+    await consume(route, ip, now, publicAccess);
+    await consume(route, ip, now, presenter);
+    await consume(route, ip, window.end, presenter);
+    const writes = send.mock.calls.map(([command]: [TransactWriteItemsCommand]) =>
+      command.input.TransactItems!.map(row => row.Update!));
+    expect(writes.map(pair => pair.map(x => Number(x.ExpressionAttributeValues![':limit'].N)))).toEqual([
+      [normal, perIp], [total * .8, local * .8], [total, local], [normal, perIp],
+    ]);
+    expect(writes[1].map(x => x.Key)).toEqual(writes[2].map(x => x.Key));
+    expect(writes[0][0].Key!.pk.S).toMatch(/^DEMO#/);
+    expect(writes[1][0].Key!.pk.S).toMatch(/^EVENT#/);
+    expect(writes[3][0].Key!.pk.S).toMatch(/^DEMO#/);
+  });
+
+  it('el saldo considera ambas cuotas, marca los dos umbrales y no gasta solicitudes', async () => {
+    const send = jest.fn().mockImplementation(command => {
+      const keys = command.input.RequestItems.Q.Keys;
+      const used = [2400, 1, 10, 475, 1499, 500];
+      return { Responses: { Q: used.map((count, i) => ({ ...keys[i], count: { N: String(count) } })) } };
+    });
+    const read = quotaReader('Q', { send } as unknown as DynamoDBClient);
+    expect(await read(ip, now, presenter)).toMatchObject([
+      { route: 'chat', alert: 80, left: 600 },
+      { route: 'transcribe', alert: 95, left: 25 },
+      { route: 'speech', alert: 95, left: 0 },
+    ]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('firma el permiso solo durante el evento y lo liga al cliente y a la IP', async () => {
+    const { deps } = setup();
+    const read = jest.fn().mockResolvedValue([]);
+    const password = 'a'.repeat(36);
+    const handle = createSurcoHandler({ ...deps, demo: { ...deps.demo,
+      presentation: { window, read, key: async () => password } } });
+    const status = async (body: object) => handle(request('quota', body));
+    expect((await status({ password: 'incorrecta' })).statusCode).toBe(401);
+    const guest = JSON.parse((await status({ presenter: true })).body!);
+    expect(guest.presenter).toBe(false);
+    expect(guest.token).toBeUndefined();
+    const granted = JSON.parse((await status({ password })).body!);
+    expect(granted.presenter).toBe(true);
+    expect(granted.token).toHaveLength(64);
+    expect(deps.demo.consumeQuota).not.toHaveBeenCalled();
+    const event = request('chat', { message: '¿Qué hora es?' });
+    event.headers!.Authorization = 'Bearer ' + granted.token;
+    expect((await handle(event)).statusCode).toBe(200);
+    expect(deps.demo.consumeQuota).toHaveBeenCalledWith('chat', ip, now, presenter);
+    event.headers!['X-Surco-Client'] = otherClient;
+    expect((await handle(event)).statusCode).toBe(401);
+    event.headers!['X-Surco-Client'] = client;
+    event.requestContext.http!.sourceIp = '192.0.2.9';
+    expect((await handle(event)).statusCode).toBe(401);
+    deps.now = () => window.end;
+    const after = createSurcoHandler({ ...deps, demo: { ...deps.demo,
+      presentation: { window, read, key: async () => password } } });
+    expect((await after(event)).statusCode).toBe(200);
+    expect(deps.demo.consumeQuota).toHaveBeenLastCalledWith('chat', '192.0.2.9', window.end);
+  });
 });
