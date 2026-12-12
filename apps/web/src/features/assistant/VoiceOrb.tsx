@@ -74,7 +74,7 @@ export default function VoiceOrb({ phase, line, orb, stop, interrupt }: Props) {
           <span className="vr-pool" />
           {[0, 1, 2, 3].map(k => <span key={k} className="vr-ring" style={{ '--k': k } as CSSProperties} />)}
         </div>
-        <SurcoAvatar mood={MOOD[turn]} size={196} className="vr-surco" blink={turn === 'listen'} />
+        <SurcoAvatar sheet="voz" frame={{ open: 0, listen: 1, think: 3, talk: 4 }[turn]} mood={MOOD[turn]} size={196} className="vr-surco" blink={turn === 'listen'} />
       </div>
 
       <div className="vr-turn" aria-hidden="true">

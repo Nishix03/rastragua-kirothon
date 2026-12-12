@@ -3340,6 +3340,20 @@
     display: none;
   }
 
+  /* Conserva el ancho final del SVG sin ocupar espacio en la cola. */
+  .pc-panel--map[hidden] {
+    display: block;
+    position: absolute;
+    inset: 0 var(--pc-pad);
+    visibility: hidden;
+    overflow: clip;
+    pointer-events: none;
+  }
+
+  .pc-panel--map[hidden] .pc-field * {
+    animation-play-state: paused !important;
+  }
+
   /* Cabecera: etiqueta en dos líneas junto al recuento, escenario a todo el ancho y debajo el selector. */
   .pc-head {
     grid-template-columns: minmax(0, 1fr) auto;

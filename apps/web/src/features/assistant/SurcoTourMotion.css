@@ -1,0 +1,47 @@
+/* La guía conserva el desplazamiento programático hacia cada paso. */
+html:has(body > .tour-overlay) {
+  overflow: hidden;
+  overscroll-behavior: none;
+  scrollbar-gutter: stable;
+}
+.tour-overlay .tg-bubble { overscroll-behavior: contain; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour-guide .tg-avatar .sv-avatar__float {
+    transform-origin: 50% 91%;
+    animation: var(--tour-gesture) .72s cubic-bezier(.22,.72,.23,1) both;
+  }
+  .tg-avatar[data-step='header'] { --tour-gesture: tour-saludo; }
+  .tg-avatar[data-step='queue'] { --tour-gesture: tour-orden; }
+  .tg-avatar[data-step='map'] { --tour-gesture: tour-explora; }
+  .tg-avatar[data-step='detail'] { --tour-gesture: tour-observa; }
+  .tg-avatar[data-step='schedule'] { --tour-gesture: tour-sello; }
+  .tg-avatar[data-step='launcher'] { --tour-gesture: tour-despedida; }
+}
+
+@keyframes tour-saludo {
+  0% { transform: translateY(9%) scale(.91); }
+  43% { transform: translateY(-6%) rotate(-8deg); }
+  72% { transform: rotate(4deg); }
+  100% { transform: none; }
+}
+@keyframes tour-orden {
+  24%, 66% { transform: translateY(3%) scaleY(.95); }
+  46% { transform: translateY(-3%); }
+}
+@keyframes tour-explora {
+  28% { transform: translateX(-5%) rotate(-9deg); }
+  68% { transform: translateX(5%) rotate(8deg); }
+}
+@keyframes tour-observa {
+  44%, 67% { transform: rotate(9deg) scale(1.07); }
+}
+@keyframes tour-sello {
+  34% { transform: translateY(-10%); }
+  57% { transform: scale(1.07,.88); }
+  78% { transform: scale(.98,1.04); }
+}
+@keyframes tour-despedida {
+  22%, 65% { transform: rotate(-9deg); }
+  44%, 82% { transform: rotate(8deg); }
+}

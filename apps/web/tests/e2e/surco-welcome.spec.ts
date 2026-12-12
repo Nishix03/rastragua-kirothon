@@ -88,6 +88,9 @@ test('la guía abre tras la intro con velo, deja ver solo la región de cada pas
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText(`Paso ${i + 1} de 6`)).toBeVisible();
     await expect(page.locator('.tour-overlay [aria-live="polite"]')).toContainText(`Paso ${i + 1} de 6`);
+    const pose = guide(page).locator('.sv-sprite[data-sheet="guia"]');
+    await expect(pose).toBeVisible();
+    await expect(pose).toHaveAttribute('data-frame', String(i));
     if (isCompact(page)) {
       await expect(page.locator('.pc-panel--map')).toBeVisible({ visible: step.region === '.pc-map' });
     }
@@ -187,4 +190,43 @@ test('un permiso de micrófono denegado se explica y se anuncia', async ({ page 
   await expect(dialog.getByRole('alert')).toContainText('permiso para usar el micrófono');
   // El campo de texto sigue disponible.
   await expect(dialog.getByRole('textbox', { name: /Escribe a Surco/ })).toBeEnabled();
+});
+
+test('la guía bloquea la página con rueda, teclado y gesto táctil y la libera al salir', async ({ page, isMobile }) => {
+  await toConsole(page);
+  await expect(guide(page)).toBeVisible();
+  await expect(page.locator('.tg-avatar .sv-avatar__float')).toHaveCSS('animation-name', 'tour-saludo');
+  await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden');
+  await page.waitForTimeout(800);
+  const y = () => page.evaluate(() => window.scrollY);
+  const start = await y();
+  await page.mouse.move(120, 180);
+  for (const delta of [500, -500]) {
+    await page.mouse.wheel(0, delta);
+    await page.keyboard.press(delta > 0 ? 'PageDown' : 'PageUp');
+    await page.waitForTimeout(300);
+    expect(await y()).toBe(start);
+  }
+  if (isMobile) {
+    const cdp = await page.context().newCDPSession(page);
+    for (const [type, top] of [['touchStart', 420], ['touchMove', 300], ['touchMove', 140], ['touchEnd', 0]] as const) {
+      await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: top ? [{ x: 125, y: top }] : [] });
+    }
+    await page.waitForTimeout(300);
+    expect(await y()).toBe(start);
+  }
+  await page.keyboard.press('Escape');
+  await expect(guide(page)).toHaveCount(0);
+  await expect(page.locator('html')).not.toHaveCSS('overflow-y', 'hidden');
+  await page.mouse.wheel(0, 380);
+  await expect.poll(y).not.toBe(start);
+});
+
+test('si falta la hoja de ilustraciones, la guía conserva el avatar original', async ({ page }) => {
+  await page.route('**/assistant/surco-guia.webp', route => route.abort());
+  await toConsole(page);
+  await expect(guide(page).locator('.sv-avatar__img.is-shown')).toBeVisible();
+  await expect(guide(page).locator('.sv-sprite')).toBeHidden();
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(guide(page).locator('.sv-avatar__img.is-shown')).toBeVisible();
 });

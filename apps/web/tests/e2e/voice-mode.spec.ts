@@ -50,6 +50,8 @@ test('graba con el micrófono sintético, revisa el texto y programa solo tras c
 
   await view.getByRole('button', { name: 'Hablar' }).click();
   await expect(view.getByText('Te escucho')).toBeVisible({ timeout: 15_000 });
+  await expect(view.locator('.sv-sprite[data-sheet="voz"][data-frame="1"]')).toBeVisible();
+  await expect(view.locator('.sv-avatar__float')).toHaveCSS('animation-name', 'voz-escucha');
   await expect(view.locator('.sv-vm__clock')).toContainText('/ 00:15');
   expect(await liveTracks(page)).toBeGreaterThan(0);
   await page.waitForTimeout(1200);

@@ -304,9 +304,11 @@ export default function VoiceModeView({ session, onExit, onEnd, children }: Voic
     aria-label="Modo voz con Surco" tabIndex={-1} onKeyDown={onKeyDown}>
     {session.simulated ? <p className="sv-vm__tag">Modo voz simulado</p> : turns ? <p className="sv-vm__tag is-live">Voz por turnos · Surco</p> : null}
 
-    <div className="sv-vm__stage">
+    <div className="sv-vm__stage" data-source={source}>
       {reduced ? null : <VoiceRing session={session} source={source} />}
-      <SurcoAvatar mood={moodFor(status)} size={compact ? 84 : 160} blink={status === 'listening'} />
+      <SurcoAvatar sheet={closed ? undefined : 'voz'}
+        frame={source === 'input' ? 1 : source === 'output' ? 4 : status === 'thinking' ? 3 : 0}
+        mood={moodFor(status)} size={compact ? 84 : 160} blink={status === 'listening'} />
     </div>
 
     <div className="sv-vm__status" aria-live="polite" aria-atomic="true">

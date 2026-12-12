@@ -12,6 +12,7 @@ import { SurcoAvatar, type AvatarMood } from './SurcoAvatar';
 import TourOverlay, { TOUR_HOLE_RADIUS, type TourHoleRect } from './TourOverlay';
 import type { TourStep } from './WelcomeTour';
 import './TourGuide.css';
+import './SurcoTourMotion.css';
 
 /** Tamaño del avatar en escritorio y en pantalla pequeña, en px. */
 export const TOUR_AVATAR_SIZE = { desktop: 120, compact: 84 } as const;
@@ -293,7 +294,7 @@ export default function TourGuide({ step, index, total, host, onBack, onNext, on
       e.preventDefault();
       const i = items.indexOf(document.activeElement as HTMLElement);
       const next = i < 0 ? (e.shiftKey ? items.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + items.length) % items.length;
-      items[next].focus();
+      items[next].focus({ preventScroll: true });
     };
     // Si el foco sale por otra vía (lector de pantalla, código de la página), vuelve al bocadillo.
     const onFocusIn = (e: FocusEvent) => {
@@ -336,8 +337,8 @@ export default function TourGuide({ step, index, total, host, onBack, onNext, on
             <circle className="tg-beam__dot" cx={beam.x2} cy={beam.y2} r={4.5} />
           </g> : null}
         </svg>
-        <div className="tg-avatar" data-side={place.side} style={moveAvatar} aria-hidden="true">
-          <SurcoAvatar mood={moodForStep(index, total)} size={avatarSize} blink={false} />
+        <div className="tg-avatar" data-step={step.id} data-side={place.side} style={moveAvatar} aria-hidden="true">
+          <SurcoAvatar sheet="guia" frame={index} mood={moodForStep(index, total)} size={avatarSize} blink={false} />
         </div>
         <section ref={bubbleRef} className="tg-bubble" role="dialog" aria-labelledby={titleId} aria-describedby={textId}
           data-side={place.side} data-has-hole={hole ? '' : undefined}
