@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import ParcelConsole from '../src/features/parcels/ParcelConsole';
-import TourGuide, { TOUR_AVATAR_SIZE, moodForStep, placeTour, resolveTourRegion } from '../src/features/assistant/TourGuide';
+import TourGuide, { TOUR_AVATAR_SIZE, beamFor, moodForStep, placeTour, resolveTourRegion } from '../src/features/assistant/TourGuide';
 import { TOUR_KEY, TOUR_STEPS } from '../src/features/assistant/WelcomeTour';
 
 const viewport = { width: 1280, height: 800 };
@@ -56,6 +56,34 @@ describe('placeTour', () => {
   it('en pantalla pequeña es siempre la hoja inferior, y sin hueco se centra', () => {
     expect(place({ x: 20, y: 40, width: 200, height: 100 }, true).side).toBe('sheet');
     expect(place(null).side).toBe('center');
+  });
+
+  it('en pantalla pequeña la hoja sube arriba si la región está abajo, como el lanzador', () => {
+    const phone = { width: 390, height: 844 };
+    const r = placeTour({ hole: { x: 290, y: 740, width: 90, height: 90 }, viewport: phone, bubble: { width: 366, height: 230 }, avatar: TOUR_AVATAR_SIZE.compact, compact: true });
+    expect(r.side).toBe('sheet-top');
+    expect(r.bubble.y + 230).toBeLessThan(740);
+  });
+});
+
+describe('beamFor', () => {
+  it('el haz sale del pico del bocadillo y llega al borde de la región', () => {
+    const hole = { x: 20, y: 200, width: 300, height: 200 };
+    const r = place(hole);
+    const b = beamFor(r, hole, bubble)!;
+    expect(b.x1).toBeLessThan(r.bubble.x);
+    expect(b.x2).toBe(320);
+    expect(b.y2).toBeGreaterThanOrEqual(200);
+    expect(b.y2).toBeLessThanOrEqual(400);
+    // Hoja inferior: el haz sube en vertical hasta el borde inferior del hueco.
+    const near = { x: 20, y: 300, width: 200, height: 100 };
+    const s = beamFor(place(near, true), near, bubble)!;
+    expect(s.x1).toBe(s.x2);
+    expect(s.y2).toBe(400);
+    // Si la región queda lejos de la hoja, no se cruza la pantalla: basta con el pico.
+    const far = { x: 20, y: 40, width: 200, height: 100 };
+    expect(beamFor(place(far, true), far, bubble)).toBeNull();
+    expect(beamFor(place(null), null, bubble)).toBeNull();
   });
 });
 
@@ -136,6 +164,21 @@ describe('TourGuide', () => {
     renderGuide(1);
     expect(screen.getByRole('dialog')).toHaveAttribute('data-side', 'sheet');
     expect(document.querySelector<HTMLElement>('.sv-avatar')?.style.getPropertyValue('--sv-size')).toBe(`${TOUR_AVATAR_SIZE.compact}px`);
+  });
+
+  it('Escape salta, el foco empieza en el título y cada paso se anuncia en aria-live', async () => {
+    const fns = renderGuide(1);
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).not.toHaveAttribute('aria-modal');
+    expect(screen.getByRole('heading', { name: TOUR_STEPS[1].title })).toHaveFocus();
+    await vi.waitFor(() => expect(document.querySelector('.tour-overlay [aria-live="polite"]')).toHaveTextContent(`Paso 2 de 6. ${TOUR_STEPS[1].label}`));
+    await userEvent.setup().keyboard('{Escape}');
+    expect(fns.onSkip).toHaveBeenCalledOnce();
+  });
+
+  it('dibuja el anillo de la región y el haz', () => {
+    renderGuide(2);
+    expect(document.querySelector('.tg-beam .tg-beam__ring')).not.toBeNull();
   });
 
   it('asigna el estado del avatar por paso', () => {
