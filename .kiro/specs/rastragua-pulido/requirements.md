@@ -131,7 +131,7 @@ Origen de cada bloque: R1 a R7, diseño aprobado por Iván; R8 a R10, plan de tr
 
 #### Acceptance Criteria
 
-1. THE Créditos SHALL mostrar una ficha por integrante con nombre, título de rol en texto, un icono propio del rol y su enlace: Álvaro, backend e integraciones AWS; Iván, frontend y experiencia de Surco; Piero, reglas, contratos y pruebas.
+1. THE Créditos SHALL mostrar una ficha por integrante con nombre centrado, alias o texto de presentación cuando corresponda y un enlace centrado que ocupe el ancho disponible de la ficha. La ficha de Álvaro muestra «Dueño de Novvin».
 2. THE Créditos SHALL dar a cada enlace un nombre accesible con la persona y el aviso de que se abre en otra pestaña.
 
 ### Requirement 11: Configuración

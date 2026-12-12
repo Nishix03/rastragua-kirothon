@@ -595,9 +595,9 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
                 onFocus={() => setLinkedId(parcel.id)} onBlur={() => setLinkedId(null)}>
                 <span className="pc-item__name">{parcel.name}</span>
                 <span className="pc-item__crop">{parcel.crop}</span>
+                {parcel.reportedAt ? <span className="pc-report-chip">Reportada {formatTime(parcel.reportedAt)}</span> : null}
                 <span className={`pc-badge pc-badge--${parcel.priority.toLowerCase()} pc-item__prio`}>{priorityLabel[parcel.priority]}</span>
                 {done ? <span className="pc-done-chip"><PinIcon className="pc-done-chip__icon" filled />Programada</span> : null}
-                {parcel.reportedAt ? <span className="pc-report-chip">Reportada {formatTime(parcel.reportedAt)}</span> : null}
                 <span className="pc-item__rank" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
                 <span className="pc-item__signals" aria-hidden="true">
                   {signalDefs.map(s => <SignalIcon key={s.key} kind={s.key} className={`pc-mini${parcel.observations[s.key] ? ' is-on' : ''}`} />)}
