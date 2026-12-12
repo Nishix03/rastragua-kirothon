@@ -1,4 +1,4 @@
-import { chiclayo, forecast, location, placeName, type Point } from '../../../../services/api/src/rain/forecast';
+import { chiclayo, forecast, location, placeName, rainLevel, type Point } from '../../../../services/api/src/rain/forecast';
 import { currentZone, zoneKey, selectedZone } from '../lib/rain-location';
 
 const byId = (id: string) => document.getElementById('rain-' + id)!;
@@ -12,6 +12,19 @@ const frame = byId('frame');
 const open = byId('open');
 const subKey = 'rastragua.rain.until';
 const localTime = new Intl.DateTimeFormat('es-PE', {hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+// Presentación: nombre del nivel y frase de cuándo llega o para la lluvia (umbral leve, 50 %).
+const levelName = ['Sin alerta', 'Alerta leve', 'Alerta alta'];
+/** Cada valor horario cubre la hora que termina en `time`; se rotula por su inicio. */
+const hourOf = (time: number) => localTime.format((time - 3600) * 1000);
+function whenText(hours: {time: number; chance: number}[]) {
+  const wet = hours.map(h => h.chance >= 50);
+  if (!wet.includes(true)) return 'Ninguna hora llega al 50 %';
+  if (wet[0]) {
+    const dry = wet.indexOf(false);
+    return dry < 0 ? 'Probable durante las 6 h' : 'Probable hasta las ' + hourOf(hours[dry].time);
+  }
+  return 'Probable desde las ' + hourOf(hours[wet.indexOf(true)].time);
+}
 let zone = currentZone();
 let revision = 0;
 let lastCheck = 0;
@@ -38,23 +51,42 @@ async function refresh() {
     if (id !== revision) return;
     root.dataset.level = String(level);
     byId('percent').textContent = peak.chance + '%';
-    byId('level').textContent = ['Lluvia · 6 h', 'Alerta leve · 6 h', 'Alerta alta · 6 h'][level];
-    const cells = hours.map(h => {
-      const el = document.createElement('span');
-      el.textContent = localTime.format((h.time - 3600)*1000);
-      if (h === peak) el.dataset.peak = '';
-      const b = document.createElement('b');
-      b.textContent = h.chance + '%';
-      el.append(b);
-      return el;
+    byId('level').textContent = levelName[level];
+    byId('when').textContent = whenText(hours);
+    byId('updated').textContent = ' · actualizado ' + localTime.format(Date.now());
+    // Pluviómetro en miniatura de la línea cerrada.
+    byId('spark').querySelectorAll('i').forEach((bar, i) => bar.style.setProperty('--p', String((hours[i]?.chance ?? 0) / 100)));
+    // Columnas de agua (visual) y tabla equivalente (lectores de pantalla), desde los mismos datos.
+    const cols = hours.map(h => {
+      const li = document.createElement('li');
+      li.style.setProperty('--p', String(h.chance / 100));
+      li.dataset.level = String(rainLevel(h.chance));
+      if (h === peak) li.dataset.peak = '';
+      li.innerHTML = '<span class="rain-col__val"></span><span class="rain-col__tube"><span class="rain-col__water"></span></span><span class="rain-col__hour"></span>';
+      li.querySelector('.rain-col__val')!.textContent = h.chance + '%';
+      li.querySelector('.rain-col__hour')!.textContent = hourOf(h.time);
+      return li;
     });
-    byId('hours').replaceChildren(...cells);
+    byId('hours').replaceChildren(...cols);
+    byId('table').replaceChildren(...hours.map(h => {
+      const tr = document.createElement('tr');
+      for (const text of [hourOf(h.time) + ' a ' + localTime.format(h.time * 1000), h.chance + ' %', levelName[rainLevel(h.chance)]]) {
+        const td = document.createElement('td');
+        td.textContent = text;
+        tr.append(td);
+      }
+      return tr;
+    }));
   } catch {
     if (id !== revision) return;
     delete root.dataset.level;
     byId('hours').replaceChildren();
+    byId('table').replaceChildren();
+    byId('spark').querySelectorAll('i').forEach(bar => bar.style.removeProperty('--p'));
     byId('percent').textContent = '—';
     byId('level').textContent = 'Sin pronóstico';
+    byId('when').textContent = 'No se pudo consultar. Prueba Actualizar.';
+    byId('updated').textContent = '';
   }
 }
 byId('refresh').onclick = () => { void refresh(); };

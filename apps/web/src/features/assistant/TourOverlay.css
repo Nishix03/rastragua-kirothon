@@ -1,6 +1,6 @@
-/* Velo de la guía de Surco. Tinta al 72 % en claro y al 82 % en oscuro. */
+/* Velo de la guía de Surco. Tinta al 72 % en claro y al 82 % en oscuro (--rgb-shadow pasa a negro). */
 .tour-overlay {
-  --tour-veil: rgb(20 28 23 / .72);
+  --tour-veil: rgb(var(--rgb-shadow) / .72);
   --tour-move: 450ms var(--ease-out-expo, cubic-bezier(.16, 1, .3, 1));
   position: fixed;
   inset: 0;
@@ -8,7 +8,7 @@
   /* El contenedor no captura: solo las bandas de bloqueo y los hijos. */
   pointer-events: none;
 }
-[data-theme='dark'] .tour-overlay { --tour-veil: rgb(20 28 23 / .82); }
+html[data-theme='dark'] .tour-overlay { --tour-veil: rgb(var(--rgb-shadow) / .82); }
 
 .tour-overlay__veil {
   position: absolute;

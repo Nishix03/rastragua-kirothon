@@ -144,7 +144,7 @@ export function MicButton({ state, onStart, onStop, disabled }: { state: MicStat
   const busy = state.kind === 'requesting' || state.kind === 'transcribing';
   return <button type="button" className={`sv-mic${recording ? ' is-recording' : ''}${busy ? ' is-busy' : ''}`}
     onClick={recording ? onStop : onStart} disabled={disabled || busy} aria-pressed={recording}
-    aria-label={recording ? 'Detener la grabación' : 'Hablar con Surco: grabar una pregunta'}
+    aria-label={recording ? 'Detener la grabación' : 'Dictar: grabar una pregunta y revisarla en el campo'}
     title={recording ? 'Detener' : 'Grabar una pregunta'}>
     {recording ? <StopIcon /> : <MicIcon />}
   </button>;

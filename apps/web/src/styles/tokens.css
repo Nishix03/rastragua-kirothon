@@ -1,4 +1,19 @@
-:root {
+/*
+  Tokens de Rastragua · tema claro (por defecto) y oscuro (html[data-theme='dark']).
+
+  - Paleta base (--color-*): cambia con el tema. En oscuro papel y tinta se invierten con calidez
+    (fondos tierra-tinta, texto papel) y los acentos se aclaran para pasar WCAG AA sobre fondo oscuro.
+  - Canales (--rgb-*): «R G B» para usar con transparencia, p. ej. rgb(var(--rgb-ink) / .12).
+    --rgb-shadow y --rgb-shade son para sombras: en oscuro pasan a negro, nunca a papel.
+  - Semánticos (--surface*, --border*, --text*, --color-on-ink…): úsalos en piezas nuevas.
+  - --tone-*: tonos de papel concretos de la portada, la consola y Surco, con su pareja oscura.
+
+  Islas que conservan siempre la paleta clara: superficies oscuras por diseño (.surface--field, .surface--ink:
+  hero sobre foto, despedida y pie) y cualquier elemento con .theme-keep-light. Comparten bloque con :root,
+  y su especificidad (0,2,0) gana al bloque oscuro (0,1,0), así su interior no cambia con el tema.
+*/
+:root,
+[data-theme='dark'] :is(.surface--field, .surface--ink, .theme-keep-light) {
   --color-ink: #1d2a24;
   --color-ink-soft: #3d4a43;
   --color-paper: #f6f1e7;
@@ -23,6 +38,293 @@
   --color-kiro-soft: rgba(91, 42, 134, .12);
   --color-team-red: #c8102e;
 
+  /* Texto sobre rellenos de tinta o de acento (botones, insignias, puntos numerados). */
+  --color-on-ink: #fff;
+
+  /* Canales para transparencias. */
+  --rgb-ink: 29 42 36;
+  --rgb-ink-soft: 61 74 67;
+  --rgb-shadow: 29 42 36;
+  --rgb-shade: 60 40 20;
+  --rgb-paper: 246 241 231;
+  --rgb-paper-light: 251 248 241;
+  --rgb-sheet: 255 253 248;
+  --rgb-glow: 255 252 244;
+  --rgb-sheen: 255 255 255;
+  --rgb-earth: 138 90 43;
+  --rgb-earth-dark: 107 66 32;
+  --rgb-olive: 77 90 47;
+  --rgb-leaf: 107 122 53;
+  --rgb-water: 94 116 128;
+  --rgb-water-deep: 36 65 76;
+  --rgb-agua: 43 102 120;
+  --rgb-water-light: 214 235 240;
+  --rgb-alta: 168 50 31;
+
+  /* Tonos de papel concretos (portada, consola, Surco). */
+  --tone-white: #fff;
+  --tone-sheet: #fffdf8;
+  --tone-sheet-lo: #fbf6ea;
+  --tone-page: #fbf8f0;
+  --tone-paper-hi: #f8f4eb;
+  --tone-paper-lo: #f3ecdf;
+  --tone-paper-mid: #f5efe2;
+  --tone-paper-dim: #f3ecdd;
+  --tone-deep-hi: #efe7d6;
+  --tone-deep-lo: #e9dfca;
+  --tone-tray: #f4eee2;
+  --tone-tray-lo: #f1e9da;
+  --tone-dock-hi: #f1ebdd;
+  --tone-dock-lo: #ebe3d1;
+  --tone-leaf-wash: #e9ecd9;
+  --tone-leaf-chip: #f3f4e6;
+  --tone-alta-wash: #fbf0ec;
+  --tone-alta-wash-2: #fdf0ec;
+  --tone-alta-wash-3: #fff7f3;
+  --tone-alta-ink: #7d2414;
+  --tone-alta-error: #f7e3de;
+  --tone-media-wash: #fbf0dc;
+  --tone-media-ink: #6b4500;
+  --tone-rain: #46606b;
+  --tone-signal: #3d6b86;
+  --tone-agua: #2b6678;
+  --tone-water-bright: #4f8aa0;
+  --tone-water-mid: #2f5f73;
+  --tone-whatsapp: #1d6b45;
+  --tone-avatar-body: #f4f2fb;
+
+  /* Semánticos. */
+  --surface: var(--color-paper);
+  --surface-sunken: var(--color-paper-deep);
+  --surface-raised: var(--color-paper-light);
+  --surface-sheet: var(--tone-sheet);
+  --border-color: rgb(var(--rgb-ink) / .12);
+  --border-strong: rgb(var(--rgb-ink) / .3);
+  --shadow-color: rgb(var(--rgb-shadow) / .45);
+  --text: var(--color-ink);
+  --text-soft: var(--color-ink-soft);
+  /* Mezclas «más contraste»: color-mix(in srgb, X 80%, var(--mix-deep)) oscurece en claro y aclara en oscuro. */
+  --mix-deep: #000;
+  /* Velo sobre fotos y texturas: nada en claro, las atenúa en oscuro sin invertirlas. */
+  --photo-veil: rgb(0 0 0 / 0);
+  --photo-dim: 1;
+
+  /* Escenas oscuras por diseño (fotos, hero, marea, despedida): iguales en los dos temas. */
+  --rgb-black: 0 0 0;
+  --rgb-scrim: 16 22 18;
+  --rgb-ink-deep: 20 28 23;
+  --rgb-mud: 58 47 34;
+  --rgb-on-dark: 236 228 211;
+  --rgb-on-dark-3: 233 225 207;
+  --rgb-mist: 169 207 219;
+  --rgb-spray: 176 222 236;
+  --rgb-foam: 234 248 251;
+  --rgb-straw: 226 196 143;
+  --rgb-tide-1: 28 46 48;
+  --rgb-tide-2: 26 42 42;
+  --rgb-tide-3: 58 88 98;
+  --color-mist: #a9cfdb;
+  --color-straw: #e2c48f;
+  --color-field-hi: #1a231e;
+  --color-hero-tone: #7b776c;
+  --color-water-dusk: #4a7484;
+  --text-on-dark: #efe3c8;
+  --text-on-dark-2: #ebe4d4;
+  --text-on-dark-3: #e9e1cf;
+  --text-on-dark-4: #e2d9c6;
+  --text-on-dark-soft: #d9d0bd;
+  --tone-glint: #fff;
+  /* Máscaras alfa: solo cuenta la opacidad. */
+  --mask-solid: #000;
+  --text-on-dark-deep: #ddd0b6;
+  --color-water-haze: #7c9cab;
+  /* Muestras fijas del selector de tema (no cambian con el tema). */
+  --swatch-paper: #f6f1e7;
+  --swatch-night: #141c17;
+
+  /* Sombras y canales que cambian con el tema. */
+  --rgb-shadow-deep: 20 28 23;
+  --rgb-paper-deep: 236 228 211;
+  --rgb-paper-lo: 243 236 223;
+  --rgb-tray: 244 238 226;
+  --rgb-sheet-lo: 251 246 234;
+  --rgb-page: 251 248 240;
+  --rgb-card: 255 253 247;
+  --rgb-tape: 226 214 186;
+  --rgb-tide-4: 150 182 192;
+  --rgb-tide-5: 226 238 238;
+  --rgb-water-glow: 47 95 115;
+  --rgb-water-wet: 63 95 110;
+  --rgb-water-bright: 79 138 160;
+  --color-leaf: #6b7a35;
+  --color-water-glint: #bfe3ef;
+  --tone-alta-ink-deep: #4a1d10;
+  /* Grabación de voz en curso (botón de micrófono de Surco). */
+  --color-alert: #923426;
+  --rgb-alert: 146 52 38;
+
+  /* Plano de la consola (suelo, orillas, agua y lluvia). */
+  --map-ground: #e7d9bb;
+  --map-field: #e6d8ba;
+  --map-legend-ground: #d9c09a;
+  --map-bank: #b99a6b;
+  --map-fallow: #eee3cb;
+  --map-soil: #d8bd93;
+  --map-reservoir-bank: #cdb68c;
+  --map-reservoir-water: #7fa9b9;
+  --map-pool: #86adbb;
+  --map-rain: #1d5670;
+  --map-prio-selected: #f3d9b1;
+  --rgb-map-label: 231 217 187;
+  --rgb-map-shadow: 40 26 12;
+  /* Agua del plano (FieldWater.css): lámina, profundidad, orilla y brillo. */
+  --water-deep: #24414c;
+  --water-mid: #2f5f73;
+  --water-base: #4f8aa0;
+  --water-shallow: #d6ebf0;
+  --water-mud: #3a2f22;
+  --water-rim: #6b4220;
+  --water-glint: #fbf8f1;
+  --water-blend: normal;
+  --water-tex-opacity: .92;
+  --water-pool-tex-opacity: .82;
+  /* Señal del plano con su capa apagada (agua, lluvia, drenaje). */
+  --signal-off-opacity: .1;
+}
+
+/*
+  Tema oscuro. Fondos: #0f1511 (hondo) · #141c17 (página) · #1b241f (elevado) · #232d27 (ficha).
+  Contraste del texto sobre #232d27 (la superficie más clara): tinta #ece4d3 11,2:1 · tinta suave #c2b9a6 7,3:1 ·
+  alta #f07a64 5,2:1 · media #e0a640 6,6:1 · baja #7fbf72 6,5:1 · agua #8fb4c4 6,4:1 · agua honda #9cc7d6 7,8:1 ·
+  oliva #a9b878 6,6:1 · tierra #d09a62 5,7:1 · tierra oscura #e2b483 7,5:1 · foco #6cb4f0 6,4:1.
+*/
+[data-theme='dark'] {
+  color-scheme: dark;
+  --color-ink: #ece4d3;
+  --color-ink-soft: #c2b9a6;
+  --color-paper: #141c17;
+  --color-paper-deep: #0f1511;
+  --color-earth: #d09a62;
+  --color-earth-dark: #e2b483;
+  --color-olive: #a9b878;
+  --color-water: #8fb4c4;
+  --color-alta: #f07a64;
+  --color-media: #e0a640;
+  --color-baja: #7fbf72;
+  --color-focus: #6cb4f0;
+  --color-line: #3b463f;
+  --color-ink-deep: #141c17;
+  --color-mud: #3a2f22;
+  --color-water-deep: #9cc7d6;
+  --color-water-light: #1e3640;
+  --color-paper-light: #1b241f;
+  --color-kiro: #c4a3e8;
+  --color-kiro-soft: rgba(196, 163, 232, .14);
+  --color-team-red: #f0657a;
+
+  --color-on-ink: #141c17;
+
+  --rgb-ink: 236 228 211;
+  --rgb-ink-soft: 194 185 166;
+  --rgb-shadow: 0 0 0;
+  --rgb-shade: 0 0 0;
+  --rgb-paper: 20 28 23;
+  --rgb-paper-light: 27 36 31;
+  --rgb-sheet: 35 45 39;
+  --rgb-glow: 58 70 63;
+  --rgb-sheen: 70 84 76;
+  --rgb-earth: 208 154 98;
+  --rgb-earth-dark: 226 180 131;
+  --rgb-olive: 169 184 120;
+  --rgb-leaf: 169 184 120;
+  --rgb-water: 143 180 196;
+  --rgb-water-deep: 156 199 214;
+  --rgb-agua: 133 190 208;
+  --rgb-water-light: 30 54 64;
+  --rgb-alta: 240 122 100;
+
+  --tone-white: #2a352f;
+  --tone-sheet: #232d27;
+  --tone-sheet-lo: #1f2823;
+  --tone-page: #1b241f;
+  --tone-paper-hi: #19211c;
+  --tone-paper-lo: #141c17;
+  --tone-paper-mid: #1e2722;
+  --tone-paper-dim: #1a221d;
+  --tone-deep-hi: #121915;
+  --tone-deep-lo: #0f1511;
+  --tone-tray: #1b241f;
+  --tone-tray-lo: #161e19;
+  --tone-dock-hi: #1b241f;
+  --tone-dock-lo: #161e19;
+  --tone-leaf-wash: #27301f;
+  --tone-leaf-chip: #232b1d;
+  --tone-alta-wash: #3a211b;
+  --tone-alta-wash-2: #3a211b;
+  --tone-alta-wash-3: #33201b;
+  --tone-alta-ink: #f5a593;
+  --tone-alta-error: #3a211b;
+  --tone-media-wash: #352a14;
+  --tone-media-ink: #ecc27a;
+  --tone-rain: #a3bfca;
+  --tone-signal: #94bfd6;
+  --tone-agua: #85bed0;
+  --tone-water-bright: #7fb7cc;
+  --tone-water-mid: #5f97ab;
+  --tone-whatsapp: #6fcf9a;
+  --tone-avatar-body: #f4f2fb;
+
+  --mix-deep: #fff;
+  --photo-veil: rgb(0 0 0 / .22);
+  --photo-dim: .82;
+
+  --rgb-shadow-deep: 0 0 0;
+  --rgb-paper-deep: 15 21 17;
+  --rgb-paper-lo: 20 28 23;
+  --rgb-tray: 27 36 31;
+  --rgb-sheet-lo: 31 40 35;
+  --rgb-page: 27 36 31;
+  --rgb-card: 35 45 39;
+  --rgb-tape: 74 66 50;
+  --rgb-tide-4: 60 92 104;
+  --rgb-tide-5: 30 54 64;
+  --rgb-water-glow: 0 0 0;
+  --rgb-water-wet: 133 190 208;
+  --rgb-water-bright: 127 183 204;
+  --color-leaf: #a9b878;
+  --color-water-glint: #d6f0f8;
+  --tone-alta-ink-deep: #f8c3b6;
+  --color-alert: #f07a64;
+  --rgb-alert: 240 122 100;
+
+  --map-ground: #2a2b21;
+  --map-field: #262820;
+  --map-legend-ground: #5a4a32;
+  --map-bank: #6b5638;
+  --map-fallow: #302f25;
+  --map-soil: #4a3d2a;
+  --map-reservoir-bank: #5e4c33;
+  --map-reservoir-water: #3f6b7c;
+  --map-pool: #47778a;
+  --map-rain: #8fc3d6;
+  --map-prio-selected: #5a4428;
+  --rgb-map-label: 20 28 23;
+  --rgb-map-shadow: 0 0 0;
+  --water-deep: #0b232b;
+  --water-mid: #173f4d;
+  --water-base: #357389;
+  --water-shallow: #2e5563;
+  --water-mud: #0a0d0b;
+  --water-rim: #8a6a45;
+  --water-glint: #e4f4fa;
+  --water-blend: screen;
+  /* Con screen la textura aclara: menos opacidad para que el reservorio no deslumbre. */
+  --water-tex-opacity: .58;
+  --water-pool-tex-opacity: .6;
+  --signal-off-opacity: .14;
+}
+
+:root {
   --font-sans: 'Figtree', 'Figtree Fallback', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
   --font-display: 'Fraunces', 'Fraunces Fallback', Georgia, 'Iowan Old Style', 'Times New Roman', serif;
   --font-mono: 'JetBrains Mono', 'JetBrains Mono Fallback', ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace;
@@ -57,4 +359,14 @@
   --dur-2: 240ms;
   --dur-3: 480ms;
   --dur-4: 900ms;
+
+  /* Intro de apertura (BaseLayout): escena de tinta y agua, igual en los dos temas. */
+  --intro-water-hi: #d6ebf0;
+  --intro-water: #5e7480;
+  --intro-water-deep: #24414c;
+  --intro-ink: #1d2a24;
+  --intro-ink-deep: #141c17;
+  --intro-line: #fbf8f1;
+  --intro-ring: #a9cfdb;
+  --intro-word: #ece4d3;
 }

@@ -1,0 +1,72 @@
+[
+  {
+    "archivo": "agua-superficie-512.webp",
+    "bytes": 38098,
+    "calidad": 75,
+    "dimensiones": [
+      512,
+      512
+    ],
+    "alfa": [
+      255,
+      255
+    ],
+    "juntas": {
+      "X": {
+        "saltoMedio": 7.72,
+        "vecinoMedio": 5.26,
+        "maximo": 52
+      },
+      "Y": {
+        "saltoMedio": 9.97,
+        "vecinoMedio": 7.59,
+        "maximo": 71
+      }
+    }
+  },
+  {
+    "archivo": "agua-orilla-256.webp",
+    "bytes": 24962,
+    "calidad": 82,
+    "dimensiones": [
+      256,
+      256
+    ],
+    "alfa": [
+      0,
+      255
+    ],
+    "juntas": {
+      "X": {
+        "saltoMedio": 9.05,
+        "vecinoMedio": 7.76,
+        "maximo": 84
+      }
+    }
+  },
+  {
+    "archivo": "agua-charco-256.webp",
+    "bytes": 18298,
+    "calidad": 82,
+    "dimensiones": [
+      256,
+      256
+    ],
+    "alfa": [
+      255,
+      255
+    ],
+    "juntas": {
+      "X": {
+        "saltoMedio": 9.21,
+        "vecinoMedio": 8.39,
+        "maximo": 43
+      },
+      "Y": {
+        "saltoMedio": 16.9,
+        "vecinoMedio": 12.83,
+        "maximo": 67
+      }
+    }
+  }
+]

@@ -14,31 +14,31 @@
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .11 0 0 0 0 .14 0 0 0 0 .12 0 0 0 1.6 -.72'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
   --grain-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .96 0 0 0 0 .94 0 0 0 0 .89 0 0 0 1.6 -.74'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.4'/%3E%3C/svg%3E");
   --contours: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='620' viewBox='0 0 900 620' fill='none' stroke='%231d2a24' stroke-opacity='.075' stroke-width='1'%3E%3Cpath d='M-20 120C120 60 230 150 360 110S600 20 720 70 880 160 940 120'/%3E%3Cpath d='M-20 168C130 108 240 196 370 158S606 72 724 118 884 206 940 170'/%3E%3Cpath d='M-20 220C140 160 250 246 380 210S612 126 728 170 888 256 940 222'/%3E%3Cpath d='M-20 330C110 300 220 380 350 350S590 270 700 300 870 390 940 360'/%3E%3Cpath d='M-20 384C120 352 232 432 362 404S598 326 710 354 876 442 940 414'/%3E%3Cpath d='M-20 500C150 470 260 540 400 520S640 450 760 480 890 540 940 520'/%3E%3Cpath d='M-20 556C160 524 270 596 410 576S648 506 766 536 894 596 940 576'/%3E%3C/svg%3E");
-  --furrows: repeating-linear-gradient(104deg, rgba(29, 42, 36, .035) 0 2px, transparent 2px 22px);
-  --furrows-light: repeating-linear-gradient(104deg, rgba(246, 241, 231, .045) 0 1px, transparent 1px 18px);
+  --furrows: repeating-linear-gradient(104deg, rgb(var(--rgb-ink) / .035) 0 2px, transparent 2px 22px);
+  --furrows-light: repeating-linear-gradient(104deg, rgb(var(--rgb-paper) / .045) 0 1px, transparent 1px 18px);
 
   --bg-paper:
-    radial-gradient(120% 70% at 12% 0%, rgba(255, 252, 244, .9) 0%, rgba(255, 252, 244, 0) 60%),
-    radial-gradient(90% 60% at 100% 100%, rgba(138, 90, 43, .10) 0%, rgba(138, 90, 43, 0) 70%),
-    radial-gradient(60% 40% at 85% 10%, rgba(94, 116, 128, .07) 0%, rgba(94, 116, 128, 0) 70%),
-    linear-gradient(180deg, #f8f4eb 0%, #f3ecdf 100%);
+    radial-gradient(120% 70% at 12% 0%, rgb(var(--rgb-glow) / .9) 0%, rgb(var(--rgb-glow) / 0) 60%),
+    radial-gradient(90% 60% at 100% 100%, rgb(var(--rgb-earth) / .10) 0%, rgb(var(--rgb-earth) / 0) 70%),
+    radial-gradient(60% 40% at 85% 10%, rgb(var(--rgb-water) / .07) 0%, rgb(var(--rgb-water) / 0) 70%),
+    linear-gradient(180deg, var(--tone-paper-hi) 0%, var(--tone-paper-lo) 100%);
   --bg-paper-deep:
-    radial-gradient(100% 80% at 0% 0%, rgba(255, 252, 244, .55) 0%, rgba(255, 252, 244, 0) 55%),
-    radial-gradient(80% 70% at 100% 100%, rgba(77, 90, 47, .10) 0%, rgba(77, 90, 47, 0) 70%),
-    linear-gradient(180deg, #efe7d6 0%, #e9dfca 100%);
+    radial-gradient(100% 80% at 0% 0%, rgb(var(--rgb-glow) / .55) 0%, rgb(var(--rgb-glow) / 0) 55%),
+    radial-gradient(80% 70% at 100% 100%, rgb(var(--rgb-olive) / .10) 0%, rgb(var(--rgb-olive) / 0) 70%),
+    linear-gradient(180deg, var(--tone-deep-hi) 0%, var(--tone-deep-lo) 100%);
   --bg-field:
-    radial-gradient(70% 60% at 85% 15%, rgba(94, 116, 128, .28) 0%, rgba(94, 116, 128, 0) 70%),
-    radial-gradient(80% 70% at 0% 100%, rgba(138, 90, 43, .30) 0%, rgba(138, 90, 43, 0) 70%),
-    conic-gradient(from 210deg at 60% 40%, rgba(77, 90, 47, .18), rgba(36, 65, 76, .16), rgba(58, 47, 34, .2), rgba(77, 90, 47, .18)),
-    linear-gradient(180deg, #1a231e 0%, #141c17 100%);
-  --bg-water: linear-gradient(180deg, rgba(36, 65, 76, 0) 0%, rgba(36, 65, 76, .55) 45%, rgba(94, 116, 128, .35) 70%, rgba(214, 235, 240, 0) 100%);
+    radial-gradient(70% 60% at 85% 15%, rgb(var(--rgb-water) / .28) 0%, rgb(var(--rgb-water) / 0) 70%),
+    radial-gradient(80% 70% at 0% 100%, rgb(var(--rgb-earth) / .30) 0%, rgb(var(--rgb-earth) / 0) 70%),
+    conic-gradient(from 210deg at 60% 40%, rgb(var(--rgb-olive) / .18), rgb(var(--rgb-water-deep) / .16), rgb(var(--rgb-mud) / .2), rgb(var(--rgb-olive) / .18)),
+    linear-gradient(180deg, var(--color-field-hi) 0%, var(--color-ink-deep) 100%);
+  --bg-water: linear-gradient(180deg, rgb(var(--rgb-water-deep) / 0) 0%, rgb(var(--rgb-water-deep) / .55) 45%, rgb(var(--rgb-water) / .35) 70%, rgb(var(--rgb-water-light) / 0) 100%);
 }
 
 .surface--paper, .surface--paper-deep, .surface--field, .surface--ink { position: relative; isolation: isolate; }
 .surface--paper { background: var(--grain), var(--contours) 0 0 / 900px 620px, var(--bg-paper), var(--color-paper); color: var(--color-ink); }
 .surface--paper-deep { background: var(--grain), var(--furrows), var(--bg-paper-deep), var(--color-paper-deep); color: var(--color-ink); }
-.surface--field { background: var(--grain-light), var(--furrows-light), var(--bg-field), var(--color-ink-deep); color: #fff; }
-.surface--ink { background: var(--grain-light), var(--bg-field), var(--color-ink); color: #ece4d3; }
+.surface--field { background: var(--grain-light), var(--furrows-light), var(--bg-field), var(--color-ink-deep); color: var(--color-on-ink); }
+.surface--ink { background: var(--grain-light), var(--bg-field), var(--color-ink); color: var(--color-paper-deep); }
 /* Textura real de surcos, fundida en la superficie (decorativa, sin coste de layout). */
 .surface--textured::before {
   content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
@@ -52,10 +52,10 @@
 .water-seam::before {
   content: ''; position: absolute; left: 0; right: 0; top: -3rem; height: 6rem; pointer-events: none;
   background: var(--bg-water);
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
-  mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, var(--mask-solid) 12%, var(--mask-solid) 88%, transparent);
+  mask-image: linear-gradient(90deg, transparent, var(--mask-solid) 12%, var(--mask-solid) 88%, transparent);
 }
 .water-seam::after {
   content: ''; position: absolute; left: 6%; right: 6%; top: -1px; height: 1px; pointer-events: none;
-  background: linear-gradient(90deg, transparent, rgba(214, 235, 240, .9) 20%, rgba(255, 255, 255, .95) 50%, rgba(214, 235, 240, .9) 80%, transparent);
+  background: linear-gradient(90deg, transparent, rgb(var(--rgb-water-light) / .9) 20%, rgb(var(--rgb-sheen) / .95) 50%, rgb(var(--rgb-water-light) / .9) 80%, transparent);
 }

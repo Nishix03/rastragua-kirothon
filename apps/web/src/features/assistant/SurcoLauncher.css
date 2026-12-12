@@ -5,28 +5,28 @@
   Paleta: papel claro, tinta, oliva de las hojas del arte y agua para foco y enlaces.
 */
 .sv-root {
-  --sv-ink: var(--color-ink, #1d2a24);
-  --sv-ink-soft: var(--color-ink-soft, #3d4a43);
-  --sv-ink-deep: var(--color-ink-deep, #141c17);
-  --sv-paper: var(--color-paper, #f6f1e7);
-  --sv-paper-deep: var(--color-paper-deep, #ece4d3);
-  --sv-paper-light: var(--color-paper-light, #fbf8f1);
-  --sv-card: #fffdf8;
-  --sv-earth: var(--color-earth, #8a5a2b);
-  --sv-earth-dark: var(--color-earth-dark, #6b4220);
-  --sv-olive: var(--color-olive, #4d5a2f);
+  --sv-ink: var(--color-ink);
+  --sv-ink-soft: var(--color-ink-soft);
+  --sv-ink-deep: var(--color-ink-deep);
+  --sv-paper: var(--color-paper);
+  --sv-paper-deep: var(--color-paper-deep);
+  --sv-paper-light: var(--color-paper-light);
+  --sv-card: var(--tone-sheet);
+  --sv-earth: var(--color-earth);
+  --sv-earth-dark: var(--color-earth-dark);
+  --sv-olive: var(--color-olive);
   /* Oliva de las hojas del arte: solo para detalles no textuales (hojas, filete, puntos). */
-  --sv-leaf: #6b7a35;
-  --sv-leaf-soft: rgb(107 122 53 / .14);
-  --sv-water: var(--color-water, #5e7480);
-  --sv-water-deep: var(--color-water-deep, #24414c);
-  --sv-water-light: var(--color-water-light, #d6ebf0);
+  --sv-leaf: var(--color-leaf);
+  --sv-leaf-soft: rgb(var(--rgb-leaf) / .14);
+  --sv-water: var(--color-water);
+  --sv-water-deep: var(--color-water-deep);
+  --sv-water-light: var(--color-water-light);
   /* Agua de la gota del arte: enlaces, foco y botón de envío. 6:1 sobre papel claro y 5:1 sobre papel hondo. */
-  --sv-agua: #2b6678;
-  --sv-alta: var(--color-alta, #a8321f);
-  --sv-media: var(--color-media, #9a6300);
-  --sv-baja: var(--color-baja, #3f6b3a);
-  --sv-line: rgb(29 42 36 / .12);
+  --sv-agua: var(--tone-agua);
+  --sv-alta: var(--color-alta);
+  --sv-media: var(--color-media);
+  --sv-baja: var(--color-baja);
+  --sv-line: rgb(var(--rgb-ink) / .12);
   --sv-focus: var(--sv-agua);
   --sv-display: var(--font-display, Georgia, 'Iowan Old Style', 'Palatino Linotype', serif);
   --sv-sans: var(--font-sans, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
@@ -48,8 +48,8 @@
 .sv-sr { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .sv-anchor { display: none; }
 
-.sv-kbd { display: inline-grid; place-items: center; min-width: 1.4rem; height: 1.4rem; padding: 0 .3rem; border-radius: 5px; border: 1px solid rgb(246 241 231 / .35);
-  font: 600 .75rem/1 var(--sv-mono); color: var(--sv-paper); background: rgb(246 241 231 / .08); }
+.sv-kbd { display: inline-grid; place-items: center; min-width: 1.4rem; height: 1.4rem; padding: 0 .3rem; border-radius: 5px; border: 1px solid rgb(var(--rgb-paper) / .35);
+  font: 600 .75rem/1 var(--sv-mono); color: var(--sv-paper); background: rgb(var(--rgb-paper) / .08); }
 
 /* ── Lanzador: Surco plantado sobre una píldora de papel ─────────── */
 .sv-launcher {
@@ -63,13 +63,13 @@
 }
 .sv-launcher__base {
   position: absolute; left: 0; right: 0; bottom: 0; height: var(--sv-l-base); border-radius: 999px;
-  background: var(--sv-grain), radial-gradient(70% 90% at 50% 0%, #fffdf8, #f3ecdd 80%);
-  box-shadow: 0 0 0 1px rgb(29 42 36 / .12), 0 12px 24px -12px rgb(20 28 23 / .5), 0 2px 6px rgb(20 28 23 / .12);
+  background: var(--sv-grain), radial-gradient(70% 90% at 50% 0%, var(--tone-sheet), var(--tone-paper-dim) 80%);
+  box-shadow: 0 0 0 1px rgb(var(--rgb-ink) / .12), 0 12px 24px -12px rgb(var(--rgb-shadow-deep) / .5), 0 2px 6px rgb(var(--rgb-shadow-deep) / .12);
   transition: box-shadow .3s, transform .35s var(--sv-spring);
 }
 /* Un surco de tierra marcado en la píldora, bajo los pies de Surco. */
 .sv-launcher__base::after { content: ''; position: absolute; left: 22%; right: 22%; bottom: 9px; height: 2px; border-radius: 2px;
-  background: linear-gradient(90deg, transparent, rgb(138 90 43 / .35) 20% 80%, transparent); }
+  background: linear-gradient(90deg, transparent, rgb(var(--rgb-earth) / .35) 20% 80%, transparent); }
 .sv-launcher__pin { position: absolute; left: 50%; bottom: 6px; width: var(--sv-l-av); height: var(--sv-l-av); margin-left: calc(var(--sv-l-av) / -2);
   transform-origin: 50% 100%; transition: transform .35s var(--sv-spring); }
 .sv-launcher__pin > :is(.sv-avatar, .sv-launcher__still) { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -79,14 +79,14 @@
   display: inline-flex; align-items: center; gap: .55rem; padding: .5rem .55rem .5rem .9rem; border-radius: 999px;
   background: var(--sv-ink); color: var(--sv-paper);
   font: 600 .875rem/1 var(--sv-sans); white-space: nowrap;
-  box-shadow: 0 10px 24px -12px rgb(20 28 23 / .7);
+  box-shadow: 0 10px 24px -12px rgb(var(--rgb-shadow-deep) / .7);
   opacity: 0; transform: translateY(6px) scale(.92); transform-origin: right bottom; pointer-events: none;
   transition: transform .35s var(--sv-ease), opacity .25s;
 }
 .sv-launcher:hover .sv-launcher__tag, .sv-launcher:focus-visible .sv-launcher__tag { opacity: 1; transform: none; }
 .sv-launcher:hover .sv-launcher__pin, .sv-launcher:focus-visible .sv-launcher__pin { transform: translateY(-3px) scale(1.03); }
 .sv-launcher:focus-visible { outline: none; }
-.sv-launcher:focus-visible .sv-launcher__base { box-shadow: 0 0 0 1px rgb(29 42 36 / .12), 0 0 0 4px var(--sv-paper-light), 0 0 0 7px var(--sv-focus), 0 12px 24px -12px rgb(20 28 23 / .5); }
+.sv-launcher:focus-visible .sv-launcher__base { box-shadow: 0 0 0 1px rgb(var(--rgb-ink) / .12), 0 0 0 4px var(--sv-paper-light), 0 0 0 7px var(--sv-focus), 0 12px 24px -12px rgb(var(--rgb-shadow-deep) / .5); }
 .sv-launcher:active .sv-launcher__pin { transform: scale(.96, .94); }
 .sv-launcher.is-away { opacity: 0; transform: translateY(16px); visibility: hidden; pointer-events: none; transition: opacity .25s, transform .3s, visibility 0s .3s; }
 .sv-launcher.is-open { opacity: 0; transform: scale(.6); visibility: hidden; pointer-events: none; transition: opacity .18s, transform .3s var(--sv-ease), visibility 0s .3s; }
@@ -108,18 +108,50 @@
   right: calc(1rem + var(--sv-safe-r)); bottom: calc(var(--sv-actionbar-h, 0px) + .9rem + var(--sv-lift, 0px) + var(--sv-safe-b)); }
 .sv-root.is-compact .sv-launcher__tag { display: none; }
 
+/* ── Botón de la barra de acción (pantalla pequeña, Requirement 15.1) ──
+   Un disco de 48 px en el hueco que la consola reserva a la derecha de su barra fija. Sin etiqueta visible:
+   el nombre accesible lo da aria-label. Solo se animan transform y opacity. */
+.sv-barslot { display: contents; }
+.sv-root .sv-launcher.sv-launcher--bar {
+  position: relative; inset: auto; z-index: auto;
+  display: grid; place-items: center; flex: none;
+  width: 48px; height: 48px; padding: 0; border-radius: 50%;
+  transition: opacity .22s var(--sv-ease), transform .32s var(--sv-ease), visibility 0s;
+  -webkit-tap-highlight-color: transparent;
+}
+.sv-barbtn__disc {
+  position: absolute; inset: 0; border-radius: inherit;
+  background: var(--sv-grain), radial-gradient(85% 85% at 50% 18%, var(--tone-sheet), var(--tone-paper-dim) 92%);
+  box-shadow: inset 0 0 0 1px rgb(var(--rgb-ink) / .14), inset 0 -6px 10px -8px rgb(var(--rgb-earth) / .45), 0 6px 14px -8px rgb(var(--rgb-shadow-deep) / .55);
+}
+/* Surco asoma desde el borde inferior del disco, con su surco de tierra recortado por el círculo. */
+.sv-barbtn__art { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; }
+.sv-barbtn__art > :is(.sv-avatar, .sv-launcher__still) { position: absolute; left: 50%; bottom: -4px; width: 46px; height: 46px; margin-left: -23px; }
+/* Anillo de estado: oliva cuando la hoja está abierta (aria-expanded). Es un borde fijo, sin animar su tamaño. */
+.sv-barbtn__ring { position: absolute; inset: -3px; border-radius: 50%; box-shadow: 0 0 0 2px var(--sv-leaf); opacity: 0; transform: scale(.92); transition: opacity .2s, transform .3s var(--sv-spring); }
+.sv-launcher--bar[aria-expanded='true'] .sv-barbtn__ring { opacity: 1; transform: none; }
+.sv-root .sv-launcher--bar:focus-visible { outline: 3px solid var(--sv-focus); outline-offset: 3px; }
+.sv-root .sv-launcher--bar:active { transform: scale(.93); }
+/* Abierta la hoja, el botón sigue en su hueco (la hoja lo cubre; en la franja vuelve a verse). */
+.sv-root .sv-launcher--bar.is-open { opacity: 1; transform: none; visibility: visible; pointer-events: auto; }
+/* Desplazándose hacia abajo se recoge; vuelve al subir o al detenerse. El hueco conserva su sitio. */
+.sv-root .sv-launcher--bar.is-tucked { opacity: 0; transform: translateY(10px) scale(.7); visibility: hidden; pointer-events: none;
+  transition: opacity .16s, transform .22s var(--sv-ease), visibility 0s .22s; }
+.sv-root .sv-launcher--bar.is-dropping .sv-barbtn__art > * { animation: sv-bar-pop .9s var(--sv-spring) both; }
+@keyframes sv-bar-pop { 0% { transform: translateY(46px); } 60% { transform: translateY(-3px); } 100% { transform: none; } }
+
 /* ── Acceso secundario en la cabecera de la consola ──────────────── */
 .sv-slot { display: contents; }
 .sv-headpill { display: inline-flex; align-items: center; gap: .5rem; width: 100%; min-height: 2.75rem; padding: .25rem .6rem .25rem .3rem; border-radius: 999px;
-  border: 1px solid rgb(29 42 36 / .16); background: var(--sv-grain), linear-gradient(180deg, #fffdf8, #f5efe2); color: var(--sv-ink) !important; text-align: left;
-  font: 600 .875rem/1.1 var(--sv-sans); box-shadow: 0 6px 14px -10px rgb(20 28 23 / .5); transition: transform .25s var(--sv-ease), border-color .2s, box-shadow .25s; }
+  border: 1px solid rgb(var(--rgb-ink) / .16); background: var(--sv-grain), linear-gradient(180deg, var(--tone-sheet), var(--tone-paper-mid)); color: var(--sv-ink) !important; text-align: left;
+  font: 600 .875rem/1.1 var(--sv-sans); box-shadow: 0 6px 14px -10px rgb(var(--rgb-shadow-deep) / .5); transition: transform .25s var(--sv-ease), border-color .2s, box-shadow .25s; }
 .sv-headpill > :is(.sv-avatar, .sv-headpill__still) { flex: none; width: 34px; height: 34px; margin: -.35rem -.1rem -.25rem -.1rem; }
 .sv-headpill__still { display: block; object-fit: contain; }
 .sv-headpill__text { flex: 1; }
-.sv-headpill__kbd { border-color: rgb(29 42 36 / .2); color: var(--sv-ink-soft); background: rgb(255 255 255 / .7); }
-.sv-headpill:hover { transform: translateY(-1px); border-color: var(--sv-leaf); box-shadow: 0 10px 20px -12px rgb(20 28 23 / .55); }
+.sv-headpill__kbd { border-color: rgb(var(--rgb-ink) / .2); color: var(--sv-ink-soft); background: rgb(var(--rgb-sheen) / .7); }
+.sv-headpill:hover { transform: translateY(-1px); border-color: var(--sv-leaf); box-shadow: 0 10px 20px -12px rgb(var(--rgb-shadow-deep) / .55); }
 .sv-headpill:focus-visible { outline: 3px solid var(--sv-focus); outline-offset: 2px; }
-.sv-root.sv-slot .sv-headpill[aria-expanded='true'] { background: linear-gradient(180deg, #fffdf8, #e9ecd9); border-color: var(--sv-leaf); }
+.sv-root.sv-slot .sv-headpill[aria-expanded='true'] { background: linear-gradient(180deg, var(--tone-sheet), var(--tone-leaf-wash)); border-color: var(--sv-leaf); }
 @media (max-width: 47.99rem) { .sv-headpill__kbd { display: none; } }
 
 /* ── Movimiento reducido ─────────────────────────────────────────── */

@@ -1,0 +1,306 @@
+/* Guía de Surco sobre el velo: avatar y bocadillo. Solo variables de tokens.css, para el tema oscuro. */
+.tour-guide {
+  --tg-move: 450ms var(--ease-out-expo, cubic-bezier(.16, 1, .3, 1));
+  --tg-surface: var(--color-paper-light);
+  --tg-ink: var(--color-ink);
+  --tg-ink-soft: var(--color-ink-soft);
+  --tg-accent: var(--color-olive);
+  --tg-border: rgb(var(--rgb-ink) / .12);
+  --tg-arrow-size: 14px;
+}
+
+/* El avatar y el bocadillo parten de la esquina y se colocan con transform (sin reflujo). */
+.tour-guide .tg-avatar,
+.tour-guide .tg-bubble {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transition: transform var(--tg-move);
+  will-change: transform;
+}
+/* El avatar y el haz son decorativos: los clics (y elementFromPoint) los atraviesan. */
+.tour-guide .tg-avatar,
+.tour-guide .tg-avatar * { pointer-events: none; }
+.tour-guide .tg-avatar { line-height: 0; }
+
+/* ───────── Haz de Surco: del pico del bocadillo al borde de la región ───────── */
+.tour-guide .tg-beam {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.tg-beam__ring {
+  fill: none;
+  stroke: rgb(var(--rgb-water-light) / .9);
+  stroke-width: 2;
+  transition: x var(--tg-move), y var(--tg-move), width var(--tg-move), height var(--tg-move);
+}
+.tg-beam__glow {
+  stroke: rgb(var(--rgb-agua) / .55);
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: tg-beam-grow .55s .2s var(--ease-out-expo, ease-out) both;
+}
+.tg-beam__line {
+  stroke: rgb(var(--rgb-water-light));
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  animation: tg-beam-grow .55s .2s var(--ease-out-expo, ease-out) both;
+}
+/* Destello que recorre el haz hacia la región. */
+.tg-beam__spark {
+  stroke: rgb(var(--rgb-sheen));
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-dasharray: .14 .86;
+  animation-name: tg-beam-run;
+  animation-duration: 1.4s;
+  animation-delay: .7s;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-fill-mode: both;
+}
+.tg-beam__dot {
+  fill: rgb(var(--rgb-water-light));
+  stroke: rgb(var(--rgb-agua));
+  stroke-width: 2;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tg-beam-dot .4s .65s var(--ease-spring, ease-out) both;
+}
+@keyframes tg-beam-grow {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+@keyframes tg-beam-run {
+  from { stroke-dashoffset: .14; opacity: 1; }
+  to { stroke-dashoffset: -.86; opacity: .2; }
+}
+@keyframes tg-beam-dot {
+  from { transform: scale(0); }
+  to { transform: scale(1); }
+}
+
+/* ───────── Bocadillo ───────── */
+.tg-bubble {
+  box-sizing: border-box;
+  width: min(22rem, calc(100vw - 2rem));
+  padding: 1rem 1.1rem .9rem;
+  border: 1px solid var(--tg-border);
+  border-radius: 20px;
+  background: var(--tg-surface);
+  color: var(--tg-ink);
+  font-family: var(--font-sans);
+  box-shadow: 0 2px 6px -2px rgb(var(--rgb-shadow) / .18), 0 28px 60px -30px rgb(var(--rgb-shadow) / .55);
+}
+.tg-bubble *, .tg-bubble *::before, .tg-bubble *::after { box-sizing: border-box; }
+
+/* Pico: un cuadrado girado con el mismo fondo y borde, centrado en --tg-arrow a lo largo del borde. */
+.tg-bubble[data-has-hole]::before {
+  content: '';
+  position: absolute;
+  width: var(--tg-arrow-size);
+  height: var(--tg-arrow-size);
+  background: var(--tg-surface);
+  border: 1px solid var(--tg-border);
+  transform: rotate(45deg);
+}
+.tg-bubble[data-side='right']::before {
+  left: calc(var(--tg-arrow-size) / -2);
+  top: calc(var(--tg-arrow) - var(--tg-arrow-size) / 2);
+  border-top-color: transparent;
+  border-right-color: transparent;
+}
+.tg-bubble[data-side='left']::before {
+  right: calc(var(--tg-arrow-size) / -2);
+  top: calc(var(--tg-arrow) - var(--tg-arrow-size) / 2);
+  border-bottom-color: transparent;
+  border-left-color: transparent;
+}
+.tg-bubble[data-side='bottom']::before,
+.tg-bubble[data-side='sheet']::before {
+  top: calc(var(--tg-arrow-size) / -2);
+  left: calc(var(--tg-arrow) - var(--tg-arrow-size) / 2);
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}
+.tg-bubble[data-side='top']::before {
+  bottom: calc(var(--tg-arrow-size) / -2);
+  left: calc(var(--tg-arrow) - var(--tg-arrow-size) / 2);
+  border-top-color: transparent;
+  border-left-color: transparent;
+}
+
+.tg-bubble__top { display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.tg-bubble__count {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--tg-ink-soft);
+}
+.tg-bubble__dots { display: flex; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.tg-bubble__dots li {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--tg-border);
+  transition: background-color var(--dur-2, 240ms), transform var(--dur-2, 240ms) var(--ease-spring, ease);
+}
+.tg-bubble__dots li.is-past { background: color-mix(in srgb, var(--tg-accent) 45%, transparent); }
+.tg-bubble__dots li.is-on { background: var(--tg-accent); transform: scale(1.3); }
+
+.tg-bubble__body { margin-top: .55rem; animation: tg-seep var(--dur-3, 480ms) var(--ease-out-expo, ease) both; }
+.tg-bubble__label {
+  margin: 0;
+  font-size: var(--text-sm, .875rem);
+  font-weight: 600;
+  color: var(--tg-accent);
+}
+.tg-bubble__title {
+  margin: .15rem 0 0;
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+  line-height: 1.2;
+  font-weight: 600;
+  color: var(--tg-ink);
+}
+/* El título solo recibe el foco por código (tabindex="-1") para que el lector lo lea: no es un control
+   y no muestra anillo. Los botones sí lo muestran. */
+.tg-bubble__title:focus,
+.tg-bubble__title:focus-visible { outline: none; }
+.tg-bubble__text {
+  margin: .4rem 0 0;
+  font-size: .95rem;
+  line-height: 1.5;
+  color: var(--tg-ink-soft);
+}
+
+/* Ejemplo de confirmación del último paso: se ve como la tarjeta real, pero no responde. */
+.tg-sample {
+  margin-top: .75rem;
+  padding: .7rem .8rem;
+  border: 1px dashed var(--tg-border);
+  border-radius: var(--radius-3, 14px);
+  background: rgb(var(--rgb-ink) / .05);
+}
+.tg-sample__k { margin: 0; font-family: var(--font-mono); font-size: .7rem; letter-spacing: .05em; text-transform: uppercase; color: var(--tg-ink-soft); }
+.tg-sample__q { margin: .3rem 0 0; font-weight: 600; color: var(--tg-ink); }
+.tg-sample__btns { display: flex; gap: .5rem; margin-top: .55rem; }
+
+.tg-bubble__nav { display: flex; align-items: center; gap: .4rem; margin-top: .9rem; }
+.tg-bubble__spacer { flex: 1; }
+
+/* ───────── Botones (objetivo táctil de 44 px) ───────── */
+.tg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font: inherit;
+  font-size: .95rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--duration, 160ms), border-color var(--duration, 160ms), transform var(--duration, 160ms);
+}
+.tg-btn:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.tg-btn:active:not(.is-inert) { transform: translateY(1px); }
+.tg-btn--primary { background: var(--tg-ink); color: var(--tg-surface); }
+.tg-btn--primary:hover:not(.is-inert) { background: var(--color-ink-deep); }
+.tg-btn--ghost { background: transparent; border-color: var(--tg-border); color: var(--tg-ink); }
+.tg-btn--ghost:hover:not(.is-inert) { border-color: var(--tg-ink-soft); }
+.tg-btn--quiet { background: transparent; color: var(--tg-ink-soft); padding: 0 .6rem; text-decoration: underline; text-underline-offset: 3px; }
+.tg-btn--quiet:hover { color: var(--tg-ink); }
+.tg-btn.is-inert { min-height: 36px; font-size: .85rem; cursor: default; opacity: .7; }
+
+/* ───────── Pantalla pequeña: hoja compacta fija abajo ───────── */
+.tour-guide.is-compact .tg-bubble {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  top: auto;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  width: auto;
+  max-height: 46dvh;
+  overflow-y: auto;
+  padding: .85rem 1rem .75rem;
+  transform: none;
+  transition: none;
+}
+/* Región en la parte baja (lanzador, barra de acción): la hoja sube arriba. */
+.tour-guide.is-compact .tg-bubble[data-side='sheet-top'] {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+.tg-bubble[data-side='sheet-top']::before {
+  bottom: calc(var(--tg-arrow-size) / -2);
+  left: calc(var(--tg-arrow) - var(--tg-arrow-size) / 2);
+  border-top-color: transparent;
+  border-left-color: transparent;
+}
+/* El avatar asoma sobre la esquina derecha de la hoja. */
+.tour-guide.is-compact .tg-avatar {
+  position: fixed;
+  left: auto;
+  top: auto;
+  right: 22px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px) + var(--tg-sheet-h, 200px) - 14px);
+  transform: none;
+  transition: none;
+}
+/* Con la hoja arriba, el avatar cuelga de su borde inferior. */
+.tour-guide.is-compact .tg-avatar[data-side='sheet-top'] {
+  top: calc(12px + env(safe-area-inset-top, 0px) + var(--tg-sheet-h, 200px) - 14px);
+  bottom: auto;
+}
+.tour-guide.is-compact .tg-bubble__title { font-size: 1.15rem; padding-right: 4.5rem; }
+.tour-guide.is-compact .tg-bubble__top { padding-right: 4.5rem; }
+.tour-guide.is-compact .tg-bubble__nav { margin-top: .7rem; }
+
+@keyframes tg-seep {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Movimiento reducido (Requirement 8.10): cambio de paso sin animar el bocadillo ni el avatar. */
+@media (prefers-reduced-motion: reduce) {
+  .tour-guide .tg-avatar,
+  .tour-guide .tg-bubble,
+  .tg-bubble__dots li,
+  .tg-btn,
+  .tg-beam__ring { transition: none; }
+  .tg-bubble__body,
+  .tg-beam__glow,
+  .tg-beam__line,
+  .tg-beam__dot { animation: none; }
+  .tg-beam__spark { display: none; }
+}
+.tour-guide.is-reduced .tg-avatar,
+.tour-guide.is-reduced .tg-bubble { transition: none; }
+.tour-guide.is-reduced .tg-bubble__body { animation: none; }
+.tour-guide.is-reduced .tg-beam__ring { transition: none; }
+.tour-guide.is-reduced .tg-beam__glow,
+.tour-guide.is-reduced .tg-beam__line,
+.tour-guide.is-reduced .tg-beam__dot { animation: none; }
+.tour-guide.is-reduced .tg-beam__spark { display: none; }
+
+/* Aviso de cada paso para el lector de pantalla. */
+.tg-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

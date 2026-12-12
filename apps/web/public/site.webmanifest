@@ -1,18 +1,59 @@
 {
   "name": "Rastragua · Qué parcela revisar primero tras la lluvia",
   "short_name": "Rastragua",
-  "description": "Alertas de lluvia, consultas por voz con Surco y parcelas de práctica.",
+  "description": "Parte de lluvia por ubicación, consultas por voz con Surco y parcelas de práctica para decidir qué revisar primero.",
   "lang": "es-PE",
+  "dir": "ltr",
   "start_url": "/#consola",
   "scope": "/",
   "id": "/",
   "display": "standalone",
+  "orientation": "any",
   "background_color": "#f6f1e7",
-  "theme_color": "#141c17",
+  "theme_color": "#f6f1e7",
+  "categories": [
+    "productivity",
+    "weather",
+    "utilities"
+  ],
   "icons": [
-    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "/brand/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
+    {
+      "src": "/brand/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/brand/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/brand/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Parte de lluvia",
+      "short_name": "Lluvia",
+      "description": "Probabilidad de lluvia por hora en tu zona.",
+      "url": "/#lluvia",
+      "icons": [
+        {
+          "src": "/brand/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    }
   ]
 }

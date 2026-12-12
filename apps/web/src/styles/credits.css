@@ -1,0 +1,749 @@
+/*
+  Créditos (Requirement 13): <dialog id="creditos"> y fichas de integrante (.member*).
+  Las fichas se comparten con la sección Equipo de la portada mientras exista (index.astro), así que viven aquí una sola vez.
+  Estética de hoja de cuaderno, a juego con settings.css: papel con grano, margen en tierra y filete de surco.
+  Solo variables de tokens.css y surfaces.css, para que el tema oscuro las redefina sin tocar este archivo.
+*/
+
+/* ── Diálogo ─────────────────────────────────────── */
+.credits {
+  width: min(60rem, calc(100% - 2 * var(--space-4)));
+  max-width: none;
+  max-height: calc(100dvh - 2 * var(--space-5));
+  margin: auto;
+  padding: 0;
+  /* la hoja ocupa toda la caja: un clic con target === dialog solo puede venir del ::backdrop */
+  color: var(--color-ink);
+  background: transparent;
+  border: 0;
+  overflow: visible;
+}
+
+.credits::backdrop {
+  background: color-mix(in srgb, var(--color-ink-deep) 60%, transparent);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+
+.credits__sheet {
+  position: relative;
+  max-height: inherit;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 var(--space-6) var(--space-5);
+  font-family: var(--font-sans);
+  /* Margen de cuaderno: línea vertical en tono tierra a la izquierda. Como capa de fondo cubre todo el alto
+     de la hoja aunque haya scroll (un ::before absoluto se cortaba tras la primera pantalla). */
+  --margin-x: calc(var(--space-6) - var(--space-3));
+  background:
+    var(--grain),
+    linear-gradient(90deg, transparent var(--margin-x), color-mix(in srgb, var(--color-earth) 35%, transparent) var(--margin-x) calc(var(--margin-x) + 1px), transparent calc(var(--margin-x) + 1px)),
+    var(--color-paper-light);
+  border: 1px solid color-mix(in srgb, var(--color-ink) 14%, transparent);
+  border-radius: 20px;
+  outline: none;
+  /* el foco inicial va al botón de cerrar (autofocus); la hoja no muestra anillo propio */
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--color-paper-light) 80%, transparent) inset,
+    0 32px 70px -30px color-mix(in srgb, var(--color-ink-deep) 75%, transparent);
+}
+
+/* Barra superior fija dentro de la hoja: el botón de cerrar siempre a mano al hacer scroll. */
+.credits__bar {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin: 0 calc(-1 * var(--space-6));
+  padding: var(--space-3) var(--space-4) var(--space-2) var(--space-6);
+  background: linear-gradient(180deg, var(--color-paper-light) 70%, color-mix(in srgb, var(--color-paper-light) 0%, transparent));
+}
+
+.credits__kicker {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+.credits__close {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  color: var(--color-ink);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.credits__close svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.credits__close:hover {
+  background: color-mix(in srgb, var(--color-ink) 8%, transparent);
+}
+
+.credits__close:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+/* ── Cabecera: texto a la izquierda, avatar del equipo con Surco a la derecha ── */
+.credits__head {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: var(--space-5);
+  padding-top: var(--space-2);
+}
+
+.credits__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: clamp(2rem, 1.5rem + 2vw, 3rem);
+  line-height: 1.05;
+  letter-spacing: -.01em;
+  color: var(--color-ink);
+}
+
+.credits__intro {
+  max-width: 32rem;
+  margin: var(--space-3) 0 0;
+  font-size: var(--text-lg);
+  line-height: 1.45;
+  color: var(--color-ink-soft);
+}
+
+.credits__portrait {
+  position: relative;
+  width: 15rem;
+  height: 12rem;
+}
+
+.credits__avatar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 10rem;
+  aspect-ratio: 1;
+  margin: 0;
+  padding: 5px;
+  border-radius: 50%;
+  background: conic-gradient(from 200deg, var(--color-kiro), var(--color-team-red), var(--color-kiro));
+  box-shadow: 0 20px 36px -22px color-mix(in srgb, var(--color-ink-deep) 70%, transparent);
+}
+
+.credits__avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 4px solid var(--color-paper-light);
+  background: var(--color-kiro);
+}
+
+/* Surco saludando, apoyado junto al avatar, con su bocadillo encima. */
+.credits__surco {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 6.5rem;
+  pointer-events: none;
+}
+
+.credits__surco-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  transform-origin: 50% 90%;
+  filter: drop-shadow(0 8px 10px color-mix(in srgb, var(--color-ink-deep) 25%, transparent));
+}
+
+.credits__bubble {
+  position: absolute;
+  right: -1.25rem;
+  /* a la derecha, para tapar lo menos posible el avatar */
+  bottom: calc(100% - .5rem);
+  width: max-content;
+  max-width: 9.5rem;
+  margin: 0;
+  padding: .5rem .8rem;
+  border-radius: 14px;
+  font-weight: 700;
+  font-size: .875rem;
+  line-height: 1.3;
+  color: var(--color-paper-light);
+  background: var(--color-kiro);
+  box-shadow: 0 12px 24px -14px color-mix(in srgb, var(--color-ink-deep) 70%, transparent);
+  transform-origin: 80% 100%;
+}
+
+.credits__bubble::after {
+  content: '';
+  position: absolute;
+  right: 2.4rem;
+  bottom: -5px;
+  width: 11px;
+  height: 11px;
+  rotate: 45deg;
+  border-radius: 2px;
+  background: var(--color-kiro);
+}
+
+/* ── Secciones ─────────────────────────────────── */
+.credits__furrow {
+  display: block;
+  width: 100%;
+  height: 10px;
+  margin: var(--space-5) 0 0;
+  overflow: visible;
+}
+
+.credits__furrow path {
+  fill: none;
+  stroke: color-mix(in srgb, var(--color-earth) 55%, transparent);
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.credits__section {
+  margin-top: var(--space-5);
+}
+
+.credits__heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: 1.375rem;
+  line-height: 1.2;
+  color: var(--color-ink);
+}
+
+/* Contador discreto en mono junto al título de la sección. */
+.credits__count {
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .08em;
+  color: var(--color-ink-soft);
+}
+
+.credits__team {
+  display: grid;
+  gap: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* Rejilla de tecnologías: tarjetas de cuaderno con el logo en un sello de color. */
+.credits__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15.5rem, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.credits__tech {
+  --accent: var(--color-water);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: var(--space-3);
+  min-height: 4.5rem;
+  padding: var(--space-3);
+  background: color-mix(in srgb, var(--color-paper) 70%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-ink) 12%, transparent);
+  border-radius: var(--radius-3);
+  transition: border-color var(--dur-2) var(--ease-out-expo), transform var(--dur-3) var(--ease-out-expo);
+}
+
+.credits__tech--dev {
+  --accent: var(--color-olive);
+}
+
+.credits__tech:hover {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  transform: translateY(-2px);
+}
+
+.credits__logo {
+  grid-row: 1 / span 2;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: .45rem;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+  border-radius: var(--radius-2);
+}
+
+.credits__logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.credits__tech-name {
+  margin: 0;
+  align-self: end;
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: 1.0625rem;
+  line-height: 1.2;
+  color: var(--color-ink);
+}
+
+.credits__tech-use {
+  margin: .15rem 0 0;
+  align-self: start;
+  font-size: var(--text-sm);
+  line-height: 1.35;
+  color: var(--color-ink-soft);
+}
+
+.credits__foot {
+  margin: var(--space-5) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px dashed color-mix(in srgb, var(--color-ink) 18%, transparent);
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  letter-spacing: .04em;
+  color: var(--color-ink-soft);
+}
+
+/* ── Pantalla pequeña: a pantalla completa, con scroll interno ── */
+@media (max-width: 47.99rem) {
+  .credits {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    margin: 0;
+  }
+
+  .credits__sheet {
+    height: 100%;
+    max-height: none;
+    padding: 0 var(--space-4) calc(var(--space-5) + env(safe-area-inset-bottom));
+    border: 0;
+    border-radius: 0;
+  }
+
+  .credits__sheet {
+    background: var(--grain), var(--color-paper-light);
+  }
+
+  .credits__bar {
+    margin: 0 calc(-1 * var(--space-4));
+    padding: calc(var(--space-2) + env(safe-area-inset-top)) var(--space-2) var(--space-2) var(--space-4);
+  }
+
+  .credits__head {
+    grid-template-columns: 1fr;
+    gap: var(--space-4);
+  }
+
+  .credits__portrait {
+    order: -1;
+    justify-self: center;
+  }
+
+  .credits__grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 48rem) {
+  .credits__team {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* ── Saludo al abrir: el avatar entra, Surco salta y su bocadillo aparece ──
+   Cerrado, el <dialog> no se pinta, así que la animación se repite en cada apertura sin JavaScript. */
+@media (prefers-reduced-motion: no-preference) {
+  .credits[open] .credits__sheet {
+    animation: credits-in var(--dur-3) var(--ease-out-expo) both;
+  }
+
+  .credits[open]::backdrop {
+    animation: credits-fade var(--dur-2) ease-out both;
+  }
+
+  .credits[open] .credits__avatar {
+    animation: credits-avatar .7s var(--ease-spring) .08s both;
+  }
+
+  .credits[open] .credits__surco-img {
+    animation: credits-hop .9s var(--ease-spring) .25s both, credits-wave 1.1s var(--ease-in-out) 1.05s 2;
+  }
+
+  .credits[open] .credits__bubble {
+    animation: credits-bubble .5s var(--ease-spring) .6s both;
+  }
+}
+
+@keyframes credits-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) rotate(-.5deg) scale(.985);
+  }
+}
+
+@keyframes credits-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes credits-avatar {
+  from {
+    opacity: 0;
+    transform: scale(.8) rotate(-12deg);
+  }
+}
+
+@keyframes credits-hop {
+  0% {
+    opacity: 0;
+    translate: 0 1.25rem;
+    scale: .9;
+  }
+
+  45% {
+    opacity: 1;
+    translate: 0 -.8rem;
+    scale: 1.04;
+  }
+
+  70% {
+    translate: 0 .15rem;
+    scale: .99;
+  }
+
+  100% {
+    opacity: 1;
+    translate: 0 0;
+    scale: 1;
+  }
+}
+
+/* Balanceo corto, como quien saluda con la mano. */
+@keyframes credits-wave {
+  25% {
+    rotate: -5deg;
+  }
+
+  75% {
+    rotate: 5deg;
+  }
+}
+
+@keyframes credits-bubble {
+  from {
+    opacity: 0;
+    transform: scale(.5) translateY(.5rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .credits__tech {
+    transition: none;
+  }
+
+  .credits__tech:hover {
+    transform: none;
+  }
+}
+
+/* ── Fichas de integrante, como hojas del cuaderno de campo ──────────────
+   Las usan la sección Equipo de la portada y el panel de Créditos. */
+.member {
+  /* Acento por rol: --tone (texto y trazo, AA sobre papel), --tone-soft (fondo del sello), --tone-line (tira lateral). */
+  --tone: var(--color-kiro);
+  --tone-soft: var(--color-kiro-soft);
+  --tone-line: color-mix(in srgb, var(--color-kiro) 35%, transparent);
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+  padding: var(--space-5) var(--space-5) var(--space-5) calc(var(--space-5) + 4px);
+  overflow: hidden;
+  border-radius: var(--radius-2);
+  background: linear-gradient(180deg, var(--color-paper-light), color-mix(in srgb, var(--color-paper-light) 60%, var(--color-paper)));
+  border: 1px solid color-mix(in srgb, var(--color-ink) 10%, transparent);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--color-paper-light) 80%, transparent) inset, 0 18px 30px -22px color-mix(in srgb, var(--color-ink) 50%, transparent);
+  transition: transform var(--dur-3) var(--ease-out-expo), box-shadow var(--dur-3) var(--ease-out-expo);
+}
+
+.member--agua {
+  --tone: var(--color-water-deep);
+  --tone-soft: color-mix(in srgb, var(--color-water) 14%, transparent);
+  --tone-line: var(--color-water);
+}
+
+.member--oliva {
+  --tone: var(--color-olive);
+  --tone-soft: color-mix(in srgb, var(--color-olive) 15%, transparent);
+  --tone-line: color-mix(in srgb, var(--color-olive) 80%, var(--color-paper-light));
+}
+
+.member--tierra {
+  --tone: var(--color-earth-dark);
+  --tone-soft: color-mix(in srgb, var(--color-earth) 13%, transparent);
+  --tone-line: var(--color-earth);
+}
+
+.member::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 4px;
+  border-radius: 4px;
+  background: var(--tone-line);
+  opacity: .55;
+  transition: opacity var(--dur-2);
+}
+
+/* Patrón de fondo propio del rol, muy tenue, en la esquina superior derecha. */
+.member::after {
+  content: '';
+  position: absolute;
+  right: -1.5rem;
+  top: -1.5rem;
+  width: 8rem;
+  height: 8rem;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: .5;
+}
+
+.member--agua::after {
+  background: repeating-radial-gradient(circle at 70% 30%, transparent 0 9px, color-mix(in srgb, var(--color-water) 16%, transparent) 9px 10px);
+}
+
+.member--oliva::after {
+  background: repeating-linear-gradient(-28deg, transparent 0 10px, color-mix(in srgb, var(--color-olive) 15%, transparent) 10px 11px);
+}
+
+.member--tierra::after {
+  background: repeating-linear-gradient(0deg, transparent 0 11px, color-mix(in srgb, var(--color-earth) 14%, transparent) 11px 12px);
+}
+
+.member:nth-child(1) {
+  rotate: -.5deg;
+}
+
+.member:nth-child(2) {
+  rotate: .4deg;
+}
+
+.member:nth-child(3) {
+  rotate: -.3deg;
+}
+
+.member:hover,
+.member:focus-within {
+  transform: translateY(-4px);
+  box-shadow: 0 1px 0 color-mix(in srgb, var(--color-paper-light) 80%, transparent) inset, 0 26px 36px -22px color-mix(in srgb, var(--color-ink) 60%, transparent);
+}
+
+.member:hover::before,
+.member:focus-within::before {
+  opacity: 1;
+}
+
+.member__top {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-bottom: var(--space-1);
+}
+
+.member__badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.25rem;
+  height: 3.25rem;
+  border-radius: 50%;
+  color: var(--tone);
+  background: var(--tone-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 22%, transparent);
+}
+
+.member__icon {
+  width: 2rem;
+  height: 2rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  overflow: visible;
+}
+
+.member__icon-accent {
+  stroke-width: 2.4;
+}
+
+.member--agua .member__icon-accent {
+  stroke: var(--color-water);
+}
+
+.member--oliva .member__icon-accent {
+  fill: var(--tone-soft);
+}
+
+.member__role {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: .75rem;
+  font-weight: 600;
+  letter-spacing: .12em;
+  line-height: 1.35;
+  text-transform: uppercase;
+  color: var(--tone);
+}
+
+.member__name {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: 1.375rem;
+  line-height: 1.2;
+}
+
+.member__alias {
+  /* Alias en su propia línea (ajuste de Piero en main). */
+  display: block;
+  margin-block-start: var(--space-1);
+  font-size: .85em;
+  font-style: italic;
+  font-weight: 500;
+  color: var(--tone);
+}
+
+.member__text {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  color: var(--color-ink-soft);
+}
+
+.member__link {
+  position: relative;
+  z-index: 1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  margin-top: var(--space-1);
+  padding: 0 var(--space-3) 0 var(--space-2);
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  font-weight: 700;
+  color: var(--tone);
+  text-decoration: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 35%, transparent);
+  transition: background-color var(--dur-2), color var(--dur-2);
+}
+
+.member__link svg {
+  width: 1.125rem;
+  height: 1.125rem;
+  flex: none;
+}
+
+.member__link:hover {
+  color: var(--color-paper-light);
+  background: var(--tone);
+}
+
+.member__link:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.member__ext {
+  display: inline-block;
+  font-size: .85em;
+  transition: transform var(--dur-2) var(--ease-spring);
+}
+
+.member__link:hover .member__ext,
+.member__link:focus-visible .member__ext {
+  transform: translate(2px, -2px);
+}
+
+/* El icono se dibuja al señalar o enfocar la ficha (solo con movimiento permitido). */
+@media (prefers-reduced-motion: no-preference) {
+
+  .member__icon path,
+  .member__icon rect {
+    stroke-dasharray: 140;
+    stroke-dashoffset: 0;
+  }
+
+  .member:hover .member__icon path,
+  .member:focus-within .member__icon path,
+  .member:hover .member__icon rect,
+  .member:focus-within .member__icon rect {
+    animation: member-icon .9s var(--ease-out-expo) both;
+  }
+
+  .member:hover .member__badge,
+  .member:focus-within .member__badge {
+    animation: member-badge .6s var(--ease-spring) both;
+  }
+}
+
+@keyframes member-icon {
+  from {
+    stroke-dashoffset: 140;
+  }
+}
+
+@keyframes member-badge {
+  40% {
+    transform: scale(1.1) rotate(-6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+  .member__link,
+  .member__ext {
+    transition: none;
+  }
+}

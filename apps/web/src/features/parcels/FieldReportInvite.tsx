@@ -11,13 +11,22 @@ export function reportUrl(origin: string, sessionId: string): string {
   return url.href;
 }
 
-interface Props { sessionId: string; notice: string; parcels: Parcel[] }
+/** Resultado de volver a pedir el escenario de la sesión (lo resuelve la consola). */
+export type RefreshOutcome = 'updated' | 'same' | 'busy' | 'error';
+export const refreshMessage: Record<RefreshOutcome, string> = {
+  updated: 'Cola actualizada con los últimos reportes.',
+  same: 'La cola ya está al día.',
+  busy: 'La cola se está actualizando.',
+  error: 'No se pudo actualizar la cola. Comprueba la conexión y vuelve a intentar.',
+};
+
+interface Props { sessionId: string; notice: string; parcels: Parcel[]; onRefresh?: () => Promise<RefreshOutcome> }
 
 /**
  * Tarjeta de la consola con el código QR para que el agricultor reporte su parcela
  * desde el celular, y el padrón preliminar de lo reportado para la Agencia Agraria.
  */
-export default function FieldReportInvite({ sessionId, notice, parcels }: Props) {
+export default function FieldReportInvite({ sessionId, notice, parcels, onRefresh }: Props) {
   const [link, setLink] = useState('');
   const [qr, setQr] = useState('');
   const [showQr, setShowQr] = useState(false);
@@ -30,6 +39,9 @@ export default function FieldReportInvite({ sessionId, notice, parcels }: Props)
     return () => media?.removeEventListener?.('change', sync);
   }, []);
   const [copied, setCopied] = useState('');
+  const [refreshing, setRefreshing] = useState(false);
+  // Un aviso nuevo de la consola (llegó un reporte) sustituye al último mensaje local.
+  useEffect(() => { setCopied(''); }, [notice]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -49,6 +61,13 @@ export default function FieldReportInvite({ sessionId, notice, parcels }: Props)
   async function copy() {
     try { await navigator.clipboard.writeText(link); setCopied('Enlace copiado.'); }
     catch { setCopied('No se pudo copiar. Mantén pulsado el enlace para copiarlo.'); }
+  }
+
+  async function refresh() {
+    if (!onRefresh || refreshing) return;
+    setRefreshing(true);
+    try { setCopied(refreshMessage[await onRefresh()]); }
+    finally { setRefreshing(false); }
   }
 
   const reported = parcels.filter(p => p.reportedAt);
@@ -86,6 +105,9 @@ export default function FieldReportInvite({ sessionId, notice, parcels }: Props)
         <button type="button" className="fr-link fr-link--ghost fr-qr-toggle" aria-expanded={showQr} onClick={()=>setShowQr(!showQr)}>{showQr?'Ocultar QR':'Ver QR'}</button>
         {link ? <a className="fr-link" href={link} target="_blank" rel="noopener"><span className="fr-long">Abrir el formulario de reporte</span><span className="fr-short">Reportar</span><span className="pc-sr"> (se abre en otra pestaña)</span></a> : null}
         {link ? <button type="button" className="fr-link fr-link--ghost" onClick={copy}>Copiar enlace</button> : null}
+        {/* La cola también se consulta sola cada pocos segundos y al volver a esta pestaña; esto lo fuerza. */}
+        {onRefresh ? <button type="button" className="fr-link fr-link--ghost" onClick={refresh}
+          aria-disabled={refreshing}>Actualizar la cola</button> : null}
         <button type="button" className="fr-link fr-link--ghost" onClick={download} disabled={!reported.length}
           title="Lista de parcelas reportadas para validar con la Agencia Agraria. No es un padrón oficial.">Descargar padrón preliminar (CSV)</button>
       </div>

@@ -1,27 +1,160 @@
-.voice-room { margin:auto; padding:0; border:none; width:min(440px,96vw); max-width:100vw; height:min(690px,93dvh); max-height:100dvh; border-radius:30px; overflow:auto; color:#f8f9f1; background:radial-gradient(ellipse at 50% 40%,#174c48,#0b2829 58%,#0a1d21); font-family:var(--font-sans); }
-.voice-room::backdrop {background:rgb(6 24 24/.67)}
-.voice-stage { display:grid; grid-template-rows:auto minmax(155px,1fr) auto minmax(3lh,auto) auto; align-items:center; min-height:100%; height:100%; text-align:center; gap:1rem; padding:max(1.6rem,env(safe-area-inset-top)) 1.25rem max(1.6rem,env(safe-area-inset-bottom)); box-sizing:border-box }
-.voice-name {font:600 1.5rem var(--font-display); color:#cbebe1}
-.voice-art {height:100%; display:grid;place-items:center;container-type:size}
-.voice-orb {width:min(62vw,74cqh,256px); aspect-ratio:1; border-radius:50%; position:relative; transform:scale(calc(1 + var(--volume,0)*.12));transition:transform 100ms linear;}
-.voice-orb::after,.voice-orb::before {content:"";position:absolute;inset:-7%;border-radius:50%;border:1px solid #81ebca66;animation:orb-pulse 3s ease-out infinite}
-.voice-orb::after {animation-delay:-1.5s}
-.voice-planet {width:100%;height:100%; position:relative;display:grid;place-items:center;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 34% 18%,#f2ffcf 0,#aceca5 10%,#51d6b6 30%,#158b8d 58%,#0b4255 76%,#9ef2de 105%);box-shadow:inset 0 0 22px #dcffdf85,0 0 70px #64f2c335}
-.voice-planet svg {position:absolute;width:115%;height:115%;color:#c4ffe2;opacity:.63;animation:orb-field 6s ease-in-out infinite alternate}
-.voice-wave {display:flex; gap:6px;align-items:center;transform:translateY(-25%); height:28%;color:#073c3b}
-.voice-wave i { width:6px;height:50%;border-radius:6px;background:currentColor;animation:orb-sound .87s ease-in-out infinite alternate}
-.voice-stage[data-state=listen] .voice-wave i { animation-duration:2s;height:calc(20% + 65% * var(--volume,0)) }
-.voice-stage[data-state=talk] .voice-planet {background:radial-gradient(circle at 34% 18%,#fffbdd,#ffe09b 17%,#80d5ae 48%,#187679 75%,#bcffdb 109%)}
-.voice-stage[data-state=wait] .voice-orb:before {border:2px solid transparent;border-top-color:#c2ffe2;animation:orb-spin 1.4s linear infinite}
-.voice-stage h3 {font:500 clamp(1.4rem,6vw,1.8rem)/1.25 var(--font-display);color:inherit;margin:0}
-.voice-caption {color:#c5e1d9;line-height:1.45;max-height:16dvh;overflow:auto;margin:0 auto;font-size:1rem;max-width:34ch;text-wrap:pretty;align-self:start}
-.voice-keys {display:flex;justify-content:center;gap:.55rem;flex-wrap:wrap}
-.voice-keys button {font:600 .95rem var(--font-sans);border:1px solid #b3e3d87a;border-radius:30px;min-height:52px;color:inherit;padding:0 1.1rem;background:transparent;cursor:pointer;display:flex;gap:.35rem;align-items:center}
-.voice-keys .voice-end {border:0;background:#fee3da;color:#802719}
-.voice-keys button:focus-visible {outline:3px solid #e3fbae;outline-offset:3px}
-@keyframes orb-pulse {to{opacity:0;transform:scale(1.18)}}
-@keyframes orb-field {from{transform:rotate(-8deg) translateX(-5%)}to{transform:rotate(8deg) translateX(4%)}}
-@keyframes orb-spin {to{transform:rotate(1turn)}}
-@keyframes orb-sound {from{transform:scaleY(.4)}to{transform:scaleY(1.45)}}
-@media(max-width:48rem){.voice-room{width:100vw;height:100dvh;border-radius:0}}
-@media(prefers-reduced-motion:reduce){.voice-stage *,.voice-orb::before,.voice-orb::after{animation:none!important;transform:none!important}}
+/*
+  Sala de voz de Surco. Materia: papel de ficha en claro, agua profunda en oscuro. Sin brillos.
+  Solo tokens de tokens.css. Animaciones solo con transform y opacity:
+  entrada de 240 ms, relevo de turno de 240 ms, ondas de 120 ms ligadas al micrófono y bucle de 2,4 s al hablar.
+  Con movimiento reducido: quieto; el nivel del micrófono se lee solo en la opacidad de las ondas.
+*/
+.voice-room {
+  --vr-ease: cubic-bezier(.2, .75, .25, 1);
+  --vr-pool: var(--water-shallow);
+  --vr-you: var(--tone-agua);
+  --vr-surco: var(--color-olive);
+  /* Tamaño de Surco: manda sobre el del componente para crecer en móvil; charco y ondas se derivan de él. */
+  --vr-av: 196px;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-color);
+  width: min(30rem, 94vw);
+  max-width: 100vw;
+  height: min(44rem, 92dvh);
+  max-height: 100dvh;
+  border-radius: 24px;
+  overflow: auto;
+  color: var(--text);
+  background-color: var(--surface-sheet);
+  background-image: var(--grain, none);
+  box-shadow: 0 24px 60px -24px rgb(var(--rgb-shadow) / .5);
+  font-family: var(--font-sans);
+}
+[data-theme='dark'] .voice-room {
+  --vr-pool: var(--water-mid);
+  background-color: color-mix(in srgb, var(--water-deep) 62%, var(--color-paper-deep));
+  border-color: rgb(var(--rgb-water-deep) / .18);
+}
+.voice-room[open] { animation: vr-in 240ms var(--vr-ease) both; }
+.voice-room::backdrop { background: rgb(var(--rgb-scrim) / .55); }
+
+.vr {
+  display: grid;
+  grid-template-rows: auto minmax(11rem, 1fr) auto auto auto auto;
+  justify-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-height: 100%;
+  height: 100%;
+  padding: max(var(--space-5), env(safe-area-inset-top)) var(--space-5) max(var(--space-5), env(safe-area-inset-bottom));
+  text-align: center;
+}
+.vr p, .vr h3 { margin: 0; }
+
+.vr-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); width: 100%; }
+.vr-name { display: flex; align-items: baseline; gap: var(--space-2); font: 600 1.35rem/1 var(--font-display); }
+.vr-name span, .vr-mode { font: 600 .66rem/1.3 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-soft); }
+.vr-mode { padding: .25rem .6rem; border: 1px dashed var(--border-strong); border-radius: 999px; white-space: nowrap; }
+
+/* Escenario: surcos al fondo, charco con ondas en perspectiva y Surco de pie sobre su tierra. */
+.vr-stage { position: relative; display: grid; place-items: center; align-self: end; width: 100%; min-height: calc(var(--vr-av) * 1.5); }
+.vr-stage > * { grid-area: 1 / 1; }
+.vr-furrows { position: absolute; left: 0; right: 0; bottom: 6%; width: 100%; height: 42%; fill: none; stroke: var(--border-color); stroke-width: 1.4; }
+.vr-furrows path { vector-effect: non-scaling-stroke; }
+.vr-pond { position: relative; width: min(calc(var(--vr-av) * 1.8), 100%); aspect-ratio: 3.4 / 1; transform: translateY(calc(var(--vr-av) * .33)); }
+.vr-pool, .vr-ring { position: absolute; inset: 0; border-radius: 50%; }
+.vr-pool { background: var(--vr-pool); opacity: .75; transform: scale(.78); }
+.vr-ring {
+  border: 1.5px solid var(--vr-ring, var(--vr-you));
+  opacity: .22;
+  transform: scale(calc(.42 + var(--k) * .19));
+}
+.vr-surco { position: relative; z-index: 1; --sv-size: var(--vr-av) !important; }
+
+/* Tú hablas: las ondas siguen al micrófono. */
+.vr[data-state='listen'] .vr-ring {
+  opacity: calc(.42 + var(--volume, 0) * .58 - var(--k) * .06);
+  transform: scale(calc(.42 + var(--k) * .19 + var(--volume, 0) * (.05 + var(--k) * .05)));
+  transition: transform 120ms linear, opacity 120ms linear;
+}
+/* Surco piensa: una onda respira. */
+.vr[data-state='think'] .vr-ring { --vr-ring: var(--text-soft); opacity: .16; }
+.vr[data-state='think'] .vr-ring:nth-child(3) { animation: vr-breathe 1600ms ease-in-out infinite alternate; }
+/* Surco habla: las ondas salen de él. */
+.vr[data-state='talk'] .vr-ring { --vr-ring: var(--vr-surco); animation: vr-ripple 2400ms var(--vr-ease) infinite; animation-delay: calc(var(--k) * -600ms); }
+.vr[data-state='open'] .vr-ring { --vr-ring: var(--text-soft); opacity: .14; }
+
+/* Relevo de turno: «Tú —•— Surco». */
+.vr-turn { display: flex; align-items: center; gap: var(--space-2); font: 700 .7rem/1 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--text-soft); }
+.vr-turn span { padding: .35rem .65rem; border: 1px solid var(--border-color); border-radius: 999px; transition: opacity 240ms var(--vr-ease); opacity: .7; }
+.vr-turn span:first-child[data-on] { opacity: 1; border-color: transparent; background: var(--vr-you); color: var(--color-on-ink); }
+.vr-turn span:last-child[data-on] { opacity: 1; border-color: transparent; background: var(--vr-surco); color: var(--color-on-ink); }
+.vr-turn i { position: relative; width: 2.75rem; height: 1px; background: var(--border-strong); }
+.vr-turn i::after { content: ''; position: absolute; left: 50%; top: -3px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: var(--text-soft); transition: transform 240ms var(--vr-ease); }
+.vr[data-state='listen'] .vr-turn i::after { transform: translateX(-1.05rem); background: var(--vr-you); }
+.vr:is([data-state='talk'], [data-state='think']) .vr-turn i::after { transform: translateX(1.05rem); background: var(--vr-surco); }
+
+.vr-status { display: grid; gap: var(--space-1); }
+.vr-status h3 { font: 500 clamp(1.45rem, 1.2rem + 1.4vw, 1.85rem)/1.15 var(--font-display); letter-spacing: -.01em; color: var(--text); }
+.vr-who { color: var(--text-soft); font-size: .9rem; }
+
+/* Subtítulo: ficha con quién lo dijo. */
+.vr-caption {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 4.75rem;
+  max-height: min(10rem, 22dvh);
+  overflow: auto;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-3);
+  background: rgb(var(--rgb-ink) / .035);
+  text-align: left;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.vr-caption:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
+.vr-caption__who { display: block; margin-bottom: .2rem; font: 700 .66rem/1.3 var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--vr-you); }
+.vr-caption[data-from='surco'] .vr-caption__who { color: var(--vr-surco); }
+.vr-caption__hint { color: var(--text-soft); text-align: center; align-self: center; }
+
+.vr-keys { display: flex; justify-content: center; flex-wrap: wrap; gap: var(--space-2); }
+.voice-room .vr-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 48px;
+  padding: 0 1.25rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text);
+  font: 650 .95rem/1 var(--font-sans);
+  cursor: pointer;
+  transition: background-color 120ms ease, opacity 120ms ease;
+}
+.voice-room .vr-btn:disabled { opacity: .42; cursor: default; }
+@media (hover: hover) { .voice-room .vr-btn:not(:disabled):hover { background: rgb(var(--rgb-ink) / .06); } }
+.voice-room .vr-btn--end { border-color: transparent; background: var(--color-ink); color: var(--color-on-ink); }
+@media (hover: hover) { .voice-room .vr-btn--end:not(:disabled):hover { background: var(--color-ink-soft); } }
+.voice-room .vr-btn:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
+
+@keyframes vr-in { from { opacity: 0; transform: translateY(8px); } }
+@keyframes vr-breathe { from { opacity: .16; } to { opacity: .55; } }
+@keyframes vr-ripple {
+  from { opacity: 0; transform: scale(.36); }
+  18% { opacity: .85; }
+  to { opacity: 0; transform: scale(1.06); }
+}
+
+@media (max-width: 48rem) {
+  .voice-room { width: 100vw; height: 100dvh; border: 0; border-radius: 0; }
+  .vr { padding-inline: var(--space-4); }
+  .vr-mode { display: none; }
+  .voice-room { --vr-av: clamp(150px, min(60vw, 30dvh), 260px); }
+}
+@media (max-height: 40rem) {
+  .vr { grid-template-rows: auto minmax(9rem, 1fr) auto auto auto auto; gap: var(--space-2); }
+  .voice-room { --vr-av: 150px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-room[open], .vr * { animation: none !important; }
+  .vr-turn span, .vr-turn i::after { transition: none; }
+  .vr[data-state='listen'] .vr-ring { transform: scale(calc(.42 + var(--k) * .19)); transition: none; }
+}

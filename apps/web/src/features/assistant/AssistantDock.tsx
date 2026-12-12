@@ -1,16 +1,17 @@
 // Las acciones de la consola salen del motor local y la programación requiere confirmación.
 // Las preguntas sobre el escenario base pueden usar la API pública de Surco y ofrecer audio.
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
-import { createPortal } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { BlockView, ConfirmCard, PlanCard, RunOutcome, type BlockEnv } from './blocks';
 import { respond, suggestionsFor, type Procedure, type RevealTarget } from './engine';
 import { ASSISTANT_NAME, layerLabel, plotCode, priorityShort, ruleClause, signals } from './knowledge';
 import { latencyFor, sleep, type Message, type Run, type ScheduleResult, type Step } from './run';
 import { SurcoAvatar, type AvatarMood } from './SurcoAvatar';
-import { createSurcoApi, MAX_SURCO_MESSAGE, type SurcoReply, type SurcoTurn } from './surco-api';
+import { createSurcoApi, MAX_SURCO_MESSAGE, type SurcoChatAnswer, type SurcoTurn } from './surco-api';
 import { getSessionId } from '../../lib/parcel-api';
 import type { AssistantDockProps, ConsoleSnapshot, SignalLayer } from './types';
-import { TOUR_STEPS, TourCard, markTourDone, tourDone, useTourHighlight } from './WelcomeTour';
+import { TOUR_EVENT, TOUR_STEPS, markTourDone, tourDone } from './WelcomeTour';
+import TourGuide from './TourGuide';
 import { ListenButton, MicButton, VoiceStatus, speakableText, useListen, useVoiceInput } from './VoiceControls';
 import { createVoice, type VoiceAdapter } from './voice';
 // La base y los accesos ya vienen en la carga inicial (los usa el lanzador estático); aquí se repiten por si
@@ -20,6 +21,9 @@ import VoiceOrb from './VoiceOrb';
 import './orb.css';
 import { useLiveVoice } from './live-voice';
 import { useSurcoMicrophone, useSurcoPlayback } from './surco-voice';
+import { VOICE_HIDDEN, SurcoCitations, SurcoNotice, useVoiceDock } from './voice-dock';
+import { describeSurcoError, type SurcoFailure } from './voice-errors';
+import { BAR_SLOT, COMPACT_QUERY, HEADER_SLOT, useAssistantSlots, useTuckOnScroll } from './slots';
 import './AssistantDock.css';
 
 const DROP_KEY = 'rastragua.surco.dropped';
@@ -35,12 +39,23 @@ export interface DeferredDockOptions {
   onReady?: () => void;
   /** Adaptador de voz (pruebas). Por defecto, el de la configuración de compilación. */
   voice?: VoiceAdapter;
+  /** La guía se pidió (evento rastragua:tour) antes de que llegara el chunk: empieza al montarse. */
+  startTour?: boolean;
 }
+
+/** Tamaños de la hoja en pantalla pequeña (Requirement 15.2): media altura al abrir y ampliada al arrastrar. */
+type SheetSize = 'half' | 'full';
+function sheetHeights(vh: number) {
+  const rem = typeof document !== 'undefined' ? parseFloat(getComputedStyle(document.documentElement).fontSize) || 16 : 16;
+  return { full: Math.round(Math.min(vh * .88, 46 * rem)), half: Math.round(Math.min(vh * .56, 32 * rem)) };
+}
+/** Caída a la franja: acelera al salir, como una hoja que se suelta. */
+const EASE_IN = 'cubic-bezier(.4, 0, 1, 1)';
 const EASE_OUT_EXPO = 'cubic-bezier(.16, 1, .3, 1)';
 const targetLabel: Record<RevealTarget, string> = { map: 'Plano', detail: 'Ficha', queue: 'Cola' };
 
 function useMedia(query: string) {
-  const [matches, setMatches] = useState(false);
+  const [matches, setMatches] = useState(() => typeof window !== 'undefined' && !!window.matchMedia?.(query).matches);
   useEffect(() => {
     if (typeof window === 'undefined' || !window.matchMedia) return;
     const mq = window.matchMedia(query);
@@ -64,12 +79,12 @@ function sessionFor(snapshot: ConsoleSnapshot | null): string | undefined {
   if (snapshot?.mode !== 'live') return undefined;
   try { return getSessionId(); } catch { return undefined; }
 }
-export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMount = null, startInView = false, onReady, voice: voiceProp }: AssistantDockProps & DeferredDockOptions) {
+export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMount = null, startInView = false, onReady, voice: voiceProp, startTour: tourOnMount = false }: AssistantDockProps & DeferredDockOptions) {
   const surcoApi = useMemo(() => apiBaseUrl ? createSurcoApi(apiBaseUrl) : null, [apiBaseUrl]);
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const ids = { panel: `${uid}-surco`, title: `${uid}-surco-titulo`, input: `${uid}-surco-entrada`, hint: `${uid}-surco-pista` };
   const reduced = useMedia('(prefers-reduced-motion: reduce)');
-  const compact = useMedia('(max-width: 47.99rem)');
+  const compact = useMedia(COMPACT_QUERY);
 
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
@@ -87,11 +102,34 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   const [dropping, setDropping] = useState(false);
   const [actionbar, setActionbar] = useState('0px');
   const [lift, setLift] = useState(0);
-  const [slotEl, setSlotEl] = useState<HTMLElement | null>(null);
+  /** Distancia de la franja al borde inferior: justo encima de la fila de «Programar inspección». */
+  const [peekBottom, setPeekBottom] = useState<number | null>(null);
+  const readBarRef = useRef<() => void>(() => {});
+  const [host, setHost] = useState<HTMLElement | null>(null);
+  const { header: slotEl, bar: barEl } = useAssistantSlots(host);
+  /** Pantalla pequeña con el hueco de la barra de acción: Surco es un botón de 48 px ahí (Requirement 15.1). */
+  const onBar = compact && !!barEl;
+  const [sheetSize, setSheetSize] = useState<SheetSize>('half');
+  const [vh, setVh] = useState(() => typeof window !== 'undefined' ? window.innerHeight : 800);
+  const sheetH = sheetHeights(vh);
+  const sheetHRef = useRef(sheetH);
+  const sheetSizeRef = useRef(sheetSize);
+  sheetSizeRef.current = sheetSize;
+  sheetHRef.current = sheetH;
+  /** Lo que se ve en la franja tras una acción: el resultado en la consola. */
+  const [peekNote, setPeekNote] = useState<string | null>(null);
+  const peekRef = useRef(peek);
+  peekRef.current = peek;
+  const [barFocus, setBarFocus] = useState(false);
   const [hasNew, setHasNew] = useState(false);
   const [announce, setAnnounce] = useState('');
   /** Paso de la guía de bienvenida en curso, o null. */
   const [tour, setTour] = useState<number | null>(null);
+  const tourRef = useRef(tour);
+  tourRef.current = tour;
+  /** Estado del panel para startTour, que no depende de `open` para no cambiar de identidad. */
+  const panelOpenRef = useRef(open);
+  panelOpenRef.current = open;
   /** La consola entró de verdad en la vista (IntersectionObserver), condición para abrir la guía sola. */
   const [consoleSeen, setConsoleSeen] = useState(false);
   const [voice] = useState<VoiceAdapter>(() => voiceProp ?? createVoice());
@@ -119,7 +157,10 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   const openerRef = useRef<HTMLElement | null>(null);
   const followRef = useRef(true);
   const autoUntil = useRef(0);
-  const drag = useRef<{ y: number; t: number; dy: number } | null>(null);
+  const drag = useRef<{ y: number; dy: number; offset: number; moved: boolean; lastY: number; lastT: number; v: number } | null>(null);
+  /** Fin del último arrastre: el clic que lo sigue no cuenta además como toque en el asa. */
+  const dragEndAt = useRef(0);
+  const sheetAnim = useRef<Animation | null>(null);
   const question = useRef<AbortController | null>(null);
   // Hilo de la conversación para el backend: lo que se dijo antes de la pregunta actual.
   const historyRef = useRef<SurcoTurn[]>([]);
@@ -130,6 +171,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   const playback = useSurcoPlayback(surcoApi);
   const live = useLiveVoice(surcoApi, ask);
   const stopLive = live.stop;
+  const liveRef = useRef(false);
+  liveRef.current = !!live.phase;
   const cancelCapture = microphone.cancel;
   const stopPlayback = playback.stop;
 
@@ -143,28 +186,50 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   const nextId = (prefix: string) => `${prefix}-${++seq.current}`;
 
   useEffect(() => { setMounted(true); alive.current = true; return () => { alive.current = false; }; }, []);
+  // La consola se localiza antes de pintar para que el botón aparezca directamente en su hueco.
+  useLayoutEffect(() => {
+    if (!mounted) return;
+    const el = anchorRef.current?.closest<HTMLElement>('.parcel-console') ?? null;
+    hostRef.current = el;
+    setHost(el);
+  }, [mounted]);
+  useEffect(() => {
+    const onResize = () => setVh(window.innerHeight);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   useEffect(() => () => question.current?.abort(), [surcoApi]);
 
   // Visibilidad de la consola: el lanzador solo aparece con la consola en vista y cae con rebote la primera vez por sesión.
   useEffect(() => {
     if (!mounted) return;
     const host = anchorRef.current?.closest<HTMLElement>('.parcel-console') ?? null;
-    hostRef.current = host;
-    setSlotEl(host?.querySelector<HTMLElement>('[data-assistant-slot]') ?? null);
     const readBar = () => {
       if (!host) return;
-      const v = getComputedStyle(host).getPropertyValue('--pc-actionbar-h').trim();
-      setActionbar(v || '0px');
-      // Separa el lanzador al menos 24 px de la acción principal de la consola si llegan a coincidir.
-      const action = host.querySelector<HTMLElement>('.pc-action');
+      const bar = parseFloat(getComputedStyle(host).getPropertyValue('--pc-actionbar-h')) || 0;
+      // La barra de la consola crece con su ficha abierta (y puede salirse por abajo). Si ocupa más del 40 % de la
+      // vista, Surco se apoya en la fila de la acción (o en el borde) en lugar de montarse sobre el plano o la ficha.
+      const tops = [host.querySelector<HTMLElement>('.pc-action .pc-cta'), host.querySelector<HTMLElement>('.pc-peek'), host.querySelector<HTMLElement>(BAR_SLOT)]
+        .map(el => el?.getBoundingClientRect())
+        .filter((b): b is DOMRect => !!b && b.height > 0 && b.top < window.innerHeight && b.bottom > 0)
+        .map(b => b.top);
+      const row = tops.length ? Math.max(0, Math.round(window.innerHeight - Math.min(...tops) + 10)) : 0;
+      const offset = bar <= window.innerHeight * .4 ? bar : row;
+      setActionbar(`${offset}px`);
+      setPeekBottom(offset);
+      // Separa el lanzador flotante al menos 24 px de la acción principal si llegan a coincidir. En pantalla
+      // pequeña .pc-action no tiene caja (display: contents): se mide su botón.
+      const boxed = (el: HTMLElement | null) => el && el.getBoundingClientRect().width > 0 ? el : null;
+      const action = boxed(host.querySelector<HTMLElement>('.pc-action .pc-cta')) ?? boxed(host.querySelector<HTMLElement>('.pc-action'));
       const r = action?.getBoundingClientRect();
-      const base = 20 + (parseFloat(v) || 0);
+      const base = 20 + offset;
       const zoneLeft = window.innerWidth - 20 - 96 - 24;
       const zoneTop = window.innerHeight - base - 96 - 24;
       const clash = r && r.width > 0 && r.right > zoneLeft && r.bottom > zoneTop && r.top < window.innerHeight;
       setLift(clash ? Math.max(0, Math.round(window.innerHeight - r!.top + 24 - base)) : 0);
     };
     readBar();
+    readBarRef.current = readBar;
     const markSeen = () => {
       let seen = true;
       try { seen = sessionStorage.getItem(DROP_KEY) === '1'; if (!seen) sessionStorage.setItem(DROP_KEY, '1'); } catch { seen = true; }
@@ -216,8 +281,13 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   /* ── Apertura y cierre ─────────────────────────────────────────── */
 
   const openPanel = useCallback((origin?: HTMLElement | null) => {
+    // Abrir Surco durante la guía (lanzador, cabecera o atajo) la da por vista: la conversación toma el relevo.
+    if (tourRef.current !== null) { markTourDone(); setTour(null); }
     setPeek(false);
+    setPeekNote(null);
     if (open) { inputRef.current?.focus(); return; }
+    // En pantalla pequeña la hoja siempre se abre a media altura: la consola sigue a la vista encima.
+    setSheetSize('half');
     const opener = origin ?? launcherRef.current;
     openerRef.current = opener;
     const visual = opener?.querySelector('.sv-avatar') ?? opener;
@@ -237,6 +307,9 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     setOpen(false);
     setImmersive(false);
     setPeek(false);
+    setPeekNote(null);
+    sheetAnim.current?.cancel();
+    sheetAnim.current = null;
     // El saludo pertenece a la primera apertura: no se arrastra a la siguiente.
     setPulse(p => p?.mood === 'greeting' ? null : p);
   }, []);
@@ -248,6 +321,14 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     cancelCapture();
     stopPlayback();
     const panel = panelRef.current;
+    // Hoja (pantalla pequeña): baja y sale por el borde inferior. Solo transform y opacity.
+    if (compact) {
+      const anim = !reduced && canAnimate(panel) ? panel.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(100%)', opacity: .6 }], { duration: 240, easing: EASE_IN, fill: 'forwards' }) : null;
+      if (!anim) { finishClose(); return; }
+      anim.onfinish = () => flushSync(finishClose);
+      anim.oncancel = finishClose;
+      return;
+    }
     const opener = openerRef.current;
     const fromOpener = (opener?.querySelector('.sv-avatar') ?? opener)?.getBoundingClientRect();
     const from = fromOpener && fromOpener.width > 0 && opener !== launcherRef.current ? fromOpener : launcherRef.current?.getBoundingClientRect();
@@ -262,7 +343,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     ], { duration: 300, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
     anim.onfinish = finishClose;
     anim.oncancel = finishClose;
-  }, [open, reduced, finishClose, cancelCapture, stopPlayback, stopLive]);
+  }, [open, reduced, compact, finishClose, cancelCapture, stopPlayback, stopLive]);
 
   // El pin se expande en el panel: recorte circular desde el lanzador y FLIP del avatar hasta la cabecera.
   useLayoutEffect(() => {
@@ -270,6 +351,17 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     animateOpen.current = false;
     const panel = panelRef.current;
     const from = launcherRect.current;
+    if (compact) {
+      // Hoja: sube desde el borde inferior a media altura. El foco va al diálogo y no al campo, para que el
+      // teclado del móvil no tape la consola nada más abrir.
+      if (!reduced && canAnimate(panel)) {
+        panel.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 420, easing: EASE_OUT_EXPO });
+        const inner = panel.querySelector('.sv-panel__inner');
+        if (canAnimate(inner)) inner.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: 90, easing: 'ease-out', fill: 'backwards' });
+      }
+      panel?.focus({ preventScroll: true });
+      return;
+    }
     if (!reduced && canAnimate(panel) && from && from.width > 0) {
       const pr = panel.getBoundingClientRect();
       const cx = from.left + from.width / 2 - pr.left;
@@ -291,7 +383,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       }
     }
     inputRef.current?.focus({ preventScroll: true });
-  }, [open, reduced]);
+  }, [open, reduced, compact]);
 
   useEffect(() => {
     if (!open && returnFocus.current) {
@@ -325,7 +417,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     if (!mounted || !pendingOpen.current) return;
     const wantsSlot = pendingOpen.current === 'slot';
     // La píldora de la cabecera se monta un render después del lanzador: se espera a que exista su hueco.
-    if (wantsSlot && !headpillRef.current && hostRef.current?.querySelector('[data-assistant-slot]')) return;
+    if (wantsSlot && !headpillRef.current && hostRef.current?.querySelector(HEADER_SLOT)) return;
     pendingOpen.current = null;
     openPanel(wantsSlot ? headpillRef.current ?? launcherRef.current : launcherRef.current);
   }, [mounted, slotEl, openPanel]);
@@ -335,17 +427,49 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   const everOpened = useRef(false);
   useEffect(() => { if (open) everOpened.current = true; }, [open]);
 
-  const startTour = useCallback((origin?: HTMLElement | null) => {
+  /**
+   * La guía vive fuera del panel, sobre su propio velo (TourGuide). Si el panel está abierto (Ayuda), se
+   * cierra al instante y sin devolver el foco: lo recoge el bocadillo de la guía.
+   */
+  const startTour = useCallback(() => {
+    if (panelOpenRef.current) {
+      closing.current = false;
+      returnFocus.current = false;
+      setOpen(false);
+      setImmersive(false);
+      setPeek(false);
+    }
     setTour(0);
-    openPanel(origin ?? launcherRef.current);
-  }, [openPanel]);
+  }, []);
 
-  /** Saltar o terminar: se recuerda, el panel se cierra y Surco vuelve a su lanzador con el foco. */
+  /** Saltar, Escape o Terminar: se recuerda, se retira el velo y el foco vuelve al lanzador de Surco. */
+  const tourFocusBack = useRef(false);
   const endTour = useCallback(() => {
     markTourDone();
-    openerRef.current = launcherRef.current;
-    closePanel();
-  }, [closePanel]);
+    tourFocusBack.current = true;
+    setTour(null);
+  }, []);
+  useEffect(() => {
+    if (tour !== null || !tourFocusBack.current) return;
+    tourFocusBack.current = false;
+    launcherRef.current?.focus({ preventScroll: true });
+  }, [tour]);
+
+  // «Ver la guía otra vez» de la Configuración (isla de Astro) la pide con un evento de window.
+  useEffect(() => {
+    const onTour = () => startTour();
+    window.addEventListener(TOUR_EVENT, onTour);
+    return () => window.removeEventListener(TOUR_EVENT, onTour);
+  }, [startTour]);
+
+  // La guía se pidió antes de que llegara el chunk (LazyAssistantDock la guardó): empieza ahora.
+  const tourOnMountDone = useRef(false);
+  useEffect(() => {
+    if (!mounted || !tourOnMount || tourOnMountDone.current) return;
+    tourOnMountDone.current = true;
+    pendingOpen.current = null;
+    startTour();
+  }, [mounted, tourOnMount, startTour]);
 
   // Primer ingreso: con la consola en vista y el escenario cargado, se abre la guía una sola vez por navegador.
   // Espera a que termine la intro de apertura y a que no haya un envío en curso; no aparece si ya se abrió Surco.
@@ -357,35 +481,29 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       if (!alive.current || everOpened.current || tourDone()) return;
       // La capa #intro de BaseLayout se retira del DOM al terminar o al saltarla.
       if (document.getElementById('intro') || snapRef.current?.pending) { timer = window.setTimeout(tryStart, 500); return; }
-      startTour(launcherRef.current);
+      startTour();
     };
     timer = window.setTimeout(tryStart, 900);
     return () => window.clearTimeout(timer);
   }, [mounted, consoleSeen, open, tour, hasParcels, startTour]);
 
-  // Cerrar el panel por cualquier vía (Esc, cerrar, arrastre) durante la guía cuenta como saltarla.
-  useEffect(() => {
-    if (!open && tour !== null) { markTourDone(); setTour(null); }
-  }, [open, tour]);
+  const tourStep = tour !== null ? TOUR_STEPS[tour] : null;
 
-  const tourStep = tour !== null && open ? TOUR_STEPS[tour] : null;
-  // En móvil la ficha es una hoja inferior propia de la consola: la guía señala la parcela elegida en la cola.
-  const tourRegion = tourStep ? (compact && tourStep.id === 'detail' ? '.pc-item.is-selected' : tourStep.region) : null;
-  useTourHighlight(tourStep ? hostRef.current : null, tourRegion);
-
-  // Cada paso lleva la consola a su región sin quitarle el foco a la guía.
+  // El paso de la ficha elige antes la primera parcela de la cola, por la acción pública de la consola.
+  // TourGuide lleva la región a la vista, mueve el hueco y dibuja el haz de Surco hasta ella.
   useEffect(() => {
-    if (!tourStep) return;
-    const t = window.setTimeout(() => {
-      const s = snapRef.current;
-      if (tourStep.selectFirst && s?.parcels[0] && s.selectedId !== s.parcels[0].id && !compact) actionsRef.current.selectParcel(s.parcels[0].id);
-      if (!tourRegion) return;
-      const el = hostRef.current?.querySelector<HTMLElement>(tourRegion);
-      el?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: compact ? 'start' : 'center' });
-      if (tourStep.target) fireBeam(tourStep.target, tourStep.label);
-    }, reduced ? 0 : 180);
-    return () => window.clearTimeout(t);
-  }, [tourStep, tourRegion, compact, reduced]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!tourStep?.selectFirst) return;
+    const s = snapRef.current;
+    if (s?.parcels[0] && s.selectedId !== s.parcels[0].id) actionsRef.current.selectParcel(s.parcels[0].id);
+  }, [tourStep]);
+
+  const launcherHidden = !!tourStep && tourStep.id !== 'launcher';
+  // Se recoge al bajar con el scroll, salvo con la hoja abierta, durante la guía o con el foco encima.
+  const tucked = useTuckOnScroll(onBar && !open && tour === null) && !barFocus;
+
+  const tourGuide = mounted && tourStep ? <TourGuide step={tourStep} index={tour!} total={TOUR_STEPS.length} host={hostRef.current}
+    onBack={() => setTour(t => Math.max(0, (t ?? 1) - 1))} onNext={() => setTour(t => Math.min(TOUR_STEPS.length - 1, (t ?? 0) + 1))}
+    onSkip={endTour} onFinish={endTour} /> : null;
 
   /* ── Voz ───────────────────────────────────────────────────────── */
 
@@ -403,37 +521,127 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     if (e.key !== 'Escape') return;
     e.stopPropagation();
     if (mic.state.kind === 'recording' || mic.state.kind === 'transcribing') { mic.cancel(); return; }
-    if (tour !== null) { endTour(); return; }
     closePanel();
   };
 
-  /* ── Arrastre de la hoja inferior (móvil) ─────────────────────── */
+  /* ── Hoja inferior (pantalla pequeña): media altura, ampliada y franja ── */
+  // Todas las transiciones de la hoja mueven solo transform y opacity. La altura cambia de golpe y se compensa
+  // con un desplazamiento (FLIP), así el navegador no recalcula el diseño en cada fotograma.
+
+  /** Anima la hoja y devuelve la animación (null con movimiento reducido). Mantiene el estado final hasta `settle`. */
+  const glide = (el: HTMLElement | null, frames: Keyframe[], duration: number, easing = EASE_OUT_EXPO): Animation | null => {
+    sheetAnim.current?.cancel();
+    sheetAnim.current = null;
+    if (reduced || !canAnimate(el)) return null;
+    const anim = el.animate(frames, { duration, easing, fill: 'forwards' });
+    sheetAnim.current = anim;
+    return anim;
+  };
+  /** Ejecuta `fn` al terminar y suelta la animación en la misma tarea, sin un fotograma intermedio. */
+  const settle = (anim: Animation | null, fn: () => void = () => {}) => {
+    if (!anim) { fn(); return; }
+    anim.onfinish = () => { fn(); anim.cancel(); if (sheetAnim.current === anim) sheetAnim.current = null; };
+  };
+
+  /** Amplía o reduce la hoja. Ampliar: crece al instante y sube desde donde estaba. Reducir: baja y luego encoge. */
+  const resizeSheet = (to: SheetSize) => {
+    const panel = panelRef.current;
+    if (!panel || peekRef.current || sheetSizeRef.current === to) return;
+    const { full, half } = sheetHRef.current;
+    if (to === 'full') {
+      flushSync(() => setSheetSize('full'));
+      settle(glide(panel, [{ transform: `translateY(${full - half}px)` }, { transform: 'none' }], 380));
+    } else {
+      settle(glide(panel, [{ transform: 'none' }, { transform: `translateY(${full - half}px)` }], 300), () => flushSync(() => setSheetSize('half')));
+    }
+  };
+
+  /** Tras una acción en la consola, la hoja baja a la franja y deja ver el resultado (Requirement 15.3). */
+  const dropToPeek = (note: string | null) => {
+    if (!compact || !panelOpenRef.current) return;
+    setPeekNote(note);
+    if (peekRef.current) return;
+    const panel = panelRef.current;
+    const hadFocus = !!panel?.contains(document.activeElement);
+    settle(glide(panel, [{ transform: 'none', opacity: 1 }, { transform: 'translateY(40%)', opacity: 0 }], 220, EASE_IN), () => {
+      flushSync(() => { readBarRef.current(); setPeek(true); });
+      const strip = panelRef.current;
+      settle(glide(strip, [{ transform: 'translateY(28px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 360));
+      // El foco no se pierde con el compositor oculto: pasa a «Volver a la conversación».
+      if (hadFocus) strip?.querySelector<HTMLElement>('.sv-peekbar button')?.focus({ preventScroll: true });
+    });
+  };
+  /** Espera a que la consola termine de moverse y, si no hay un aviso que leer, baja a la franja. */
+  const chatIssueRef = useRef(false);
+  const settleAfterAction = (note: string) => {
+    if (!compact) return;
+    // Con la voz continua abierta no se baja: su orbe vive dentro del compositor y la franja lo ocultaría.
+    window.setTimeout(() => { if (alive.current && !chatIssueRef.current && !liveRef.current) dropToPeek(note); }, 650);
+  };
+  /** De la franja a la conversación, a media altura. */
+  const liftFromPeek = (focusInput = true) => {
+    flushSync(() => { setPeek(false); setPeekNote(null); setSheetSize('half'); });
+    const panel = panelRef.current;
+    settle(glide(panel, [{ transform: 'translateY(35%)', opacity: .3 }, { transform: 'none', opacity: 1 }], 380));
+    if (focusInput) inputRef.current?.focus({ preventScroll: true });
+    else panel?.focus({ preventScroll: true });
+  };
 
   const onDragStart = (e: ReactPointerEvent) => {
-    if (!compact || peek || (e.target as HTMLElement).closest('button')) return;
-    drag.current = { y: e.clientY, t: performance.now(), dy: 0 };
+    if (!compact || peek || drag.current || e.button > 0) return;
+    const t = e.target as HTMLElement;
+    if (t.closest('button') && !t.closest('.sv-handle')) return;
+    const { full, half } = sheetHRef.current;
+    drag.current = { y: e.clientY, dy: 0, offset: sheetSize === 'half' ? full - half : 0, moved: false, lastY: e.clientY, lastT: performance.now(), v: 0 };
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   };
   const onDragMove = (e: ReactPointerEvent) => {
-    if (!drag.current || !panelRef.current) return;
-    const dy = Math.max(0, e.clientY - drag.current.y);
-    drag.current.dy = dy;
-    panelRef.current.style.transform = `translateY(${dy}px)`;
+    const d = drag.current;
+    const panel = panelRef.current;
+    if (!d || !panel) return;
+    const dy = e.clientY - d.y;
+    if (!d.moved) {
+      if (Math.abs(dy) < 6) return;
+      // Empieza el arrastre: la hoja toma su altura ampliada y se compensa con transform (sin saltos).
+      d.moved = true;
+      sheetAnim.current?.cancel();
+      sheetAnim.current = null;
+      panel.style.height = `${sheetHRef.current.full}px`;
+    }
+    const now = performance.now();
+    d.v = (e.clientY - d.lastY) / Math.max(1, now - d.lastT);
+    d.lastY = e.clientY;
+    d.lastT = now;
+    d.dy = dy;
+    panel.style.transform = `translateY(${Math.max(0, d.offset + dy)}px)`;
   };
   const onDragEnd = () => {
     const d = drag.current;
     drag.current = null;
     const panel = panelRef.current;
-    if (!d || !panel) return;
-    const velocity = d.dy / Math.max(1, performance.now() - d.t);
-    if (d.dy > 110 || (d.dy > 24 && velocity > 0.7)) {
-      if (reduced || !canAnimate(panel)) { panel.style.transform = ''; finishClose(); return; }
-      const anim = panel.animate([{ transform: `translateY(${d.dy}px)` }, { transform: 'translateY(105%)' }], { duration: 220, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
-      anim.onfinish = () => { panel.style.transform = ''; finishClose(); };
-    } else {
-      if (canAnimate(panel) && !reduced && d.dy > 0) panel.animate([{ transform: `translateY(${d.dy}px)` }, { transform: 'none' }], { duration: 260, easing: EASE_OUT_EXPO });
-      panel.style.transform = '';
-    }
+    if (!d || !panel || !d.moved) return;
+    dragEndAt.current = performance.now();
+    const { full, half } = sheetHRef.current;
+    const off = full - half;
+    const pos = Math.max(0, d.offset + d.dy);
+    // Velocidad en px/ms (positiva hacia abajo). Un gesto rápido manda sobre la posición.
+    const to: SheetSize | 'close' = pos > off + 90 || (d.v > 1 && pos > off - 40) ? 'close'
+      : d.v < -.4 ? 'full' : d.v > .4 ? 'half' : pos < off / 2 ? 'full' : 'half';
+    const target = to === 'full' ? 0 : to === 'half' ? off : full;
+    const anim = glide(panel, [{ transform: `translateY(${pos}px)` }, { transform: `translateY(${target}px)` }], to === 'close' ? 220 : 340, to === 'close' ? EASE_IN : EASE_OUT_EXPO);
+    panel.style.transform = '';
+    settle(anim, () => {
+      if (to === 'close') { returnFocus.current = true; flushSync(finishClose); return; }
+      flushSync(() => setSheetSize(to));
+      // La altura la vuelve a fijar React; aquí se iguala por si el tamaño no cambió.
+      panel.style.height = `${sheetHHeight(to)}px`;
+    });
+  };
+  const sheetHHeight = (size: SheetSize) => sheetHRef.current[size];
+  /** Toque o teclado en el asa: alterna media altura y ampliada (equivalente accesible del arrastre). */
+  const onHandleClick = () => {
+    if (performance.now() - dragEndAt.current < 350) return;
+    resizeSheet(sheetSize === 'full' ? 'half' : 'full');
   };
 
   /* ── Procedimientos ─────────────────────────────────────────────── */
@@ -534,7 +742,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       fireBeam(procedure.target, procedure.parcelId ? `${targetLabel[procedure.target]} · ${codeOf(procedure.parcelId)}` : targetLabel[procedure.target]);
       setStep(runId, 'reveal', 'done');
       commit(runId, r => ({ ...r, phase: 'done' }));
-      if (compact) window.setTimeout(() => { if (alive.current) setPeek(true); }, 650);
+      settleAfterAction(procedure.target === 'detail' && procedure.parcelId ? `Abrí la ficha de ${codeOf(procedure.parcelId)}.`
+        : procedure.target === 'map' ? 'Te llevé al plano.' : procedure.target === 'queue' ? 'Te llevé a la cola.' : 'Listo en la consola.');
       return;
     }
     if (procedure.kind === 'layers') {
@@ -546,7 +755,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       act().reveal('map'); fireBeam('map', 'Plano · capas');
       setStep(runId, 'reveal', 'done');
       commit(runId, r => ({ ...r, phase: 'done' }));
-      if (compact) window.setTimeout(() => { if (alive.current) setPeek(true); }, 650);
+      settleAfterAction('Capas actualizadas en el plano.');
       return;
     }
     if (!procedure.batch) {
@@ -562,6 +771,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     }
     setStep(runId, 'propose', 'active', 'Esperando tu respuesta en la tarjeta');
     commit(runId, r => ({ ...r, phase: 'awaiting' }));
+    // Una decisión merece sitio: en pantalla pequeña la hoja se amplía para que la tarjeta se lea entera.
+    if (compact && alive.current && panelOpenRef.current) resizeSheet('full');
     setAnnounce('Surco propone programar. Revisa la tarjeta y confirma o cancela.');
   }
 
@@ -595,6 +806,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     commit(runId, r => ({ ...r, phase: 'done' }));
     setAnnounce(failCount ? `${failCount === 1 ? 'Una inspección no se confirmó' : `${failCount} inspecciones no se confirmaron`}. Puedes reintentar.` : `${okCount === 1 ? 'Inspección programada' : `${okCount} inspecciones programadas`}.`);
     express(failCount ? 'warning' : okCount ? 'success' : 'explaining');
+    // Con un fallo, «Reintentar» está en la hoja: no se baja. Con éxito, la consola muestra el sello en la cola.
+    if (!failCount && okCount) settleAfterAction(okCount === 1 ? `Programada · ${codeOf(targets.find(id => { const r = final?.results[id]; return r && r !== 'skipped' && r.ok; }) ?? targets[0])}. Mírala en la cola.` : `${okCount} inspecciones programadas. Míralas en la cola.`);
   }
 
   async function confirmRun(runId: string) {
@@ -632,6 +845,61 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     setAnnounce('Propuesta cancelada. No se envió nada.');
   }
 
+  /* ── Voz de Surco v1 (tareas 21.3 a 21.5): errores accionables, citas (D3), acción sugerida y Modo voz ── */
+
+  /** Último fallo del chat con Surco, con Reintentar y requestId copiable. */
+  const [chatIssue, setChatIssue] = useState<{ question: string; failure: SurcoFailure } | null>(null);
+  chatIssueRef.current = !!chatIssue;
+  /** Parcelas citadas por cada respuesta de Surco (D3, provisional). */
+  const [cites, setCites] = useState<Record<string, string[]>>({});
+
+  /** D3 (provisional): `suggestedAction` abre la tarjeta de confirmación si el motor local no propuso nada. */
+  function applySuggestedAction(reply: ReturnType<typeof respond>, answer?: SurcoChatAnswer) {
+    const id = answer?.suggestedAction?.parcelId;
+    const s = snapRef.current;
+    if (reply.procedure || !id || !s?.parcels.some(p => p.id === id) || s.scheduledIds.includes(id)) return;
+    reply.procedure = { kind: 'schedule', parcelIds: [id], batch: false };
+  }
+  function noteAnswer(answerId: string, question: string, answer: SurcoChatAnswer | undefined, failure: SurcoFailure | null) {
+    if (!alive.current) return;
+    setChatIssue(failure ? { question, failure } : null);
+    const ids = answer?.citations?.filter(id => snapRef.current?.parcels.some(p => p.id === id));
+    if (ids?.length) setCites(c => ({ ...c, [answerId]: ids }));
+  }
+  const openParcel = (id: string) => {
+    actionsRef.current.selectParcel(id);
+    actionsRef.current.reveal('detail');
+    fireBeam('detail', `Ficha · ${codeOf(id)}`);
+  };
+
+  const voiceDock = useVoiceDock({
+    open,
+    surcoApi,
+    messages,
+    runs,
+    thinking,
+    getSnapshot: () => snapRef.current,
+    actions: () => actionsRef.current,
+    beam: fireBeam,
+    ask: async text => { await ask(text); },
+    append: list => setMessages(m => [...m, ...list]),
+    nextId,
+    createRun: parcelIds => {
+      const procedure: Procedure = { kind: 'schedule', parcelIds, batch: parcelIds.length > 1 };
+      const runId = nextId('run');
+      runsRef.current = { ...runsRef.current, [runId]: { id: runId, procedure, steps: planFor(procedure), phase: 'running', parcelIds: [], results: {} } };
+      setRuns(runsRef.current);
+      return runId;
+    },
+    startRun: runId => { const run = runsRef.current[runId]; if (run) void startRun(runId, run.procedure); },
+    confirmRun: runId => void confirmRun(runId),
+    cancelRun: runId => cancelRun(runId),
+    chatIssue: chatIssue?.failure ?? null,
+    retryChat: () => { if (chatIssue) void ask(chatIssue.question); },
+    onEnter: () => { cancelCapture(); stopPlayback(); mic.cancel(); listen.stop(); },
+    onExit: () => window.setTimeout(() => inputRef.current?.focus(), 0),
+  });
+
   /* ── Conversación ─────────────────────────────────────────────── */
 
   /** Estado pasajero del avatar: explicando al responder, éxito tras programar, aviso ante error o límite. */
@@ -662,16 +930,22 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     setHasNew(false);
     setMessages(m => [...m, { id: nextId('u'), role: 'user', text }]);
     setThinking(true);
+    setChatIssue(null);
+    let chatFailure: SurcoFailure | null = null;
     try {
-      let answer: SurcoReply | undefined;
+      let answer: SurcoChatAnswer | undefined;
       if (surcoApi && text.length <= MAX_SURCO_MESSAGE) {
         try { answer = await surcoApi.chat(text, request.signal, { sessionId: sessionFor(snapRef.current), selectedId: snapRef.current?.selectedId ?? undefined, history: historyRef.current }); }
-        catch {
-          if (!request.signal.aborted) setAnnounce('No se pudo conectar con Surco. Te muestro la respuesta de la consola.');
+        catch (error) {
+          if (!request.signal.aborted) {
+            setAnnounce('No se pudo conectar con Surco. Te muestro la respuesta de la consola.');
+            chatFailure = describeSurcoError(error, 'chat');
+          }
         }
       } else await sleep(latencyFor(text));
       if (!alive.current || request.signal.aborted) return;
       const reply = respond(text, snapRef.current);
+      applySuggestedAction(reply, answer);
       let runId: string | undefined;
       if (reply.procedure) {
         runId = nextId('run');
@@ -684,7 +958,9 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         ? [{ type: 'text' as const, text: answer.text }, ...reply.blocks.filter(b => b.type === 'parcel' || b.type === 'ranking')]
         : reply.blocks;
       const voice = answer?.speechToken ? { text: answer.text, speechToken: answer.speechToken } : undefined;
-      setMessages(m => [...m, { id: nextId('a'), role: 'assistant', blocks, runId, suggestions: reply.suggestions, voice, ai: !!answer, memory: answer?.memory, weatherPlace: answer?.weatherPlace, weatherAt: answer?.weatherAt }]);
+      const answerId = nextId('a');
+      setMessages(m => [...m, { id: answerId, role: 'assistant', blocks, runId, suggestions: reply.suggestions, voice, ai: !!answer, memory: answer?.memory, weatherPlace: answer?.weatherPlace, weatherAt: answer?.weatherAt }]);
+      noteAnswer(answerId, text, answer, chatFailure);
       express(reply.intent === 'out-of-scope' || reply.intent === 'dates' || reply.intent === 'fallback' ? 'warning' : 'explaining');
       if (runId && reply.procedure) void startRun(runId, reply.procedure);
       return voice;
@@ -751,7 +1027,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       actionsRef.current.selectParcel(parcelId);
       actionsRef.current.reveal('detail');
       fireBeam('detail', `Ficha · ${codeOf(parcelId)}`);
-      if (compact) setPeek(true);
+      settleAfterAction(`Abrí la ficha de ${codeOf(parcelId)}.`);
     },
   };
 
@@ -811,24 +1087,50 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     </div>
   </aside> : null;
 
-  const floating = <div className={`sv-root${compact ? ' is-compact' : ''}${reduced ? ' is-reduced' : ''}`} style={{ '--sv-actionbar-h': actionbar, '--sv-lift': `${lift}px` } as CSSProperties}>
+  const launcherLabel = `Abrir ${ASSISTANT_NAME}, ${surcoApi ? 'asistente de la consola' : 'asistente simulado'}`;
+  // Botón de la barra: con la hoja abierta en la franja, devuelve la conversación; abierta, la cierra.
+  const onBarClick = () => {
+    if (!open) openPanel(launcherRef.current);
+    else if (peek) liftFromPeek();
+    else closePanel();
+  };
+  const barButton = onBar && barEl ? createPortal(<span className={`sv-root sv-barslot${reduced ? ' is-reduced' : ''}`}>
     <button ref={launcherRef} type="button"
+      className={`sv-launcher sv-launcher--bar${open ? ' is-open' : ''}${tucked ? ' is-tucked' : ''}${dropping ? ' is-dropping' : ''}`}
+      aria-label={launcherLabel} aria-expanded={open} aria-controls={open ? ids.panel : undefined}
+      aria-keyshortcuts="/ Control+K Meta+K" tabIndex={launcherHidden || tucked ? -1 : 0} aria-hidden={launcherHidden || tucked ? true : undefined}
+      data-ready="true" onClick={onBarClick} onFocus={() => setBarFocus(true)} onBlur={() => setBarFocus(false)}
+      onKeyDown={e => { if (e.key === 'Escape' && open) { e.preventDefault(); closePanel(); } }}
+      style={launcherHidden ? { visibility: 'hidden' } : undefined}>
+      <span className="sv-barbtn__disc" aria-hidden="true" />
+      <span className="sv-barbtn__art" aria-hidden="true"><SurcoAvatar mood="idle" size={46} /></span>
+      <span className="sv-barbtn__ring" aria-hidden="true" />
+    </button>
+  </span>, barEl) : null;
+
+  const floating = <div className={`sv-root${compact ? ' is-compact' : ''}${reduced ? ' is-reduced' : ''}`} style={{ '--sv-actionbar-h': actionbar, '--sv-lift': `${lift}px`, ...(peekBottom !== null ? { '--sv-peek-b': `${peekBottom}px` } : {}) } as CSSProperties}>
+    {onBar ? null : <button ref={launcherRef} type="button"
       className={`sv-launcher${open ? ' is-open' : ''}${inView || open ? '' : ' is-away'}${dropping ? ' is-dropping' : ''}`}
-      aria-label={`Abrir ${ASSISTANT_NAME}, ${surcoApi ? 'asistente de la consola' : 'asistente simulado'}`} aria-expanded={open} aria-controls={open ? ids.panel : undefined}
-      aria-keyshortcuts="/ Control+K Meta+K" tabIndex={inView || open ? 0 : -1} aria-hidden={!inView && !open ? true : undefined}
-      data-ready="true" onClick={() => openPanel(launcherRef.current)}>
+      aria-label={launcherLabel} aria-expanded={open} aria-controls={open ? ids.panel : undefined}
+      aria-keyshortcuts="/ Control+K Meta+K" tabIndex={(inView || open) && !launcherHidden ? 0 : -1} aria-hidden={(!inView && !open) || launcherHidden ? true : undefined}
+      data-ready="true" onClick={() => openPanel(launcherRef.current)}
+      // Durante la guía Surco ya está en el avatar: el lanzador fijo se oculta (no debe asomar dentro del
+      // hueco de otra región) y solo vuelve en su propio paso.
+      style={launcherHidden ? { visibility: 'hidden' } : undefined}>
       <span className="sv-launcher__base" aria-hidden="true" />
       <span className="sv-launcher__pin" aria-hidden="true"><SurcoAvatar mood="idle" size={compact ? 64 : 72} /></span>
       <span className="sv-launcher__tag" aria-hidden="true">
         <span className="sv-launcher__name">Pregunta a {ASSISTANT_NAME}</span>
         <kbd className="sv-kbd">/</kbd>
       </span>
-    </button>
+    </button>}
 
     {open && immersive && !compact ? <div className="sv-scrim" aria-hidden="true" onClick={() => setImmersive(false)} /> : null}
 
-    {open ? <div ref={panelRef} id={ids.panel} role="dialog" aria-modal="false" aria-labelledby={ids.title}
-      className={`sv-panel${immersive && !compact ? ' is-immersive' : ''}${compact ? ' is-sheet' : ''}${peek ? ' is-peek' : ''}${tourStep ? ' is-tour' : ''}`}
+    {open ? <div ref={panelRef} id={ids.panel} role="dialog" aria-modal="false" aria-labelledby={ids.title} tabIndex={-1}
+      className={`sv-panel${immersive && !compact ? ' is-immersive' : ''}${compact ? ` is-sheet is-${sheetSize}${surcoApi ? ' has-live' : ''}` : ''}${peek ? ' is-peek' : ''}`}
+      data-sheet={compact ? peek ? 'peek' : sheetSize : undefined}
+      style={compact && !peek ? { height: sheetH[sheetSize] } : undefined}
       onKeyDown={onPanelKey}>
       {beam && compact ? <span key={beam.key} className={`sv-beam sv-beam--${beam.target}`} aria-hidden="true"><span className="sv-beam__line" /><span className="sv-beam__tag">{beam.label}</span></span> : null}
       {beam && !compact && beamGeo ? (() => {
@@ -844,14 +1146,16 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       })() : null}
       <div className="sv-panel__inner">
         <div className="sv-head" onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
-          {compact ? <span className="sv-handle" aria-hidden="true" /> : null}
+          {compact && !peek ? <button type="button" className="sv-handle" onClick={onHandleClick}
+            aria-label={sheetSize === 'full' ? `Reducir ${ASSISTANT_NAME} a media altura` : `Ampliar ${ASSISTANT_NAME}`}
+            title={sheetSize === 'full' ? 'Arrastra hacia abajo para reducir o cerrar' : 'Arrastra hacia arriba para ampliar'}><span aria-hidden="true" /></button> : null}
           <SurcoAvatar mood={mood} size={56} interactive={!compact} />
           <div className="sv-head__id">
             <h2 id={ids.title} className="sv-head__name">{ASSISTANT_NAME}</h2>
             <p className="sv-badge">{surcoApi ? 'Asistente de la consola' : 'Asistente simulado'}</p>
           </div>
           <div className="sv-head__tools">
-            <button type="button" className="sv-help" onClick={() => setTour(0)} aria-pressed={tour !== null} title="Repetir la guía de la consola">
+            <button type="button" className="sv-help" onClick={startTour} title="Repetir la guía de la consola">
               <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M7.9 7.8a2.2 2.2 0 1 1 3 2c-.6.3-.9.7-.9 1.3v.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /><circle cx="10" cy="14.2" r="1" fill="currentColor" /></svg>
               <span>Ayuda</span>
             </button>
@@ -874,11 +1178,17 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         </svg>
 
         {peek ? <div className="sv-peekbar">
-          <p className="sv-peekbar__text">{lastLine}</p>
-          <button type="button" className="sv-btn sv-btn--ghost sv-btn--small" onClick={() => { setPeek(false); window.setTimeout(() => inputRef.current?.focus(), 0); }}>Volver a la conversación</button>
+          <p className="sv-peekbar__text">{peekNote ?? lastLine}</p>
+          <button type="button" className="sv-btn sv-btn--ghost sv-btn--small" onClick={() => liftFromPeek()}>Volver a la conversación</button>
         </div> : null}
 
-        <div className="sv-strip">
+        {voiceDock.render(run => <>
+          {run.phase === 'running' ? <p className="sv-hint" role="status">Preparando la propuesta en la consola…</p>
+            : <ConfirmCard run={run} env={env} busy={busy} onConfirm={() => void confirmRun(run.id)} onCancel={() => cancelRun(run.id)} />}
+          <RunOutcome run={run} env={env} onRetry={() => void retryRun(run.id)} />
+        </>)}
+
+        <div className="sv-strip" style={voiceDock.active ? VOICE_HIDDEN : undefined}>
           <span className="sv-sr">Lo que {ASSISTANT_NAME} ve en la consola: </span>
           {selected ? <span className="sv-strip__item"><span className="sv-strip__k">Seleccionada</span> {plotCode(selected, selectedIndex)} <span className={`sv-strip__prio sv-strip__prio--${selected.priority.toLowerCase()}`}>{priorityShort[selected.priority]}</span></span>
             : <span className="sv-strip__item">{snapshot ? 'Sin parcela seleccionada' : 'Esperando el escenario…'}</span>}
@@ -889,19 +1199,17 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
           {busy ? <span className="sv-strip__item sv-strip__busy">Enviando…</span> : null}
         </div>
 
-        <div className="sv-body">
+        <div className="sv-body" style={voiceDock.active ? VOICE_HIDDEN : undefined}>
           <div ref={logRef} className="sv-log" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Conversación con ${ASSISTANT_NAME}`} tabIndex={0} onScroll={onLogScroll} onWheel={onLogUserIntent} onTouchStart={onLogUserIntent} onKeyDown={onLogUserIntent}>
-            {tourStep ? <TourCard step={tourStep} index={tour!} total={TOUR_STEPS.length}
-              onBack={() => setTour(t => (t ?? 1) - 1)} onNext={() => setTour(t => Math.min(TOUR_STEPS.length - 1, (t ?? 0) + 1))}
-              onSkip={endTour} onFinish={endTour} />
-              : messages.length === 0 ? welcome : null}
+            {messages.length === 0 ? welcome : null}
             {messages.map(m => m.role === 'user'
               ? <div key={m.id} className="sv-msg sv-msg--user"><p className="sv-tag"><span className="sv-sr">Tú: </span>{m.text}</p></div>
               : <article key={m.id} className="sv-msg sv-msg--assistant" aria-label={`${ASSISTANT_NAME} responde`}>
                 <p className="sv-note__by" aria-hidden="true"><SurcoAvatar size={30} blink={false} />{ASSISTANT_NAME}</p>
                 <div className="sv-note">
                   {m.blocks.map((b, i) => <BlockView key={i} block={b} env={env} />)}
-                  {m.ai ? <p className="sv-source">Respuesta con IA · Bedrock</p> : null}
+                  {cites[m.id] ? <SurcoCitations ids={cites[m.id]} label={codeOf} onOpen={openParcel} /> : null}
+                  {m.ai ? <p className="sv-source">Respuesta con IA · Bedrock · revísala antes de actuar</p> : null}
                   {m.weatherAt && <p className="sv-source">{m.weatherPlace ?? 'Chiclayo'} · {m.weatherAt.replace('T', ' ')} (Perú) · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></p>}
                   {m.memory && <p className="sv-source">Memoria · 7 días</p>}
                   {m.voice && surcoApi ? (() => {
@@ -938,12 +1246,20 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         </div>
         <p className="sv-sr" role="status">{thinking ? `${ASSISTANT_NAME} está pensando…` : announce}</p>
 
-        <div className="sv-composer">
+        <div className="sv-composer" style={voiceDock.active ? VOICE_HIDDEN : undefined}>
           {messages.length > 0 ? <div className="sv-chips" role="group" aria-label="Sugerencias">
             {chips.map(c => <button key={c} type="button" className="sv-chip" onClick={() => void ask(c)} disabled={composing}>{c}</button>)}
           </div> : null}
           {surcoApi ? null : <VoiceStatus state={mic.state} onStop={mic.stop} onCancel={mic.cancel} onRetry={() => void mic.start()}
             onDismiss={() => { mic.reset(); inputRef.current?.focus(); }} />}
+          {microphone.failure ? <SurcoNotice failure={microphone.failure} onRetry={microphone.failure.retry ? () => void microphone.retry() : undefined}
+            onWrite={() => { microphone.clearNote(); inputRef.current?.focus(); }} onClose={microphone.clearNote} />
+            : chatIssue ? <SurcoNotice failure={chatIssue.failure} onRetry={chatIssue.failure.retry ? () => void ask(chatIssue.question) : undefined}
+              onClose={() => setChatIssue(null)} /> : null}
+          <button type="button" className="sv-btn sv-btn--ghost sv-btn--small sv-talk" disabled={composing} onClick={voiceDock.start}>
+            <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 10h1M6 7v6M9 4.5v11M12 7v6M15 8.5v3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
+            Hablar con {ASSISTANT_NAME}
+          </button>
           {live.phase && <VoiceOrb phase={live.phase} line={live.caption} orb={live.orb} stop={stopLive}
             interrupt={() => { stopLive(); void live.start(); }} />}
           {surcoApi && <div className="sv-live">
@@ -973,8 +1289,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
               <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
           </form>
-          <p id={ids.hint} className="sv-hint">{surcoApi ? 'Memoria de texto por 7 días · Esc cierra' : 'Reglas locales, sin IA · Esc cierra'}{compact ? '' : ' · / abre'}</p>
-          {surcoApi ? <p role="status" className={`sv-agent-note${microphone.note ? '' : ' sv-sr'}`}>{microphone.note}</p> : null}
+          <p id={ids.hint} className="sv-hint">{surcoApi ? 'Texto o voz · memoria de texto por 7 días · Esc cierra' : 'Reglas locales, sin IA · Esc cierra'}{compact ? '' : ' · / abre'}</p>
+          {surcoApi ? <p role="status" className={`sv-agent-note${microphone.note && !microphone.failure ? '' : ' sv-sr'}`}>{microphone.failure ? '' : microphone.note}</p> : null}
         </div>
       </div>
     </div> : null}
@@ -983,6 +1299,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   return <>
     <span ref={anchorRef} className="sv-anchor" hidden />
     {mounted ? createPortal(floating, document.body) : null}
+    {mounted ? barButton : null}
+    {tourGuide}
     {mounted && slotEl ? createPortal(<span className="sv-root sv-slot">
       <button ref={headpillRef} type="button" className="sv-headpill" aria-expanded={open}
         onClick={e => openPanel(e.currentTarget)}>

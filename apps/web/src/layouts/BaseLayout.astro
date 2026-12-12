@@ -6,6 +6,7 @@ import '../styles/surfaces.css';
 import '../styles/brand.css';
 import '../styles/settings.css';
 import BrandMark from './BrandMark.astro';
+import CreditsPanel from '../components/CreditsPanel.astro';
 
 interface Props {
   title: string;
@@ -42,19 +43,19 @@ const introCss = `
 .has-intro{--intro-delay:.48s}
 .has-intro .intro{display:block;position:fixed;inset:0;z-index:100;contain:strict}
 .intro__ink,.intro__water{position:absolute;inset:0;animation:intro-open .42s cubic-bezier(.65,0,.35,1) .38s both}
-.intro__water{background:radial-gradient(circle at calc(50% + 26px) calc(50% + 18px),#d6ebf0 0,#5e7480 9vmax,#24414c 40vmax);animation-delay:.42s}
-.intro__ink{background:radial-gradient(70% 60% at 50% 45%,#1d2a24 0,#141c17 70%)}
+.intro__water{background:radial-gradient(circle at calc(50% + 26px) calc(50% + 18px),var(--intro-water-hi) 0,var(--intro-water) 9vmax,var(--intro-water-deep) 40vmax);animation-delay:.42s}
+.intro__ink{background:radial-gradient(70% 60% at 50% 45%,var(--intro-ink) 0,var(--intro-ink-deep) 70%)}
 .intro__sign{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;animation:intro-sign .42s cubic-bezier(.65,0,.35,1) .38s both}
 .intro svg{position:absolute;inset:0;width:120px;height:120px;overflow:visible}
-.intro .brand-mark path{fill:none;stroke:#fbf8f1;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1}
+.intro .brand-mark path{fill:none;stroke:var(--intro-line);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1}
 .intro .brand-mark [data-part=parcela]{animation:intro-draw .34s cubic-bezier(.25,.46,.45,.94) both}
 .intro .brand-mark [data-part^=surco]{animation:intro-draw .2s ease-out both}
 .intro .brand-mark [data-part=surco-1]{animation-delay:.2s}.intro .brand-mark [data-part=surco-2]{animation-delay:.27s}.intro .brand-mark [data-part=surco-3]{animation-delay:.34s}
-.intro .brand-mark [data-part=pin]{stroke-dasharray:none;fill:#5e7480;animation:intro-pin .3s .44s both,intro-fill .16s ease-out .62s both}
-.intro .brand-mark [data-part=pin-punto]{stroke:none;stroke-dasharray:none;fill:#fbf8f1;transform-box:fill-box;transform-origin:center;animation:intro-dot .12s ease-out .66s both}
-.intro ellipse{fill:none;stroke:#a9cfdb;stroke-width:.8;transform-box:fill-box;transform-origin:center;opacity:0;animation:intro-ring .5s cubic-bezier(.16,1,.3,1) .6s}
+.intro .brand-mark [data-part=pin]{stroke-dasharray:none;fill:var(--intro-water);animation:intro-pin .3s .44s both,intro-fill .16s ease-out .62s both}
+.intro .brand-mark [data-part=pin-punto]{stroke:none;stroke-dasharray:none;fill:var(--intro-line);transform-box:fill-box;transform-origin:center;animation:intro-dot .12s ease-out .66s both}
+.intro ellipse{fill:none;stroke:var(--intro-ring);stroke-width:.8;transform-box:fill-box;transform-origin:center;opacity:0;animation:intro-ring .5s cubic-bezier(.16,1,.3,1) .6s}
 .intro ellipse+ellipse{animation-delay:.68s}
-.intro__word{position:absolute;left:50%;top:136px;translate:-50% 0;font:700 .8125rem/1 'Fraunces','Fraunces Fallback',Georgia,serif;letter-spacing:.42em;text-transform:uppercase;color:#ece4d3;white-space:nowrap;animation:intro-word .5s cubic-bezier(.16,1,.3,1) .22s both}
+.intro__word{position:absolute;left:50%;top:136px;translate:-50% 0;font:700 .8125rem/1 'Fraunces','Fraunces Fallback',Georgia,serif;letter-spacing:.42em;text-transform:uppercase;color:var(--intro-word);white-space:nowrap;animation:intro-word .5s cubic-bezier(.16,1,.3,1) .22s both}
 @keyframes intro-draw{from{stroke-dashoffset:1;opacity:0}2%{opacity:1}to{stroke-dashoffset:0}}
 @keyframes intro-pin{0%{opacity:0;transform:translateY(-22px);animation-timing-function:cubic-bezier(.32,0,.72,1)}62%{opacity:1;transform:translateY(0);animation-timing-function:ease-out}82%{transform:translateY(-2.6px);animation-timing-function:ease-in}100%{opacity:1;transform:none}}
 @keyframes intro-fill{from{fill:transparent}}
@@ -217,5 +218,6 @@ const og = {
       import '../scripts/settings';
       import '../scripts/install';
     </script>
+    <CreditsPanel />
   </body>
 </html>
