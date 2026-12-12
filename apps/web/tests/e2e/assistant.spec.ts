@@ -154,6 +154,35 @@ test('html[data-surco] y --surco-dock-w reflejan el estado del panel', async ({ 
   await expect.poll(state).toEqual(['closed', '']);
 });
 
+test('el parte de lluvia cede espacio al abrir el dock de Surco', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'En móvil Surco abre una hoja inferior.');
+  await page.setViewportSize({ width: 1632, height: 960 });
+  await page.goto('/#consola');
+
+  const rain = page.getByRole('region', { name: 'Parte de lluvia' });
+  const console = page.locator('.parcel-console');
+  await expect(rain).toBeVisible();
+  const initial = (await rain.boundingBox())!;
+  await realLauncher(page).click();
+  const surco = page.getByRole('dialog', { name: 'Surco' });
+  await expect(surco).toBeVisible();
+
+  await expect.poll(async () => {
+    const [weatherBox, consoleBox, surcoBox] = await Promise.all([rain.boundingBox(), console.boundingBox(), surco.boundingBox()]);
+    if (!weatherBox || !consoleBox || !surcoBox) return false;
+    return Math.abs(weatherBox.x - consoleBox.x) < 1
+      && Math.abs(weatherBox.width - consoleBox.width) < 1
+      && weatherBox.x + weatherBox.width < surcoBox.x;
+  }).toBe(true);
+
+  await page.keyboard.press('Escape');
+  await expect(surco).toHaveCount(0);
+  await expect.poll(async () => {
+    const weatherBox = await rain.boundingBox();
+    return weatherBox && Math.abs(weatherBox.x - initial.x) < 1 && Math.abs(weatherBox.width - initial.width) < 1;
+  }).toBe(true);
+});
+
 test('sin infracciones de accesibilidad con el panel abierto', async ({ page }) => {
   const dialog = await openSurco(page);
   await ask(page, '¿Por qué P01 es alta?');

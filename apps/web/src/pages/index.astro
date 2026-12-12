@@ -367,8 +367,10 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
 
     <section id="consola" class="console surface--paper-deep" aria-label="Consola de inspección">
       <div class="console__inner">
-        <p class="kicker console__kicker"><span class="console__dot" aria-hidden="true"></span>04 · Consola</p>
-        <Rain />
+        <div class="console__intro">
+          <p class="kicker console__kicker"><span class="console__dot" aria-hidden="true"></span>04 · Consola</p>
+          <Rain />
+        </div>
         <ParcelConsole client:visible={{rootMargin:"500px"}} mode={mode} apiBaseUrl={apiBaseUrl} />
       </div>
     </section>
