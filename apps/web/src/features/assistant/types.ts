@@ -20,6 +20,8 @@ export interface ConsoleSnapshot {
 
 /** Acciones que el asistente puede pedir a la consola. Todas pasan por la lógica real de la consola. */
 export interface ConsoleActions {
+  /** Solo para consultas explícitas de autoría. El contexto del modelo no contiene identificadores. */
+  reporterName?(parcelId: string): string | undefined;
   /** Cambia la pestaña sin quitarle el foco a la guía. */
   showTourView?(view: 'queue' | 'map'): void;
   selectParcel(parcelId: string): void;

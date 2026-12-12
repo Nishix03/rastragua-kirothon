@@ -1,6 +1,6 @@
 # Álvaro · Activar las nuevas respuestas de voz de Surco
 
-**Objetivo.** Escuchar a Surco responder «¿Quién te creó?», «¿Qué hora es?» y «¿Qué servicios de AWS usa Rastragua?» con la voz masculina habitual. El [PR 24](https://github.com/Nishix03/rastragua-kirothon/pull/24) ya publicó la web. El despliegue del PR 24 ya se [verificó](./verificacion-voz-surco.md). Para activar la lectura de agricultores y la ayuda de la página, vuelve a actualizar la función `surco.handler` del stack **RastraguaSurcoWeb** en **us-east-2**.
+**Objetivo.** Escuchar a Surco responder «¿Quién te creó?», «¿Qué hora es?» y «¿Qué servicios de AWS usa Rastragua?» con la voz masculina habitual. El [PR 24](https://github.com/Nishix03/rastragua-kirothon/pull/24) ya publicó la web. El despliegue del PR 24 ya se [verificó](./verificacion-voz-surco.md). Para activar las preguntas abiertas, la lectura de agricultores y la ayuda de la página, vuelve a actualizar la función `surco.handler` del stack **RastraguaSurcoWeb** en **us-east-2**.
 
 Usa PowerShell 7.4 o superior, Node.js 24, Git, AWS CLI v2 y el perfil autorizado de la demo. Ejecuta los bloques en orden en la misma terminal. Los pasos 1 a 3 preparan y revisan el cambio. Solo el paso 4 despliega. Mantén la terminal privada. No compartas credenciales, tokens, ARN ni capturas de la configuración.
 
@@ -78,7 +78,7 @@ try {
 } finally { Pop-Location }
 ```
 
-Busca el cambio en **Code** de **SurcoHandler**. El stack también contiene el runtime, memoria y avisos de lluvia. Detente si hay sustituciones, borrados, permisos nuevos o cambios ajenos a lo acordado. Si no hay diferencias, pasa al paso 5. Para este cambio no necesitas ejecutar `deploy-api.ps1` ni desplegar el stack `Rastragua` del QR.
+Busca el cambio en **Code** de **SurcoHandler** y el paquete del runtime de **AgentCore**. Deben actualizarse ambos para habilitar las preguntas abiertas. El stack también contiene el runtime, memoria y avisos de lluvia. Detente si hay sustituciones, borrados, permisos nuevos o cambios ajenos a lo acordado. Si no hay diferencias, pasa al paso 5. Para este cambio no necesitas ejecutar `deploy-api.ps1` ni desplegar el stack `Rastragua` del QR.
 
 ## 4. Publica solo el stack revisado
 
@@ -133,6 +133,10 @@ Abre el archivo y comprueba que se oye la voz masculina habitual y que explica c
 En una sesión de prueba nueva, abre el QR de la parcela 03 y envía un reporte con el nombre ficticio «Ana Ejemplo». Cuando aparezca en la ficha, pregunta en voz alta «¿Quién reportó en la parcela tres?». Comprueba que diga el nombre y la parcela sin leer el UUID. En otra sesión vacía no debe mencionar a Ana. Cada parcela conserva el reporte vigente más reciente.
 
 La lectura en voz alta envía el texto al servicio de síntesis de ElevenLabs. Usa datos ficticios y evita reproducir datos personales en público. Las respuestas con nombres se excluyen del historial enviado a Bedrock.
+
+### Preguntas abiertas
+
+Pregunta «¿Qué diferencia hay entre AWS Lambda y Bedrock en Rastragua?» y luego «¿Por qué hacen falta los dos?». Debe distinguir las reglas de la API de la conversación con el modelo y mantener el contexto. Prueba «¿Qué pasaría si programo la parcela 01?» sin confirmar nada. Verifica que explica el efecto sin iniciar una inspección. Si preguntas por el rendimiento real de un piloto que no se ha medido, debe indicar qué información falta.
 
 ## Si falla
 

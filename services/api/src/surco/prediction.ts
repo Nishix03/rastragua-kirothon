@@ -9,6 +9,8 @@ const normalize = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036
 
 export function asksForecast(text: string) {
   const q = normalize(text);
+  // Un escenario hipotético sobre la lluvia necesita razonamiento, no un parte automático.
+  if (/\b(que pasaria|que ocurriria|como cambiaria|como afectaria|que harias|que haria|que pasa si|y si)\b/.test(q)) return false;
   if (/\b(no|sin|evita|omite)\b.*(predi|pronostic|llover|clima|lluvia|open.meteo|preve)/.test(q)) return false;
   if (/\b(que es|definicion de|que significa|gracias por|programa|programar|activa|desactiva|oculta|muestra la capa|apaga|enciende)\b/.test(q)) return false;
   const topic = /\b(lluvia|llueve|llovera|llover|clima|tiempo|precipitacion|pronostico|predicciones|prediccion|predecir|prevision|open[- ]?meteo)\b/;

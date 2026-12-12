@@ -19,13 +19,15 @@ export function reporterScope(message: string): Scope | undefined {
   return /\b(ultimo|ultima|mas reciente|recien)\b/.test(q) ? 'last' : 'all';
 }
 
-export function reporterAnswer(scope: Scope, parcels: ReportParcel[], selected?: string | null) {
+export function reporterAnswer(scope: Scope, parcels: ReportParcel[], selected?: string | null, lookup?: (id: string) => string | undefined) {
   const id = scope === 'selected' ? selected : scope;
   const candidates = scope === 'all' || scope === 'last' ? parcels : parcels.filter(p => p.id === id);
   if (!candidates.length) return 'No encuentro esa parcela en esta sesión. Prueba con la 01, 02 o 03.';
   const reports = candidates.filter(p => p.reportedAt).sort((a, b) => Date.parse(b.reportedAt!) - Date.parse(a.reportedAt!));
   if (!reports.length) return 'Todavía no hay reportes vigentes para esa consulta en esta sesión.';
-  const lines = (scope === 'last' ? reports.slice(0, 1) : reports).map(p =>
-    p.reporter?.name ? `${p.reporter.name} reportó en ${p.name}.` : `${p.name} tiene un reporte sin nombre.`);
+  const lines = (scope === 'last' ? reports.slice(0, 1) : reports).map(p => {
+    const name = lookup ? lookup(p.id) : p.reporter?.name;
+    return name ? `${name} reportó en ${p.name}.` : `${p.name} tiene un reporte sin nombre.`;
+  });
   return lines.join(' ');
 }

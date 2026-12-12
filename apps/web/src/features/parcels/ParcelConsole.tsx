@@ -436,6 +436,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const latest = useRef({ schedule, parcels, choose, isSheetMode, openSheet, tabbed, setView });
   latest.current = { schedule, parcels, choose, isSheetMode, openSheet, tabbed, setView };
   const actions = useMemo<ConsoleActions>(() => ({
+    reporterName: id => latest.current.parcels.find(p => p.id === id)?.reporter?.name,
     showTourView: setView,
     selectParcel: id => { if (latest.current.parcels.some(p => p.id === id)) latest.current.choose(id); },
     scheduleInspection: id => latest.current.schedule(id),

@@ -1,3 +1,4 @@
+import { projectReference } from "./project-info";
 import { BedrockRuntimeClient, ConverseCommand } from "@aws-sdk/client-bedrock-runtime";
 import { BedrockAgentCoreClient, InvokeAgentRuntimeCommand } from "@aws-sdk/client-bedrock-agentcore";
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
@@ -43,7 +44,9 @@ async function readBytes(stream: ReadableStream<Uint8Array> | null, maxSize: num
 export async function invokeRuntime(runtimeSessionId: string, message: string, context: SurcoContext, history: SurcoTurn[] = []): Promise<string | { text: string; suggestedActions: unknown }> {
   const agentRuntimeArn = process.env.SURCO_RUNTIME_ARN;
   if (!agentRuntimeArn) throw new SurcoUnavailable();
-  const payload = Buffer.from(JSON.stringify({ message, context, history }));
+  const payload = Buffer.from(JSON.stringify({
+    message, context: { ...context, rastragua: projectReference(Date.now()) }, history,
+  }));
   if (payload.length > 32 * 1024) throw new Error("El contexto de Surco excede el límite");
 
   const signal = AbortSignal.timeout(20_000);
