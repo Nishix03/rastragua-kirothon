@@ -660,6 +660,24 @@
   touch-action: manipulation;
 }
 
+/* Durante el desplazamiento, el grano se mezcla solo con el plano.
+   El recorte y la textura se componen aparte del SVG que anima el agua. */
+@media (min-width: 48rem) {
+  .pc-field {
+    isolation: isolate;
+    contain: layout paint;
+    transform: translateZ(0);
+  }
+
+  .pc-field__svg {
+    will-change: transform;
+  }
+
+  .pc-field::after {
+    will-change: opacity;
+  }
+}
+
 .pc-map__help {
   flex-basis: 100%;
   font-size: .875rem;
