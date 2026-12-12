@@ -1,3 +1,6 @@
+import { describePlan, validateActions } from "./actions";
+import { asksForecast, rainReport } from "./prediction";
+import { chiclayo, location } from "../rain/forecast";
 import { greeting } from "./providers";
 import { conversation, weather } from "./context";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
@@ -263,10 +266,21 @@ export function createSurcoHandler(deps: SurcoDependencies) {
           }
         }
 
+        if (body.forecast !== undefined && (body.forecast !== true || !asksForecast(message))) {
+          throw new RequestError(400, "INVALID_MESSAGE", "Pide un pronóstico de lluvia explícitamente");
+        }
         const history = readHistory(body.history);
         await takeQuota();
         const runtimeSessionId = createHash("sha256").update(JSON.stringify([caller.id, sessionId ?? null])).digest("hex");
         const keyPromise = deps.hasSpeechVoice() ? deps.getVoiceKey().catch(() => undefined) : undefined;
+        if (body.forecast === true) {
+          const context = sessionId ? await deps.readContext(sessionId) : undefined;
+          const report = await rainReport(message, context?.scenario ?? null, new AbortController().signal, location(body.point) ?? chiclayo);
+          const key = await keyPromise;
+          const speechToken = key && report.weatherAt && report.text.length <= maxSpeechText
+            ? issueSpeechToken(key, caller.id, report.text, deps.now()) : undefined;
+          return json(200, { ...report, forecast: true, speechToken });
+        }
         const memory = conversation(runtimeSessionId);
         const hello = await greeting(message).catch(() => undefined);
         if (hello) {
@@ -283,7 +297,12 @@ export function createSurcoHandler(deps: SurcoDependencies) {
         const selection = typeof selectedId === "string" && /^p0[1-3]$/.test(selectedId)
           ? { ...context, selectedId } : context;
         const enriched = forecast ? { ...selection, weather: forecast } : selection;
-        const response = plainText(await deps.invokeRuntime(runtimeSessionId, message, enriched, turns));
+        const result = await deps.invokeRuntime(runtimeSessionId, message, enriched, turns);
+        const proposals = typeof result !== 'string';
+        const actions = proposals && !asksForecast(message)
+          ? validateActions(result.suggestedActions, context.scenario.parcels.map(p => p.id), context.inspections.map(i => i.parcelId))
+          : [];
+        const response = proposals ? describePlan(actions) : plainText(result);
         const text = route.demo && response.length > maxSpeechText
           ? response.slice(0, maxSpeechText - 1).replace(/\s+\S*$/, "").trimEnd() + "…"
           : response;
@@ -292,6 +311,8 @@ export function createSurcoHandler(deps: SurcoDependencies) {
         const speechToken = key ? issueSpeechToken(key, caller.id, text, deps.now()) : undefined;
         const saved = await memory.save(message, text);
         return json(200, { text, speechToken, ...(saved ? { memory: true, recalled: stored.length } : {}),
+          ...(actions.length ? { suggestedActions: actions } : {}),
+          ...(actions.length === 1 && actions[0].type === 'SCHEDULE_INSPECTION' ? { suggestedAction: actions[0] } : {}),
           ...(forecast?.current ? { weatherAt: forecast.current.time, weatherPlace: forecast.location } : {}) });
       }
 

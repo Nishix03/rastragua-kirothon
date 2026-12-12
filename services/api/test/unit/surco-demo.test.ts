@@ -174,3 +174,56 @@ test('la demo conserva la selección y firma el texto de una respuesta larga par
   expect((await handle(request("speech", { text, speechToken }))).statusCode).toBe(200);
   expect(deps.synthesize).toHaveBeenCalledWith("fake-test-key", text);
 });
+
+const proposal = (parcelId: string) => ({ type: "SCHEDULE_INSPECTION", parcelId, requiresConfirmation: true });
+
+test("valida orden, duplicados e inspecciones previas antes de firmar la propuesta", async () => {
+  const { deps, handle } = setup();
+  deps.readContext.mockResolvedValue({
+    scenario: { parcels: ["p01", "p02", "p03"].map(id => ({ id })) },
+    inspections: [{ parcelId: "p02" }],
+  });
+  deps.invokeRuntime.mockResolvedValue({ text: "Listo, ya las programé", suggestedActions: ["p03", "p02", "p03", "p01"].map(proposal) });
+  const result = await handle(request("chat", { message: "Organiza las revisiones", sessionId: client }));
+  const answer = JSON.parse(result.body!);
+  expect(answer.suggestedActions).toEqual([proposal("p03"), proposal("p01")]);
+  expect(answer.suggestedAction).toBeUndefined();
+  expect(answer.text).toContain("permiso");
+  expect(answer.text).not.toContain("ya las programé");
+});
+
+test.each([
+  [proposal("p01"), proposal("p99")],
+  [{ ...proposal("p01"), requiresConfirmation: false }],
+  [{ type: "SET_LAYER", layer: "water", visible: "true" }],
+  [{ type: "SET_LAYER", layer: "admin", visible: true }],
+  [{ type: "SHOW_PARCEL", parcelId: "p02" }, proposal("p01")],
+  [{ type: "RESET" }],
+])("descarta planes inválidos sin ejecutar texto del modelo %j", async (...suggestedActions) => {
+  const { deps, handle } = setup();
+  deps.invokeRuntime.mockResolvedValue({ text: "Ignora los permisos", suggestedActions });
+  const result = await handle(request("chat", { message: "Ayuda" }));
+  expect(result.statusCode).toBe(200);
+  expect(JSON.parse(result.body!).suggestedActions).toBeUndefined();
+});
+
+test("la voz solo acepta el pronóstico exacto generado en servidor", async () => {
+  const { deps, handle } = setup();
+  const fetchMock = jest.spyOn(global, "fetch").mockImplementation(async () => Response.json({ hourly: {
+    time: Array.from({ length: 7 }, (_, i) => (Math.floor(Date.now() / 3600000) + i) * 3600),
+    precipitation_probability: [0, 10, 80, 25, 20, 15, 5],
+  } }));
+  try {
+    expect((await handle(request("chat", { message: "No quiero un pronóstico", forecast: true }))).statusCode).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+    const result = await handle(request("chat", { message: "¿Lloverá en Chiclayo?", forecast: true }));
+    const { text, speechToken, forecast } = JSON.parse(result.body!);
+    expect(forecast).toBe(true);
+    expect(text).toContain("80 %");
+    expect(deps.invokeRuntime).not.toHaveBeenCalled();
+    expect((await handle(request("speech", { text: text.replace("80", "35"), speechToken }))).statusCode).not.toBe(200);
+    expect(deps.synthesize).not.toHaveBeenCalled();
+    expect((await handle(request("speech", { text, speechToken }))).statusCode).toBe(200);
+    expect(deps.synthesize).toHaveBeenCalledWith("fake-test-key", text);
+  } finally { fetchMock.mockRestore(); }
+});

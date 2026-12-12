@@ -148,14 +148,16 @@ export function useVoiceDock(options: VoiceDockOptions) {
   const onExit = useCallback(() => { setActive(false); opts.current.onExit(); }, []);
 
   /** Se llama en el JSX del panel, cuando ya existen `env` y `busy`. */
-  const render = (renderRun: (run: Run) => ReactNode): ReactNode => {
+  const render = (renderRun: (run: Run) => ReactNode, renderOption: (message: Message) => ReactNode): ReactNode => {
     if (!active) return null;
     const run = latestRun();
+    const last = options.messages.length > since ? options.messages.at(-1) : undefined;
     const showRun = run && run.procedure.kind === 'schedule' ? run : undefined;
     return <Suspense fallback={<p className="sv-sr" role="status">Preparando el Modo voz…</p>}>
       <VoiceModePanel key={generation} api={options.surcoApi} messages={options.messages.slice(since)} thinking={options.thinking}
         ask={options.ask} append={options.append} nextId={options.nextId} tools={tools.current!}
         chatIssue={options.chatIssue} retryChat={options.retryChat} getSnapshot={options.getSnapshot} onExit={onExit}>
+        {last && renderOption(last)}
         {showRun ? renderRun(showRun) : null}
       </VoiceModePanel>
     </Suspense>;

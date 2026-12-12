@@ -20,7 +20,7 @@ export interface Run {
 
 export type Message =
   | { id: string; role: 'user'; text: string }
-  | { id: string; role: 'assistant'; blocks: Block[]; runId?: string; suggestions?: string[]; voice?: SurcoSpeech; ai?: boolean; memory?: boolean; prediction?: boolean; localPlan?: boolean; weatherAt?: string; weatherPlace?: string };
+  | { id: string; role: 'assistant'; blocks: Block[]; runId?: string; suggestions?: string[]; voice?: SurcoSpeech; ai?: boolean; memory?: boolean; prediction?: boolean; localPlan?: boolean; option?: Exclude<Procedure, { kind: 'schedule' }>; weatherAt?: string; weatherPlace?: string };
 
 export const sleep = (ms: number) => new Promise<void>(resolve => { setTimeout(resolve, ms); });
 

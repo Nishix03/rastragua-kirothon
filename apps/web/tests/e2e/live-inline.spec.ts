@@ -64,8 +64,9 @@ test('el botón Escuchar del pronóstico usa la respuesta firmada de Surco', asy
   await page.route('**/v1/surco/demo/**', route => {
     const request = route.request();
     if (request.url().endsWith('/chat')) {
-      signed = request.postDataJSON().message.split('\n').at(-1);
-      return route.fulfill({ json: { text: signed, speechToken: 'firma' } });
+      expect(request.postDataJSON().forecast).toBe(true);
+      signed = 'Chiclayo · La mayor probabilidad de lluvia es del 85 %.';
+      return route.fulfill({ json: { text: signed, speechToken: 'firma', forecast: true, weatherAt: '2026-12-12T12:00', weatherPlace: 'Chiclayo' } });
     }
     speech = request.postDataJSON();
     return route.fulfill({ status: 503 });
@@ -78,10 +79,42 @@ test('el botón Escuchar del pronóstico usa la respuesta firmada de Surco', asy
   await panel.locator('.sv-input').fill('¿Lloverá hoy?');
   await panel.locator('.sv-input').press('Enter');
   await expect(panel.getByText(/mayor probabilidad de lluvia es del 85/)).toBeVisible();
-  expect(signed).toBe('');
+  expect(speech).toBeFalsy();
   await panel.getByRole('button', { name: 'Escuchar', exact: true }).click();
   await expect.poll(() => speech).toBeTruthy();
   expect(signed).toContain('85 %');
   expect(speech).toEqual({ text: signed, speechToken: 'firma' });
   await expect(panel.getByText(/El audio no está disponible/)).toBeVisible();
+});
+
+test('Surco propone dos visitas y solo se guarda la aprobada', async ({ page }) => {
+  test.skip(!!process.env.PLAYWRIGHT_FIXTURE, 'Requiere el cliente de Surco.');
+  const scenario = JSON.parse(readFileSync(new URL('../../../../contracts/scenario.example.json', import.meta.url), 'utf8'));
+  const sent: string[] = [];
+  await page.addInitScript(() => localStorage.setItem('rastragua.surco.tour', 'done'));
+  await page.route(/\/v1\/(scenario|sessions\/)/, route => {
+    const request = route.request();
+    const parcelId = request.url().split('/').at(-1);
+    if (request.method() === 'PUT' && parcelId) {
+      sent.push(parcelId);
+      return route.fulfill({ status: 201, json: { parcelId, status: 'PROGRAMADA', createdAt: new Date().toISOString() } });
+    }
+    return route.fulfill({ json: request.url().endsWith('scenario') ? scenario : { inspections: [] } });
+  });
+  await page.route('**/v1/surco/demo/chat', route => route.fulfill({ json: {
+    text: 'Revisemos P03 y P01.',
+    suggestedActions: ['p03', 'p01'].map(parcelId => ({ type: 'SCHEDULE_INSPECTION', parcelId, requiresConfirmation: true })),
+  } }));
+  await page.goto('/#consola');
+  await page.locator('.sv-launcher[data-ready=true]').click();
+  const panel = page.locator('.sv-panel');
+  await panel.locator('.sv-input').fill('Organiza las visitas de campo');
+  await panel.locator('.sv-input').press('Enter');
+  const approve = panel.getByRole('button', { name: 'Confirmar y programar P03' });
+  await expect(approve).toBeVisible();
+  expect(sent).toEqual([]);
+  await approve.click();
+  await panel.getByRole('button', { name: 'Omitir P01' }).click();
+  await expect(panel.getByText('Programada · Parcela 03')).toBeVisible();
+  expect(sent).toEqual(['p03']);
 });

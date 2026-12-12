@@ -1,3 +1,4 @@
+import { validateActions } from '../../../../../services/api/src/surco/actions';
 // Las acciones de la consola salen del motor local y la programación requiere confirmación.
 // Las preguntas sobre el escenario base pueden usar la API pública de Surco y ofrecer audio.
 import { type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
@@ -926,12 +927,38 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   /** Parcelas citadas por cada respuesta de Surco (D3, provisional). */
   const [cites, setCites] = useState<Record<string, string[]>>({});
 
-  /** D3 (provisional): `suggestedAction` abre la tarjeta de confirmación si el motor local no propuso nada. */
+  // El modelo propone, nunca aprueba. Una orden local explícita mantiene su alcance.
   function applySuggestedAction(reply: ReturnType<typeof respond>, answer?: SurcoChatAnswer) {
-    const id = answer?.suggestedAction?.parcelId;
     const s = snapRef.current;
-    if (reply.intent === 'schedule-batch' || reply.procedure || !id || !s?.parcels.some(p => p.id === id) || s.scheduledIds.includes(id)) return;
-    reply.procedure = { kind: 'schedule', parcelIds: [id], batch: false };
+    if (!s || reply.intent === 'schedule-batch' || reply.procedure || !answer) return;
+    const actions = validateActions(answer.suggestedActions ?? (answer.suggestedAction ? [answer.suggestedAction] : []),
+      s.parcels.map(p => p.id), s.scheduledIds);
+    const first = actions[0];
+    if (!first) return;
+    if (first.type === 'SHOW_PARCEL') return { kind: 'show', parcelId: first.parcelId, target: 'detail' } as const;
+    if (first.type === 'SET_LAYER') {
+      const changes = Object.fromEntries(actions.flatMap(a => a.type === 'SET_LAYER' ? [[a.layer, a.visible]] : []));
+      return { kind: 'layers', changes } as const;
+    }
+    const parcelIds = actions.flatMap(a => a.type === 'SCHEDULE_INSPECTION' ? [a.parcelId] : []);
+    reply.procedure = { kind: 'schedule', parcelIds, batch: parcelIds.length > 1 };
+  }
+
+  function renderOption(message: Message) {
+    if (message.role !== 'assistant' || !message.option) return null;
+    const option = message.option;
+    return <button type="button" className="sv-btn sv-btn--primary" onClick={() => acceptOption(message.id, option)}>
+      {option.kind === 'show' && option.parcelId ? 'Abrir ficha de ' + codeOf(option.parcelId) : 'Aplicar capas al plano'}
+    </button>;
+  }
+
+  function acceptOption(messageId: string, procedure: Exclude<Procedure, { kind: 'schedule' }>) {
+    const id = nextId('run');
+    const run: Run = { id, procedure, steps: planFor(procedure), phase: 'running', parcelIds: [], results: {} };
+    runsRef.current = { ...runsRef.current, [id]: run };
+    setRuns(runsRef.current);
+    setMessages(messages => messages.map(m => m.id === messageId ? { ...m, option: undefined, runId: id } : m));
+    void startRun(id, procedure);
   }
   function noteAnswer(answerId: string, question: string, answer: SurcoChatAnswer | undefined, failure: SurcoFailure | null) {
     if (!alive.current) return;
@@ -1008,9 +1035,15 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     try {
       if (asksForecast(text)) {
         if (compact && panelOpenRef.current) resizeSheet('full');
-        const result = await predictOnRequest(text, snapRef.current, request.signal);
+        const signed = await surcoApi?.chat(text, request.signal, {
+          forecast: true, sessionId: sessionFor(snapRef.current),
+        }).catch(() => undefined);
         if (!alive.current || request.signal.aborted) return;
-        const voice = surcoApi && result.weatherAt ? { text: result.text, forecast: true as const } : undefined;
+        const result = signed?.forecast ? signed : await predictOnRequest(text, snapRef.current, request.signal);
+        if (!alive.current || request.signal.aborted) return;
+        const voice = signed?.forecast && signed.speechToken
+          ? { text: signed.text, speechToken: signed.speechToken }
+          : signed && !signed.forecast && result.weatherAt ? { text: result.text, forecast: true as const } : undefined;
         setMessages(m => [...m, { id: nextId('a'), role: 'assistant',
           blocks: [{ type: 'text', text: result.text }], voice, prediction: true, weatherAt: result.weatherAt, weatherPlace: result.weatherPlace,
           suggestions: ['¿Qué parcela reviso primero?', '¿Lloverá mañana?'] }]);
@@ -1019,7 +1052,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       }
       let answer: SurcoChatAnswer | undefined;
       const plan = respond(text, snapRef.current);
-      const localPlan = plan.intent === 'schedule-batch';
+      let localPlan = plan.intent === 'schedule-batch';
       if (!localPlan && surcoApi && text.length <= MAX_SURCO_MESSAGE) {
         try { answer = await surcoApi.chat(text, request.signal, { sessionId: sessionFor(snapRef.current), selectedId: snapRef.current?.selectedId ?? undefined, history: historyRef.current }); }
         catch (error) {
@@ -1031,7 +1064,18 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       } else if (!localPlan) await sleep(latencyFor(text));
       if (!alive.current || request.signal.aborted) return;
       const reply = localPlan ? plan : respond(text, snapRef.current);
-      applySuggestedAction(reply, answer);
+      // Una firma de voz nunca debe acompañar una propuesta distinta de la tarjeta.
+      if (reply.procedure && answer?.suggestedActions?.length) {
+        const local = reply.procedure;
+        const proposed = answer.suggestedActions;
+        const matches = local.kind === 'schedule'
+          ? proposed.length === local.parcelIds.length && proposed.every((a, i) => a.type === 'SCHEDULE_INSPECTION' && a.parcelId === local.parcelIds[i])
+          : local.kind === 'show'
+            ? proposed.length === 1 && proposed[0].type === 'SHOW_PARCEL' && proposed[0].parcelId === local.parcelId
+            : proposed.length === Object.keys(local.changes).length && proposed.every(a => a.type === 'SET_LAYER' && local.changes[a.layer] === a.visible);
+        if (!matches) { answer = undefined; localPlan = true; }
+      }
+      const option = applySuggestedAction(reply, answer);
       let runId: string | undefined;
       if (reply.procedure) {
         runId = nextId('run');
@@ -1045,7 +1089,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         : reply.blocks;
       const voice = answer?.speechToken ? { text: answer.text, speechToken: answer.speechToken } : undefined;
       const answerId = nextId('a');
-      setMessages(m => [...m, { id: answerId, role: 'assistant', blocks, runId, localPlan, suggestions: reply.suggestions, voice, ai: !!answer, memory: answer?.memory, weatherPlace: answer?.weatherPlace, weatherAt: answer?.weatherAt }]);
+      setMessages(m => [...m, { id: answerId, role: 'assistant', blocks, runId, option, localPlan, suggestions: reply.suggestions, voice, ai: !!answer, memory: answer?.memory, weatherPlace: answer?.weatherPlace, weatherAt: answer?.weatherAt }]);
       noteAnswer(answerId, text, answer, chatFailure);
       express(reply.intent === 'out-of-scope' || reply.intent === 'dates' || reply.intent === 'fallback' ? 'warning' : 'explaining');
       if (runId && reply.procedure) void startRun(runId, reply.procedure);
@@ -1287,7 +1331,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
           {run.phase === 'running' ? <p className="sv-hint" role="status">Preparando la propuesta en la consola…</p>
             : <ConfirmCard run={run} env={env} busy={busy} onConfirm={id => void confirmRun(run.id, id)} onSkip={id => skipRun(run.id, id)} onCancel={() => cancelRun(run.id)} />}
           <RunOutcome run={run} env={env} onRetry={id => void confirmRun(run.id, id, true)} />
-        </>)}
+        </>, renderOption)}
 
         <div className="sv-modes" style={voiceDock.active || peek ? VOICE_HIDDEN : undefined}>
           {(roomReady || live.phase) && <VoiceOrb phase={live.phase} line={live.caption} orb={live.orb} stop={stopLive}
@@ -1315,6 +1359,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
                   {m.blocks.map((b, i) => <BlockView key={i} block={b} env={env} />)}
                   {cites[m.id] ? <SurcoCitations ids={cites[m.id]} label={codeOf} onOpen={openParcel} /> : null}
                   {m.ai ? <p className="sv-source">Respuesta con IA · Bedrock · revísala antes de actuar</p> : null}
+                  {m.prediction && surcoApi && !m.voice && m.weatherAt ? <p className="sv-source">Voz de Surco no disponible para este parte.</p> : null}
                   {m.weatherAt && <p className="sv-source">{m.weatherPlace ?? 'Chiclayo'} · {m.weatherAt.replace('T', ' ')} (Perú) · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></p>}
                   {m.memory && <p className="sv-source">Memoria · 7 días</p>}
                   {m.voice && surcoApi ? (() => {
@@ -1330,6 +1375,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
                       {clip?.note ? <p className="sv-agent-voice__note" role="status">{clip.note}</p> : null}
                     </div>;
                   })() : null}
+                  {renderOption(m)}
                   {m.runId && runs[m.runId] ? <>
                     <PlanCard run={runs[m.runId]} />
                     {runs[m.runId].procedure.kind === 'schedule' && runs[m.runId].phase !== 'running'

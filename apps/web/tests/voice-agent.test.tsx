@@ -253,6 +253,71 @@ describe('Chat con Surco v1: errores, citas y acción sugerida', () => {
     expect(within(dialog).queryByText(/fallo pasajero/)).toBeNull();
   });
 
+  it('la lista del agente prevalece sobre la sugerencia individual y cada permiso cubre una sola parcela', async () => {
+    const propose = (parcelId: string) => ({ type: 'SCHEDULE_INSPECTION', parcelId, requiresConfirmation: true });
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      text: 'Revisemos juntas las parcelas.', suggestedActions: [propose('p03'), propose('p01')], suggestedAction: propose('p02'),
+    })));
+    const schedule = vi.fn(async () => ({ ok: true as const }));
+    const user = userEvent.setup();
+    render(<Harness schedule={schedule} apiBaseUrl={API} mode="live" />);
+    const panel = within(await openPanel(user));
+    await user.type(panel.getByRole('textbox', { name: /Escribe a Surco/ }), 'Organiza las visitas{Enter}');
+    const approve = await panel.findByRole('button', { name: 'Confirmar y programar P03' }, LONG);
+    expect(schedule).not.toHaveBeenCalled();
+    await user.click(approve);
+    await panel.findByRole('button', { name: 'Confirmar y programar P01' }, LONG);
+    expect(schedule.mock.calls).toEqual([['p03']]);
+  }, 15000);
+
+  it.each([
+    [{ type: 'SHOW_PARCEL', parcelId: 'p03' }, 'Abrir ficha de P03'],
+    [{ type: 'SET_LAYER', layer: 'rain', visible: false }, 'Aplicar capas al plano'],
+  ] as const)('ofrece ejecutar la sugerencia de interfaz %j', async (action, name) => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ text: 'Revisa la opción', suggestedActions: [action] })));
+    const user = userEvent.setup();
+    const schedule = vi.fn(async () => ({ ok: true as const }));
+    render(<Harness schedule={schedule} apiBaseUrl={API} mode="live" />);
+    const panel = within(await openPanel(user));
+    await user.type(panel.getByRole('textbox', { name: /Escribe a Surco/ }), 'Ayúdame con esto{Enter}');
+    await user.click(await panel.findByRole('button', { name }, LONG));
+    expect(panel.queryByRole('button', { name })).toBeNull();
+    expect(schedule).not.toHaveBeenCalled();
+  }, 15000);
+
+  it('una propuesta en conflicto no altera la parcela solicitada ni se lee en voz alta', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      text: 'Programa P03', speechToken: 'firma', suggestedActions: [
+        { type: 'SCHEDULE_INSPECTION', parcelId: 'p03', requiresConfirmation: true },
+      ],
+    })));
+    const user = userEvent.setup();
+    const schedule = vi.fn(async () => ({ ok: true as const }));
+    render(<Harness schedule={schedule} apiBaseUrl={API} mode="live" />);
+    const panel = within(await openPanel(user));
+    await user.type(panel.getByRole('textbox', { name: /Escribe a Surco/ }), 'Programa P01{Enter}');
+    const confirm = await panel.findByRole('button', { name: 'Confirmar y programar' }, LONG);
+    expect(panel.queryByText('Programa P03')).toBeNull();
+    await user.click(confirm);
+    expect(schedule.mock.calls).toEqual([['p01']]);
+  }, 15000);
+
+  it('ofrece la ficha del modelo también dentro del modo voz por turnos', async () => {
+    stubMicrophone();
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      text: 'Te propongo ver la ficha.', suggestedActions: [{ type: 'SHOW_PARCEL', parcelId: 'p02' }],
+    })));
+    const user = userEvent.setup();
+    const schedule = vi.fn(async () => ({ ok: true as const }));
+    render(<Harness schedule={schedule} apiBaseUrl={API} mode="live" />);
+    const { view } = await openVoiceMode(user, 'Voz por turnos');
+    await user.click(within(view).getByRole('button', { name: 'Prefiero escribir' }));
+    await user.type(within(view).getByRole('textbox'), 'Ayúdame con esto{Enter}');
+    const button = await within(view).findByRole('button', { name: 'Abrir ficha de P02' }, LONG);
+    await user.click(button);
+    expect(schedule).not.toHaveBeenCalled();
+  }, 15000);
+
   it('citations enlaza la parcela y suggestedAction abre la tarjeta sin programar', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({ text: 'Revisa la Parcela 03.', citations: ['p03', 'zz'], suggestedAction: { type: 'SCHEDULE_INSPECTION', parcelId: 'p03', requiresConfirmation: true } })));
     const schedule = vi.fn(async () => ({ ok: true as const }));
