@@ -15,7 +15,6 @@
   min-height: 3.5rem;
   color: var(--color-ink);
   background: var(--grain), linear-gradient(180deg, rgb(var(--rgb-paper-light) / .94), rgb(var(--rgb-paper) / .9));
-  -webkit-backdrop-filter: saturate(1.2) blur(10px); backdrop-filter: saturate(1.2) blur(10px);
   border-bottom: 1px solid rgb(var(--rgb-ink) / .12);
   box-shadow: 0 10px 30px -18px rgb(var(--rgb-shadow-deep) / .45);
   visibility: hidden; transform: translateY(-105%);

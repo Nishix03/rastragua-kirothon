@@ -21,12 +21,23 @@ if (dialog && !dialog.dataset.ready) {
   let opener: HTMLElement | null = null;
   const sheet = dialog.querySelector<HTMLElement>('.credits__sheet');
 
+  const prepare = () => {
+    for (const img of dialog.querySelectorAll('img')) {
+      img.loading = 'eager';
+      void img.decode().catch(() => undefined);
+    }
+  };
+  for (const trigger of document.querySelectorAll('[data-open-credits], [data-settings-credits]')) {
+    trigger.addEventListener('pointerenter', prepare, { once: true });
+    trigger.addEventListener('focus', prepare, { once: true });
+  }
+
   const open = (trigger: HTMLElement | null) => {
     if (dialog.open) return;
     opener = trigger;
     dialog.showModal();
     // Siempre empieza por arriba, con el saludo a la vista.
-    if (sheet) sheet.scrollTop = 0;
+    if (sheet && sheet.scrollTop) sheet.scrollTop = 0;
     if (trigger?.hasAttribute('data-open-credits')) trigger.setAttribute('aria-expanded', 'true');
   };
 

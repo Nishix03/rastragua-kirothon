@@ -369,7 +369,7 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
       <div class="console__inner">
         <p class="kicker console__kicker"><span class="console__dot" aria-hidden="true"></span>04 · Consola</p>
         <Rain />
-        <ParcelConsole client:visible={{rootMargin:"500px"}} mode={mode} apiBaseUrl={apiBaseUrl} />
+        <ParcelConsole client:visible={{rootMargin:"1150px"}} mode={mode} apiBaseUrl={apiBaseUrl} />
       </div>
     </section>
   </main>
@@ -502,24 +502,32 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
     let nudgeTarget = 0;
     let raf = 0;
     let active = false;
+    let onScreen = true;
 
     const apply = () => {
       const p = smooth(0, 1, s) + nudge * (1 - clamp(s * 4, 0, 1));
       hero.style.setProperty('--p', p.toFixed(4));
       hero.style.setProperty('--plan', smooth(0.4, 0.95, s).toFixed(4));
     };
+    let bottom = 0;
+    let vh = 1;
+    const measureScene = () => {
+      bottom = scene.getBoundingClientRect().bottom + window.scrollY;
+      vh = window.innerHeight;
+      schedule();
+    };
+    new ResizeObserver(measureScene).observe(scene);
+    window.addEventListener('resize', measureScene);
     const frame = () => {
       raf = 0;
-      if (!active) return;
-      const r = scene.getBoundingClientRect();
-      const vh = window.innerHeight;
-      s = clamp((vh - r.bottom) / (vh * 0.6), 0, 1);
+      if (!active || !onScreen) return;
+      s = clamp((vh + window.scrollY - bottom) / (vh * 0.6), 0, 1);
       nudge += (nudgeTarget - nudge) * 0.1;
       if (Math.abs(nudgeTarget - nudge) > 0.0005) schedule();
       apply();
     };
     function schedule() {
-      if (!raf) raf = requestAnimationFrame(frame);
+      if (onScreen && !raf) raf = requestAnimationFrame(frame);
     }
     // En reposo, con ratón, la costura se acerca suavemente al puntero; el scroll sigue mandando.
     const onPointer = (e: PointerEvent) => {
@@ -552,6 +560,11 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
         hero.style.removeProperty('--plan');
       }
     };
+    new IntersectionObserver(([entry]) => {
+      onScreen = entry.isIntersecting;
+      if (onScreen) schedule();
+    }).observe(hero);
+    measureScene();
     sync();
     reduce.addEventListener('change', sync);
     wide.addEventListener('change', sync);

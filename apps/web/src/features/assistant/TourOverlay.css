@@ -15,19 +15,18 @@ html[data-theme='dark'] .tour-overlay { --tour-veil: rgb(var(--rgb-shadow) / .82
   inset: 0;
   width: 100%;
   height: 100%;
-  overflow: visible;
+  overflow: hidden;
   pointer-events: none;
 }
 .tour-overlay__shade { fill: var(--tour-veil); }
 .tour-overlay__hole {
-  transition: x var(--tour-move), y var(--tour-move), width var(--tour-move), height var(--tour-move);
+  stroke: var(--tour-veil);
 }
 
 /* Bandas alrededor del hueco: bloquean los clics fuera de la región del paso. */
 .tour-overlay__block {
   position: absolute;
   pointer-events: auto;
-  transition: left var(--tour-move), top var(--tour-move), width var(--tour-move), height var(--tour-move);
 }
 
 /* Capa del avatar y el bocadillo: cada hijo decide si captura el puntero. */
@@ -37,8 +36,7 @@ html[data-theme='dark'] .tour-overlay { --tour-veil: rgb(var(--rgb-shadow) / .82
   pointer-events: none;
 }
 .tour-overlay__layer > * { pointer-events: auto; }
-
-@media (prefers-reduced-motion: reduce) {
-  .tour-overlay__hole,
-  .tour-overlay__block { transition: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .tour-overlay__veil { animation: veil-in .32s ease-out; }
 }
+@keyframes veil-in { from { opacity: 0; } }

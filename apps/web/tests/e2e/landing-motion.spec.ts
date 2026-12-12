@@ -2,8 +2,8 @@ import { expect as baseExpect, test, type Page } from '@playwright/test';
 
 // La guía de bienvenida se prueba en surco-welcome.spec.ts; aquí se da por vista para no tapar la consola.
 test.beforeEach(async ({ page, isMobile }) => {
-  // En pantalla pequeña no hay portada ni intro (Requirement 16.6): lo cubre mobile-landing.spec.ts.
-  test.skip(isMobile, 'La portada, la intro y el cierre no existen por debajo de 48rem.');
+  // En pantalla pequeña no hay portada (Requirement 16.6): lo cubre mobile-landing.spec.ts.
+  test.skip(isMobile, 'La portada y el cierre no existen por debajo de 48rem.');
   await page.addInitScript(() => { try { localStorage.setItem('rastragua.surco.tour', 'done'); } catch { /* sin almacenamiento */ } });
 });
 
@@ -21,7 +21,15 @@ const opacities = (page: Page, selector: string) =>
 async function scrollToEnd(page: Page) {
   await page.locator('body').press('End');
   await expect(page.locator('.footer__legal')).toBeInViewport();
-  await page.waitForTimeout(400);
+  // Esperar el estado final real, incluso si End inicia un desplazamiento suave.
+  if (await page.locator('html.can-reveal').count()) {
+    await expect(page.locator('.footer')).toHaveClass(/is-in/);
+  }
+  await page.locator('.footer').evaluate(async footer => {
+    await Promise.all(footer.getAnimations({ subtree: true })
+      .filter(a => a.effect?.getTiming().iterations !== Infinity)
+      .map(a => a.finished.catch(() => undefined)));
+  });
 }
 
 test.describe('intro de apertura', () => {
@@ -29,7 +37,7 @@ test.describe('intro de apertura', () => {
     await page.goto('/', { waitUntil: 'commit' });
     await expect(page.locator('html')).toHaveClass(/has-intro/);
     await expect(page.locator('#intro')).toBeVisible();
-    // Se retira sola: como mucho a los 2 s.
+    // La salida termina después del dibujo y del fundido.
     await expect(page.locator('#intro')).toHaveCount(0, { timeout: 3_000 });
 
     await page.goto('/');

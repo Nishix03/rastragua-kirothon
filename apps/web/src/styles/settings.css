@@ -34,7 +34,6 @@
   color: var(--color-paper-light);
   background: color-mix(in srgb, var(--color-ink-deep) 32%, transparent);
   border-color: color-mix(in srgb, var(--color-paper-light) 40%, transparent);
-  -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
 }
 .settings-gear--hero:hover { color: var(--color-ink); background: var(--color-paper-light); border-color: var(--color-paper-light); }
 .settings-gear--hero:focus-visible { outline-color: var(--color-paper-light); }
@@ -59,7 +58,6 @@
 }
 .settings::backdrop {
   background: color-mix(in srgb, var(--color-ink-deep) 55%, transparent);
-  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
 }
 
 .settings__sheet {

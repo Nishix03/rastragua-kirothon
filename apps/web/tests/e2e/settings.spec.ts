@@ -67,3 +67,22 @@ test('«Ver la guía otra vez» cierra el diálogo y emite rastragua:tour', asyn
   await expect(settings(page)).toBeHidden();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __tours: number }).__tours)).toBe(1);
 });
+
+test('reiniciar requiere permiso y genera una sesión distinta para el QR', async ({ page }) => {
+  await toConsole(page);
+  const session = () => page.evaluate(() => localStorage.getItem('rastragua.sessionId'));
+  const before = await session();
+  expect(before).toBeTruthy();
+  await consoleGear(page).click();
+  const reset = settings(page).getByRole('button', { name: /Reiniciar demo/ });
+  page.once('dialog', d => d.dismiss());
+  await reset.click();
+  expect(await session()).toBe(before);
+  page.once('dialog', d => d.accept());
+  await Promise.all([page.waitForEvent('load'), reset.click()]);
+  await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
+  const after = await session();
+  expect(after).toBeTruthy();
+  expect(after).not.toBe(before);
+  await expect(page.locator('.fr-invite a[href*="reportar"]').first()).toHaveAttribute('href', new RegExp(String(after)));
+});

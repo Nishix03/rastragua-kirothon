@@ -1,9 +1,9 @@
 // Velo de la guía de Surco (Requirement 8.2 y 8.10).
-// Portal en <body> con un SVG a pantalla completa: la máscara deja un hueco redondeado sobre
+// Portal en <body> con un SVG a pantalla completa: un trazado par-impar deja un hueco redondeado sobre
 // el elemento objetivo. Cuatro capas de bloqueo alrededor del hueco impiden los clics fuera
 // de él; dentro, la región sigue siendo interactiva. Los roles y aria del diálogo los pone
 // quien lo use (tarea 14.3); el SVG es decorativo.
-import { createContext, useContext, useEffect, useId, useLayoutEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import './TourOverlay.css';
 
@@ -50,27 +50,37 @@ function useHoleTracking(target: HTMLElement | null): TourOverlayState {
   const [state, setState] = useState<TourOverlayState>(() => ({ hole: holeFor(target), viewport: viewportSize() }));
 
   useLayoutEffect(() => {
+    let frame = 0;
+    let cached: TourHoleRect | null = null;
+    let scroll = 0;
+    const fixed = target && getComputedStyle(target).position === 'fixed';
+    const update = (hole: TourHoleRect | null) => {
+      const next = { hole, viewport: viewportSize() };
+      setState(prev => sameState(prev, next) ? prev : next);
+    };
     const measure = () => {
-      const next = { hole: holeFor(target), viewport: viewportSize() };
-      setState(prev => (sameState(prev, next) ? prev : next));
+      cached = holeFor(target);
+      scroll = window.scrollY;
+      update(cached);
     };
     measure();
-
-    let frame = 0;
-    const schedule = () => {
-      if (frame) return;
-      frame = requestAnimationFrame(() => { frame = 0; measure(); });
+    const follow = () => {
+      if (frame || fixed || !cached) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        if (cached) update({ ...cached, y: cached.y + scroll - window.scrollY });
+      });
     };
-
-    window.addEventListener('resize', schedule, { passive: true });
-    window.addEventListener('scroll', schedule, { capture: true, passive: true });
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+    window.addEventListener('resize', measure);
+    window.addEventListener('scroll', follow, { capture: true, passive: true });
+    window.addEventListener('scrollend', measure, true);
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     if (ro && target) ro.observe(target);
-
     return () => {
-      if (frame) cancelAnimationFrame(frame);
-      window.removeEventListener('resize', schedule);
-      window.removeEventListener('scroll', schedule, { capture: true });
+      cancelAnimationFrame(frame);
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('scroll', follow, true);
+      window.removeEventListener('scrollend', measure, true);
       ro?.disconnect();
     };
   }, [target]);
@@ -106,31 +116,31 @@ export interface TourOverlayProps {
 
 export default function TourOverlay({ target, children, className }: TourOverlayProps) {
   const state = useHoleTracking(target);
-  const maskId = `tour-mask-${useId().replace(/:/g, '')}`;
   // Solo se monta en el cliente: el portal necesita document.body.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   if (!mounted) return null;
 
   const { hole, viewport } = state;
-  const holeStyle = hole ? { x: hole.x, y: hole.y, width: hole.width, height: hole.height } : undefined;
+  const radius = TOUR_HOLE_RADIUS;
+  let shade = `M0 0H${viewport.width}V${viewport.height}H0Z`;
+  if (hole) {
+    const { x, y, width, height } = hole;
+    const right = x + width, bottom = y + height;
+    shade += `M${x + radius} ${y}H${right - radius}Q${right} ${y} ${right} ${y + radius}
+      V${bottom - radius}Q${right} ${bottom} ${right - radius} ${bottom}
+      H${x + radius}Q${x} ${bottom} ${x} ${bottom - radius}
+      V${y + radius}Q${x} ${y} ${x + radius} ${y}Z`;
+  }
 
   return createPortal(
     <TourOverlayContext.Provider value={state}>
       <div className={className ? `tour-overlay ${className}` : 'tour-overlay'} data-has-hole={hole ? '' : undefined}>
         <svg className="tour-overlay__veil" aria-hidden="true" focusable="false"
           width={viewport.width} height={viewport.height} viewBox={`0 0 ${viewport.width} ${viewport.height}`}>
-          <defs>
-            <mask id={maskId} maskUnits="userSpaceOnUse" x="0" y="0" width={viewport.width} height={viewport.height}>
-              <rect x="0" y="0" width={viewport.width} height={viewport.height} fill="white" />
-              {hole ? <rect className="tour-overlay__hole" data-testid="tour-hole"
-                x={hole.x} y={hole.y} width={hole.width} height={hole.height}
-                rx={TOUR_HOLE_RADIUS} ry={TOUR_HOLE_RADIUS} fill="black"
-                // Como propiedades CSS, x/y/width/height pueden animarse con transition.
-                style={holeStyle} /> : null}
-            </mask>
-          </defs>
-          <rect className="tour-overlay__shade" x="0" y="0" width={viewport.width} height={viewport.height} mask={`url(#${maskId})`} />
+          <path className="tour-overlay__shade" d={shade} fillRule="evenodd" />
+          {hole && <rect className="tour-overlay__hole" data-testid="tour-hole" {...hole}
+            rx={radius} ry={radius} fill="none" />}
         </svg>
         {blockers(state).map(b => <div key={b.key} className="tour-overlay__block" data-block={b.key}
           style={{ left: b.left, top: b.top, width: b.width, height: b.height }} />)}

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { Parcel, Priority } from '../../lib/types';
 import type { SignalKey } from './copy';
 import { plotCode, priorityLabel, priorityShort, signalDefs } from './copy';
@@ -215,7 +215,10 @@ const SURFACE_TILE = 128;
 const POOL_TILE = 96;
 const SHORE_TILE = { w: 40, h: 9 };
 
-export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, freshId, layers, labelledBy, describedBy, onSelect, onLink }: FieldMapProps) {
+// React aún no declara decoding para SVGImageElement.
+const asyncDecode = { decoding: 'async' } as const;
+
+function FieldMap({ parcels, selectedId, linkedId, scheduledIds, freshId, layers, labelledBy, describedBy, onSelect, onLink }: FieldMapProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const plotRefs = useRef(new Map<string, SVGGElement>());
   const [width, setWidth] = useState(FALLBACK_WIDTH);
@@ -234,7 +237,10 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
     const measure = () => { const w = Math.round(element.clientWidth); if (w > 200) setWidth(w); };
     measure();
     if (typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(([entry]) => {
+      const next = Math.round(entry.contentRect.width);
+      if (next > 200) setWidth(next);
+    });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -245,15 +251,19 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
     if (!element || typeof IntersectionObserver === 'undefined') return;
     // Un plano oculto (vista «Cola» del selector de móvil, display: none) no tiene caja y nunca cuenta como en vista:
     // las fotos esperan a que se elija «Plano». Al entrar se mide en el mismo lote para pedir ya la resolución correcta.
+    let visible = false;
+    const sync = () => setLive(visible && !document.hidden);
     const observer = new IntersectionObserver(([entry]) => {
-      setLive(entry.isIntersecting);
+      visible = entry.isIntersecting;
+      sync();
       if (!entry.isIntersecting) return;
-      const w = Math.round(element.clientWidth);
+      const w = Math.round(entry.boundingClientRect.width);
       if (w > 200) setWidth(w);
       setSeen(true);
-    }, { rootMargin: '200px' });
+    });
     observer.observe(element);
-    return () => observer.disconnect();
+    document.addEventListener('visibilitychange', sync);
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', sync); };
   }, []);
 
   function move(event: KeyboardEvent<SVGGElement>, index: number) {
@@ -305,23 +315,23 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
           <clipPath id={`${uid}-clip-${plot.index}`}><path d={plot.d} /></clipPath>
         </g>)}
         {seen ? <pattern id={`${uid}-canal`} width={canalTile.w} height={canalTile.h} patternUnits="userSpaceOnUse" patternTransform={`translate(0 ${r1(layout.canalY - canalTile.h / 2)})`}>
-          <image href={`${FIELD}canal-riego-${res === 256 ? 512 : 1024}.webp`} width={canalTile.w} height={canalTile.h} preserveAspectRatio="none" />
+          <image {...asyncDecode} href={`${FIELD}canal-riego-${res === 256 ? 512 : 1024}.webp`} width={canalTile.w} height={canalTile.h} preserveAspectRatio="none" />
         </pattern> : null}
         {seen ? layout.fallow.map((f, k) => <clipPath key={k} id={`${uid}-hole-${k}`}><path d={f.kind === 'reservoir' ? f.pond : f.d} /></clipPath>) : null}
         {/* Agua: solo se piden las texturas cuando el plano entra en vista. */}
         {seen ? <g data-water-defs="">
           <pattern id={`${uid}-w-surface`} width={SURFACE_TILE} height={SURFACE_TILE} patternUnits="userSpaceOnUse">
-            <image href={WATER_TEXTURES.surface} width={SURFACE_TILE} height={SURFACE_TILE} preserveAspectRatio="none" />
+            <image {...asyncDecode} href={WATER_TEXTURES.surface} width={SURFACE_TILE} height={SURFACE_TILE} preserveAspectRatio="none" />
           </pattern>
           <pattern id={`${uid}-w-pool`} width={POOL_TILE} height={POOL_TILE} patternUnits="userSpaceOnUse">
-            <image href={WATER_TEXTURES.pool} width={POOL_TILE} height={POOL_TILE} preserveAspectRatio="none" />
+            <image {...asyncDecode} href={WATER_TEXTURES.pool} width={POOL_TILE} height={POOL_TILE} preserveAspectRatio="none" />
           </pattern>
           {/* Orilla del canal: tierra arriba y agua abajo en el archivo; la orilla inferior es la misma tira volteada. */}
           <pattern id={`${uid}-w-shore-top`} width={SHORE_TILE.w} height={SHORE_TILE.h} patternUnits="userSpaceOnUse" patternTransform={`translate(0 ${r1(layout.canalY - CANAL_WATER)})`}>
-            <image href={WATER_TEXTURES.shore} width={SHORE_TILE.w} height={SHORE_TILE.h} preserveAspectRatio="none" />
+            <image {...asyncDecode} href={WATER_TEXTURES.shore} width={SHORE_TILE.w} height={SHORE_TILE.h} preserveAspectRatio="none" />
           </pattern>
           <pattern id={`${uid}-w-shore-low`} width={SHORE_TILE.w} height={SHORE_TILE.h} patternUnits="userSpaceOnUse" patternTransform={`translate(0 ${r1(layout.canalY + CANAL_WATER)}) scale(1 -1)`}>
-            <image href={WATER_TEXTURES.shore} width={SHORE_TILE.w} height={SHORE_TILE.h} preserveAspectRatio="none" />
+            <image {...asyncDecode} href={WATER_TEXTURES.shore} width={SHORE_TILE.w} height={SHORE_TILE.h} preserveAspectRatio="none" />
           </pattern>
           {/* Profundidad: más oscuro en el eje del cauce y en el centro de los charcos y del reservorio. */}
           <linearGradient id={`${uid}-w-depth-lin`} x1="0" y1="0" x2="0" y2="1">
@@ -409,7 +419,7 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
         </g>
         : <g key={`f${k}`} className="pc-fallow" aria-hidden="true">
           <path d={f.d} className="pc-fallow__soil" />
-          {seen ? <image href={tex('terreno-camino')} x={r1(f.cx - layout.cw / 2)} y={r1(f.cy - layout.ch / 2)} width={r1(layout.cw)} height={r1(layout.ch)} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${uid}-hole-${k})`} className="pc-photo" />
+          {seen ? <image {...asyncDecode} href={tex('terreno-camino')} x={r1(f.cx - layout.cw / 2)} y={r1(f.cy - layout.ch / 2)} width={r1(layout.cw)} height={r1(layout.ch)} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${uid}-hole-${k})`} className="pc-photo" />
             : <path d={f.d} fill={`url(#${uid}-fallow)`} />}
           <path d={f.d} className="pc-fallow__edge" />
           <text x={f.cx} y={f.cy + 4} className="pc-terrain-label">{seen ? 'Camino' : 'Sin cultivo'}</text>
@@ -449,7 +459,7 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
               <path d={plot.d} className="pc-plot__soil" />
               <g clipPath={`url(#${uid}-clip-${plot.index})`}>
                 <g transform={`rotate(${plot.angle} ${r1(plot.centre[0])} ${r1(plot.centre[1])})`}>
-                  {photo ? <image href={tex(photo)} x={r1(plot.centre[0] - side / 2)} y={r1(plot.centre[1] - side / 2)} width={r1(side)} height={r1(side)} preserveAspectRatio="xMidYMid slice" className="pc-photo" />
+                  {photo ? <image {...asyncDecode} href={tex(photo)} x={r1(plot.centre[0] - side / 2)} y={r1(plot.centre[1] - side / 2)} width={r1(side)} height={r1(side)} preserveAspectRatio="xMidYMid slice" className="pc-photo" />
                     : <><path d={plot.furrows} className="pc-plot__furrows" /><path d={plot.furrows} className="pc-plot__sprouts" /></>}
                 </g>
                 {photo ? <path d={plot.d} className="pc-plot__veil" /> : null}
@@ -512,3 +522,5 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
     </svg>
   </div>;
 }
+
+export default memo(FieldMap);

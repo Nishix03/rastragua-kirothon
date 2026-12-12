@@ -21,8 +21,6 @@
 
 .credits::backdrop {
   background: color-mix(in srgb, var(--color-ink-deep) 60%, transparent);
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
 }
 
 .credits__sheet {
@@ -223,6 +221,8 @@
 }
 
 .credits__section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 30rem;
   margin-top: var(--space-5);
 }
 

@@ -1,13 +1,4 @@
-/* ───────────── Apariciones con el scroll (catálogo de gestos) ─────────────
-   Cada elemento con data-reveal="<gesto>" entra con un gesto del campo después de la lluvia.
-   Principio: el estado base siempre es el final y visible. La animación solo acompaña la entrada.
-   - Navegadores con animation-timeline: animación ligada a view(), sin JavaScript y fuera del hilo principal.
-     El rango empieza en «cover 0%» (el elemento aún fuera de pantalla) y el relleno es «none», así que nunca se ve
-     un salto y, sin desplazarse, todo está en su estado base.
-   - Resto: reveal.ts pone html.can-reveal y añade .is-in al entrar en vista (animación por tiempo, en pausa hasta entonces).
-   - Movimiento reducido: nada de esto se aplica.
-   --d escalona elementos hermanos (0, 1, 2…). Solo se animan transform, opacity, clip-path, mask-position y stroke-dashoffset. */
-
+/* Cada gesto se activa una vez desde reveal.ts. Sin JavaScript se ve el estado final. */
 @keyframes g-furrow {
     from {
         clip-path: inset(-.3em 100% -.4em -.2em);
@@ -257,7 +248,7 @@
 
 /* Máscara de seep: onda suave con periodo de 100 unidades, continua al repetirse en horizontal. */
 [data-reveal="seep"] {
-    --seep-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='300' viewBox='0 0 200 300' preserveAspectRatio='none'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='3'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M-10 150C6 140 34 140 50 150S84 160 100 150S134 140 150 150S184 160 210 150V320H-10Z'/%3E%3C/svg%3E");
+    --seep-mask: url("/media/tinta.png");
     -webkit-mask-size: 200% 300%;
     mask-size: 200% 300%;
     -webkit-mask-repeat: repeat-x;
@@ -322,80 +313,7 @@
         animation-name: g-sprout;
     }
 
-    @supports (animation-timeline: view()) {
-        [data-reveal] {
-            animation-duration: auto;
-            animation-fill-mode: none;
-            animation-timing-function: var(--ease-out-expo);
-            animation-timeline: view();
-            /* Mismo inicio para todos (fuera de pantalla); el escalonado alarga el final. */
-            animation-range: cover 0% cover calc(28% + var(--d, 0) * 5%);
-        }
-
-        [data-reveal="deal"],
-        [data-reveal="page"],
-        [data-reveal="drop"],
-        [data-reveal="sprout"] {
-            animation-timing-function: linear;
-        }
-
-        [data-reveal="trace"] {
-            animation-range: cover 0% cover 26%;
-            animation-timing-function: linear;
-        }
-
-        [data-reveal="trace"] .route__ring path {
-            animation-name: g-trace-line;
-            animation-timing-function: linear;
-            animation-fill-mode: both;
-            animation-duration: auto;
-            animation-timeline: view();
-            animation-range: cover 0% cover 22%;
-        }
-
-        [data-reveal="trace"]>span {
-            animation-name: g-trace-num;
-            animation-timing-function: linear;
-            animation-fill-mode: none;
-            animation-duration: auto;
-            animation-timeline: view();
-            animation-range: cover 0% cover 30%;
-        }
-
-        /* La línea de la ruta se extiende entre paradas: su punta se queda a un 70 % de la altura de la ventana. */
-        .route {
-            view-timeline: --route;
-        }
-
-        .route::before {
-            animation-name: g-route;
-            animation-timing-function: linear;
-            animation-fill-mode: both;
-            animation-duration: auto;
-            animation-timeline: --route;
-            animation-range: entry 30% exit 30%;
-        }
-
-        .drop__pin {
-            animation-name: pin-fall;
-            animation-timing-function: linear;
-            animation-fill-mode: none;
-            animation-duration: auto;
-            animation-timeline: view();
-            animation-range: cover 0% cover 42%;
-        }
-
-        .drop__ripple {
-            animation-name: ripple-out;
-            animation-timing-function: linear;
-            animation-fill-mode: none;
-            animation-duration: auto;
-            animation-timeline: view();
-            animation-range: cover 0% cover 48%;
-        }
-    }
-
-    /* Respaldo por IntersectionObserver: la animación espera en pausa en su primer fotograma hasta .is-in. */
+    /* Entrada por IntersectionObserver: la animación espera en pausa en su primer fotograma hasta .is-in. */
     .can-reveal [data-reveal] {
         animation-duration: .95s;
         animation-fill-mode: both;
@@ -437,10 +355,6 @@
     .can-reveal .route[data-reveal-group].is-in::before {
         animation-play-state: running;
     }
-
-    /* Lo que ya estaba en pantalla al cargar no se anima. */
-    .can-reveal [data-reveal].is-static,
-    .can-reveal [data-reveal].is-static * {
-        animation: none;
-    }
 }
+
+.motion-off *, .motion-off *::before, .motion-off *::after { animation-play-state: paused !important; }

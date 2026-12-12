@@ -40,6 +40,10 @@ export default function FarmerReport({ mode, apiBaseUrl }: FarmerReportProps) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
   const [queued, setQueued] = useState(0);
+  const [name, setName] = useState('');
+  const fullName = name.normalize('NFC').trim().replace(/ +/g, ' ');
+  const validName = /^\p{L}[\p{L}\p{M}.’'-]*(?: \p{L}[\p{L}\p{M}.’'-]*)+$/u.test(fullName);
+  const workers = useRef(new Map<string, string>());
   const [result, setResult] = useState<Result | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [editing, setEditing] = useState(false);
@@ -101,8 +105,12 @@ export default function FarmerReport({ mode, apiBaseUrl }: FarmerReportProps) {
   }
 
   async function send() {
-    if (!api || !parcel || !isComplete(answers) || sending) return;
-    const input = toReportInput(answers);
+    if (!api || !parcel || !isComplete(answers) || sending || !validName) return;
+    // En el mismo turno se reutiliza el UUID, incluso al reintentar sin señal.
+    const key = fullName.toLocaleLowerCase('es');
+    const id = workers.current.get(key) ?? crypto.randomUUID();
+    workers.current.set(key, id);
+    const input = { ...toReportInput(answers), reporter: { name: fullName, id } };
     setSending(true);
     setError('');
     try {
@@ -119,7 +127,7 @@ export default function FarmerReport({ mode, apiBaseUrl }: FarmerReportProps) {
     } finally { setSending(false); }
   }
 
-  function again() { setResult(null); setParcelId(''); setAnswers(EMPTY_ANSWERS); setEditing(false); setStep(0); }
+  function again() { setName(''); setResult(null); setParcelId(''); setAnswers(EMPTY_ANSWERS); setEditing(false); setStep(0); }
 
   if (result) return <ReportResult result={result} onAgain={again} headingRef={headingRef} />;
 
@@ -172,11 +180,16 @@ export default function FarmerReport({ mode, apiBaseUrl }: FarmerReportProps) {
           return <li key={s.id}><span>{s.title}</span><button type="button" className={`fr-summary__value fr-option--${choice?.tone}`} onClick={() => { setEditing(true); setStep(i + 1); }}>{choice?.label}<span className="pc-sr">, cambiar</span></button></li>;
         })}
       </ul>
-      <button type="button" className="fr-send" disabled={sending} onClick={() => void send()}>{sending ? 'Enviando…' : 'Enviar reporte'}</button>
+      <label className="fr-worker">Nombre completo del cosechador
+        <input required autoComplete="off" maxLength={80} value={name} disabled={sending}
+          aria-describedby="worker-help" onChange={event => setName(event.target.value)} />
+      </label>
+      <p id="worker-help" className="fr-note">Escribe nombre y apellido ficticios. Quien tenga el QR podrá verlos junto con tu ID durante 24 horas.</p>
+      <button type="button" className="fr-send" disabled={sending || !validName} onClick={() => void send()}>{sending ? 'Enviando…' : 'Enviar reporte'}</button>
       <button type="button" className="fr-back" onClick={() => setStep(STEPS.length)}>← Volver</button>
     </section> : null}
 
-    <p className="fr-note">Prototipo de Kirothon. El reporte se guarda 24 horas y no pide datos personales.</p>
+    <p className="fr-note">Prototipo de Kirothon. El reporte se guarda 24 horas.</p>
   </div>;
 }
 
@@ -187,6 +200,8 @@ function ReportResult({ result, onAgain, headingRef }: { result: Result; onAgain
   return <div className="fr-done">
     <p className="fr-kicker"><span className="fr-kicker__dot" aria-hidden="true" />Reporte recibido</p>
     <h1 ref={headingRef} tabIndex={-1} className="fr-title">Ya llegó al coordinador</h1>
+    {report.reporter && <p className="fr-worker">{report.reporter.name}<small>ID {report.reporter.id}</small></p>}
+    {input.reporter && !report.reporter && <p className="fr-note">El servidor recibió las señales, pero aún no admite el nombre ni el ID del cosechador.</p>}
     <p className="fr-lead">{parcel.name} quedó con</p>
     <p className={`fr-done__badge fr-done__badge--${report.priority.toLowerCase()}`}>{priorityLabel[report.priority]}</p>
 

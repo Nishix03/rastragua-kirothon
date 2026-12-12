@@ -62,6 +62,9 @@
 @keyframes fw-glide { to { stroke-dashoffset: -188; } }
 @keyframes fw-shimmer { 0%, 100% { opacity: .14; } 50% { opacity: .5; } }
 
+/* El plano aísla la mezcla del resto de la página. */
+.pc-field__svg { isolation: isolate; contain: paint; }
+
 /* Tema oscuro: --water-blend pasa a screen y la textura se suma a la luz para que se siga leyendo
    sobre la lámina oscura. En claro vale normal. */
 .pc-water__tex { mix-blend-mode: var(--water-blend); }

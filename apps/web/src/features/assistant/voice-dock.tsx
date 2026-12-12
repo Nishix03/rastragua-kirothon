@@ -17,7 +17,8 @@ import type { ConsoleActions, ConsoleSnapshot } from './types';
 import type { SurcoFailure } from './voice-errors';
 import { createVoiceTools, type ProposalOutcome, type VoiceTools } from './voice-tools';
 
-const VoiceModePanel = lazy(() => import('./voice-mode-panel'));
+export const loadVoicePanel = () => import('./voice-mode-panel');
+const VoiceModePanel = lazy(loadVoicePanel);
 
 /** Oculta el registro y la entrada del chat mientras dura el Modo voz (siguen montados y conservan su estado). */
 export const VOICE_HIDDEN = { display: 'none' } as const;

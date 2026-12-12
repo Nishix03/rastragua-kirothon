@@ -26,6 +26,19 @@ async function answerWorst(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('adaptador de reportes', () => {
+  it('conserva el reporte si la versión anterior de la API rechaza la identidad', async () => {
+    const reporter = { name: 'Ana León', id: crypto.randomUUID() };
+    const report = { parcelId: 'p03', observations: yes, reportedAt: '2026-12-11T15:00:00Z', priority: 'ALTA', reasons: [] };
+    const fetcher = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'INVALID_REPORT' }), { status: 400 }))
+      .mockResolvedValueOnce(json(report));
+    const api = createLiveApi('https://api.example', fetcher);
+    const result = await api.submitReport(session, 'p03', { ...worst, reporter });
+    expect(result.data.reporter).toBeUndefined();
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).reporter).toEqual(reporter);
+    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({ ...yes, details: worst.details });
+  });
+
   it('live: lee el escenario de la sesión y envía observaciones y detalle como JSON', async () => {
     const report = { parcelId: 'p03', observations: yes, details: worst.details, reportedAt: '2026-12-11T15:00:00Z', priority: 'ALTA', reasons: ['STANDING_WATER'] };
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json(scenario)).mockResolvedValueOnce(json(report));
@@ -66,6 +79,11 @@ describe('formulario del agricultor', () => {
     expect(screen.getByRole('heading', { name: 'Parcela 03 · Camote' })).toBeVisible();
     const summary = screen.getByRole('list');
     expect(within(summary).getByRole('button', { name: /Sí, hace más de 2 días, cambiar/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Enviar reporte' })).toBeDisabled();
+    const worker = screen.getByRole('textbox', { name: /Nombre completo/ });
+    await user.type(worker, 'María');
+    expect(screen.getByRole('button', { name: 'Enviar reporte' })).toBeDisabled();
+    await user.type(worker, ' León');
     await user.click(screen.getByRole('button', { name: 'Enviar reporte' }));
 
     expect(await screen.findByText('Prioridad alta')).toBeVisible();
@@ -105,6 +123,8 @@ describe('formulario del agricultor', () => {
     }));
     render(<FarmerReport mode="live" apiBaseUrl="https://api.example" />);
     await answerWorst(user);
+    expect(screen.getByRole('button', { name: 'Enviar reporte' })).toBeDisabled();
+    await user.type(screen.getByRole('textbox', { name: /Nombre completo/ }), 'María León');
     await user.click(screen.getByRole('button', { name: 'Enviar reporte' }));
 
     expect(await screen.findByText(/Sin señal: tu reporte está guardado/)).toBeVisible();

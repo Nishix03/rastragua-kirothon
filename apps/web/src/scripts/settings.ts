@@ -18,6 +18,18 @@ const dialog = document.getElementById('ajustes') as HTMLDialogElement | null;
 
 if (dialog && !dialog.dataset.ready) {
   dialog.dataset.ready = '1';
+  dialog.querySelector('[data-reset-demo]')?.addEventListener('click', () => {
+    if (!window.confirm('¿Reiniciar la demo? Se abrirá una sesión vacía. Los QR anteriores seguirán vinculados a la sesión previa hasta que caduquen sus datos.')) return;
+    try {
+      localStorage.setItem('rastragua.sessionId', crypto.randomUUID());
+      location.reload();
+    } catch {
+      window.alert('No se pudo crear la sesión. Comprueba el almacenamiento del navegador.');
+    }
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === 'rastragua.sessionId' && event.oldValue && event.newValue) location.reload();
+  });
   let opener: HTMLElement | null = null;
   const radios = () => Array.from(dialog.querySelectorAll<HTMLInputElement>('input[name="tema"]'));
 

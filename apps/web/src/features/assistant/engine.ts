@@ -131,6 +131,7 @@ export function suggestionsFor(s: ConsoleSnapshot | null): string[] {
   const selected = c.byId(s.selectedId);
   const next = firstPending(c);
   out.push('¿Qué parcela reviso primero?');
+  if (c.parcels.some(p => p.reportedAt && !c.done.has(p.id))) out.push('Programa todas las parcelas reportadas');
   if (next) out.push(next === c.parcels[0] ? 'Programa la inspección de la parcela más urgente' : `Programa la inspección de ${c.code(next)}`);
   if (selected) out.push(`¿Por qué ${c.code(selected)} es ${priorityShort[selected.priority].toLowerCase()}?`);
   const highPending = c.parcels.filter(p => p.priority === 'ALTA' && !c.done.has(p.id));
@@ -207,8 +208,9 @@ export function respond(input: string, snapshot: ConsoleSnapshot | null): Reply 
   // Programar en lote.
   if (has(t, RE.schedule) && has(t, RE.all)) {
     const priority: Priority | undefined = /\balta/.test(t) ? 'ALTA' : /\bmedia/.test(t) ? 'MEDIA' : /\bbaja/.test(t) ? 'BAJA' : undefined;
-    const scope = priority ? `de prioridad ${priorityShort[priority].toLowerCase()}` : 'del escenario';
-    const matching = c.parcels.filter(p => !priority || p.priority === priority);
+    const reportedOnly = /\b(reportad[ao]s?|con reportes?|del qr)\b/.test(t);
+    const scope = (reportedOnly ? 'reportadas ' : '') + (priority ? `de prioridad ${priorityShort[priority].toLowerCase()}` : 'del escenario');
+    const matching = c.parcels.filter(p => (!reportedOnly || p.reportedAt) && (!priority || p.priority === priority));
     const targets = matching.filter(p => !c.done.has(p.id));
     const trace: Trace = { from: 'la cola de la API', items: matching.map(p => `${c.code(p)} ${priorityShort[p.priority].toLowerCase()}${c.done.has(p.id) ? ' (programada)' : ''}`), to: `${targets.length} por programar` };
     if (!matching.length) return reply('schedule-batch', [text(`No hay parcelas ${scope} en este escenario.`), { type: 'trace', trace }]);

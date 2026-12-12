@@ -135,7 +135,7 @@ export default function LazyAssistantDock(props: AssistantDockProps) {
       <button type="button" className={`sv-launcher sv-launcher--bar${tucked ? ' is-tucked' : ''}${dropping ? ' is-dropping' : ''}`}
         aria-label={`Abrir ${ASSISTANT_NAME}, asistente simulado`} aria-expanded={false}
         aria-keyshortcuts="/ Control+K Meta+K" aria-busy={openOnMount === 'launcher' ? true : undefined}
-        onPointerDown={warm} onFocus={warm} onClick={() => mount('launcher')}>
+        onPointerEnter={warm} onPointerDown={warm} onFocus={warm} onClick={() => mount('launcher')}>
         <span className="sv-barbtn__disc" aria-hidden="true" />
         <span className="sv-barbtn__art" aria-hidden="true">
           <img className="sv-launcher__still" src={STILL} alt="" width={46} height={46} draggable={false} decoding="async" />

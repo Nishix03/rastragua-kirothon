@@ -256,7 +256,6 @@
     radial-gradient(80% 40% at 100% 100%, rgb(var(--rgb-leaf) / .07), rgb(var(--rgb-leaf) / 0) 70%),
     linear-gradient(180deg, var(--sv-paper-light), var(--tone-tray));
   box-shadow: 0 0 0 1px rgb(var(--rgb-ink) / .12), 0 40px 80px -30px rgb(var(--rgb-shadow-deep) / .5), 0 12px 30px -12px rgb(var(--rgb-shadow-deep) / .3);
-  transition: width .45s var(--sv-ease), top .45s var(--sv-ease), right .45s var(--sv-ease);
 }
 
 .sv-panel__inner {
@@ -1973,7 +1972,6 @@
   inset: 0;
   z-index: 65;
   background: radial-gradient(120% 90% at 100% 100%, rgb(var(--rgb-ink) / .38), rgb(var(--rgb-ink-deep) / .5));
-  backdrop-filter: blur(2px) saturate(.9);
   animation: sv-fade .35s ease both;
 }
 
@@ -2148,7 +2146,6 @@
 
 /* La hoja solo se mueve con transform: el navegador la sube a su propia capa. */
 .sv-panel.is-sheet {
-  will-change: transform;
   outline: none;
 }
 
