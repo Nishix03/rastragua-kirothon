@@ -1,3 +1,4 @@
+import { projectInfo } from "./project-info";
 import { describePlan } from "./actions";
 import { requestPlan } from "./request-plan";
 import { asksForecast, rainReport } from "./prediction";
@@ -277,6 +278,13 @@ export function createSurcoHandler(deps: SurcoDependencies) {
         await takeQuota();
         const runtimeSessionId = createHash("sha256").update(JSON.stringify([caller.id, sessionId ?? null])).digest("hex");
         const keyPromise = deps.hasSpeechVoice() ? deps.getVoiceKey().catch(() => undefined) : undefined;
+        const info = projectInfo(message, deps.now());
+        if (info) {
+          const key = await keyPromise;
+          const speechToken = key && info.length <= maxSpeechText
+            ? issueSpeechToken(key, caller.id, info, deps.now()) : undefined;
+          return json(200, { text: info, projectInfo: true, speechToken });
+        }
         if (body.forecast === true) {
           const context = sessionId ? await deps.readContext(sessionId) : undefined;
           const report = await rainReport(message, context?.scenario ?? null, new AbortController().signal, location(body.point) ?? chiclayo);

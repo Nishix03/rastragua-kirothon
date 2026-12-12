@@ -4,6 +4,7 @@ import { validateActions } from '../../../../../services/api/src/surco/actions';
 import { type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { BlockView, ConfirmCard, PlanCard, RunOutcome, type BlockEnv } from './blocks';
+import { projectInfo } from '../../../../../services/api/src/surco/project-info';
 import { asksForecast, predictOnRequest, RAIN_QUESTION } from './prediction';
 import { respond, suggestionsFor, type Procedure, type RevealTarget } from './engine';
 import { ASSISTANT_NAME, layerLabel, plotCode, priorityShort, ruleClause, signals } from './knowledge';
@@ -1051,6 +1052,20 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     setChatIssue(null);
     let chatFailure: SurcoFailure | null = null;
     try {
+      const info = projectInfo(text, Date.now());
+      if (info) {
+        // Una Lambda anterior puede contestar con texto libre o acciones. Solo aceptamos la ficha firmada.
+        const signed = (signal || voiceDock.active) && surcoApi && text.length <= MAX_SURCO_MESSAGE
+          ? await surcoApi.chat(text, request.signal).catch(() => undefined) : undefined;
+        if (!alive.current || request.signal.aborted) return;
+        const voice = signed?.projectInfo && signed.speechToken
+          ? { text: signed.text, speechToken: signed.speechToken } : undefined;
+        setMessages(m => [...m, { id: nextId('a'), role: 'assistant',
+          blocks: [{ type: 'text', text: signed?.projectInfo ? signed.text : info }], voice, localPlan: !!surcoApi,
+          suggestions: ['¿Quién te creó?', '¿Qué servicios de AWS usas?', '¿Cómo pruebo la demo?'].filter(s => s !== text) }]);
+        express('explaining');
+        return voice && { voice, review: false };
+      }
       if (asksForecast(text)) {
         if (compact && panelOpenRef.current) resizeSheet('full');
         const signed = await surcoApi?.chat(text, request.signal, {
