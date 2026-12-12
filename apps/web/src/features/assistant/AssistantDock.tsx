@@ -25,6 +25,7 @@ import { VOICE_HIDDEN, SurcoCitations, SurcoNotice, loadVoicePanel, useVoiceDock
 import { describeSurcoError, type SurcoFailure } from './voice-errors';
 import { BAR_SLOT, COMPACT_QUERY, HEADER_SLOT, useAssistantSlots, useTuckOnScroll } from './slots';
 import './AssistantDock.css';
+import './SurcoVoiceMotion.css';
 
 const DROP_KEY = 'rastragua.surco.dropped';
 const GREET_KEY = 'rastragua.surco.greeted';
@@ -591,8 +592,37 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     else panel?.focus({ preventScroll: true });
   };
 
+  // El desplazamiento de escritorio se compone con el transform de apertura.
+  const desktopDrag = useRef<{ id: number; x: number; y: number; left: number; top: number; right: number; bottom: number } | null>(null);
+  const resetPosition = useCallback(() => {
+    desktopDrag.current = null;
+    panelRef.current?.style.removeProperty('translate');
+    if (panelRef.current) delete panelRef.current.dataset.dragging;
+  }, []);
+  useLayoutEffect(() => {
+    resetPosition();
+    if (!open || compact || immersive) return;
+    window.addEventListener('resize', resetPosition);
+    return () => window.removeEventListener('resize', resetPosition);
+  }, [open, compact, immersive, resetPosition]);
+
   const onDragStart = (e: ReactPointerEvent) => {
-    if (!compact || peek || drag.current || e.button > 0) return;
+    if (!compact) {
+      const panel = panelRef.current;
+      if (!panel || immersive || !e.isPrimary || e.button !== 0 || (e.target as Element).closest('button, a, input')) return;
+      const left = panel.offsetLeft, top = panel.offsetTop;
+      const box = panel.getBoundingClientRect();
+      desktopDrag.current = {
+        id: e.pointerId, x: e.clientX - box.left + left, y: e.clientY - box.top + top,
+        left: 8 - left, top: 8 - top,
+        right: document.documentElement.clientWidth - left - panel.offsetWidth - 8,
+        bottom: window.innerHeight - top - panel.offsetHeight - 8,
+      };
+      panel.dataset.dragging = 'true';
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      return;
+    }
+    if (peek || drag.current || e.button > 0) return;
     const t = e.target as HTMLElement;
     if (t.closest('button') && !t.closest('.sv-handle')) return;
     const { full, half } = sheetHRef.current;
@@ -600,6 +630,13 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
   };
   const onDragMove = (e: ReactPointerEvent) => {
+    const move = desktopDrag.current;
+    if (move && panelRef.current && move.id === e.pointerId) {
+      const x = Math.max(move.left, Math.min(move.right, e.clientX - move.x));
+      const y = Math.max(move.top, Math.min(move.bottom, e.clientY - move.y));
+      panelRef.current.style.translate = `${x}px ${y}px`;
+      return;
+    }
     const d = drag.current;
     const panel = panelRef.current;
     if (!d || !panel) return;
@@ -620,6 +657,11 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     panel.style.transform = `translateY(${Math.max(0, d.offset + dy)}px)`;
   };
   const onDragEnd = () => {
+    if (desktopDrag.current) {
+      desktopDrag.current = null;
+      if (panelRef.current) delete panelRef.current.dataset.dragging;
+      return;
+    }
     const d = drag.current;
     drag.current = null;
     const panel = panelRef.current;
@@ -1149,7 +1191,11 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         </span>;
       })() : null}
       <div className="sv-panel__inner">
-        <div className="sv-head" onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
+        <div className="sv-head"
+          title={!compact && !immersive ? 'Arrastra para mover · Doble clic para volver al lateral' : undefined}
+          onDoubleClick={e => { if (!compact && !(e.target as Element).closest('button')) resetPosition(); }}
+          onLostPointerCapture={() => { if (desktopDrag.current) onDragEnd(); }}
+          onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
           {compact && !peek ? <button type="button" className="sv-handle" onClick={onHandleClick}
             aria-label={sheetSize === 'full' ? `Reducir ${ASSISTANT_NAME} a media altura` : `Ampliar ${ASSISTANT_NAME}`}
             title={sheetSize === 'full' ? 'Arrastra hacia abajo para reducir o cerrar' : 'Arrastra hacia arriba para ampliar'}><span aria-hidden="true" /></button> : null}

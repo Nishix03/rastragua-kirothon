@@ -127,8 +127,20 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const [view, setView] = useState<View>('queue');
   const [mapReady, setMapReady] = useState(false);
   useEffect(() => {
-    if (view === 'map') setMapReady(true);
-  }, [view]);
+    if (!tabbed || !loaded || mapReady) return;
+    if (view === 'map') { setMapReady(true); return; }
+    // Preparar la geometría y las texturas fuera del primer toque y de la entrada.
+    let idle = 0;
+    const prepare = () => setMapReady(true);
+    const timer = window.setTimeout(() => {
+      if (window.requestIdleCallback) idle = window.requestIdleCallback(prepare, { timeout: 1200 });
+      else prepare();
+    }, 650);
+    return () => {
+      window.clearTimeout(timer);
+      if (idle) window.cancelIdleCallback(idle);
+    };
+  }, [view, tabbed, loaded, mapReady]);
   const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ queue: null, map: null });
   const panelRefs = useRef<Record<View, HTMLDivElement | null>>({ queue: null, map: null });
   /** true cuando la ficha se muestra como hoja inferior (lo decide el CSS por ancho de la consola). */
@@ -449,7 +461,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     showView(VIEWS[(keys[event.key] + VIEWS.length) % VIEWS.length], true);
   };
   /** Atributos de cada vista: solo con el selector activo son paneles de pestaña y se ocultan. */
-  const panelProps = (v: View) => tabbed ? { role: 'tabpanel', id: panelId(v), 'aria-labelledby': tabId(v), hidden: view !== v } : {};
+  const panelProps = (v: View) => tabbed ? { role: 'tabpanel', id: panelId(v), 'aria-labelledby': tabId(v), hidden: view !== v, inert: view !== v } : {};
 
   // ── Contrato con el asistente (src/features/assistant/types.ts) ──
   const snapshot = useMemo<ConsoleSnapshot | null>(() => loaded ? {

@@ -249,8 +249,8 @@ function FieldMap({ parcels, selectedId, linkedId, scheduledIds, freshId, layers
   useEffect(() => {
     const element = wrapRef.current;
     if (!element || typeof IntersectionObserver === 'undefined') return;
-    // Un plano oculto (vista «Cola» del selector de móvil, display: none) no tiene caja y nunca cuenta como en vista:
-    // las fotos esperan a que se elija «Plano». Al entrar se mide en el mismo lote para pedir ya la resolución correcta.
+    // En móvil la caja se prepara durante la inactividad. Al intersectar solicita las fotos
+    // con el ancho definitivo. El CSS pausa el agua mientras la pestaña siga oculta.
     let visible = false;
     const sync = () => setLive(visible && !document.hidden);
     const observer = new IntersectionObserver(([entry]) => {

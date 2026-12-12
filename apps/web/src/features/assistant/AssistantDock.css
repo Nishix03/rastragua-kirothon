@@ -279,6 +279,15 @@
   position: relative;
 }
 
+.sv-panel:not(.is-sheet, .is-immersive) .sv-head {
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+
+.sv-panel[data-dragging] .sv-head { cursor: grabbing; }
+.sv-panel[data-dragging] { will-change: translate; }
+
 .sv-head>.sv-avatar {
   margin: -.35rem -.15rem -.4rem -.3rem;
 }

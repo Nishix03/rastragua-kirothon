@@ -1,0 +1,34 @@
+/* El gesto acompaña el turno. El nivel de audio sigue en el anillo. */
+@media (prefers-reduced-motion: no-preference) {
+  :is(.sv-vm__stage, .vr) .sv-avatar__float {
+    transform-origin: 50% 90%;
+    animation: var(--voz-gesto, none);
+  }
+  .vr[data-state='open'] { --voz-gesto: voz-despierta .5s ease-out; }
+  .vr[data-state='listen'], .sv-vm__stage[data-source='input'] {
+    --voz-gesto: voz-escucha 3.4s ease-in-out infinite;
+  }
+  .vr[data-state='think'], .sv-vm--thinking .sv-vm__stage {
+    --voz-gesto: voz-piensa 1.8s ease-in-out infinite;
+  }
+  .vr[data-state='talk'], .sv-vm__stage[data-source='output'] {
+    --voz-gesto: voz-responde 1.2s ease-in-out infinite;
+  }
+}
+@keyframes voz-despierta {
+  from { transform: scale(.88) translateY(6%); }
+  65% { transform: scale(1.03); }
+}
+@keyframes voz-escucha {
+  28%, 53% { transform: rotate(-6deg) scale(1.035); }
+  68% { transform: rotate(-4deg) translateY(2%); }
+}
+@keyframes voz-piensa {
+  35% { transform: translateY(-3%) rotate(5deg); }
+  71% { transform: translateY(-2%) rotate(-3deg); }
+}
+@keyframes voz-responde {
+  15%, 56% { transform: scale(1.025,.97); }
+  34% { transform: translateY(-3%) rotate(-2deg); }
+  76% { transform: translateY(-1.5%) rotate(2deg); }
+}

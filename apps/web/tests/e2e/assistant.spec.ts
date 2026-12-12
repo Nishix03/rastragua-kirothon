@@ -190,3 +190,27 @@ test('sin infracciones de accesibilidad con el panel abierto', async ({ page }) 
   const { violations } = await new AxeBuilder({ page }).include('.sv-root').analyze();
   expect(violations.map(v => `${v.id}: ${v.nodes.length}`)).toEqual([]);
 });
+
+test('el chat se arrastra por la cabecera, permanece visible y vuelve al lateral', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'En móvil se arrastra la hoja verticalmente.');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const dialog = await openSurco(page);
+  const name = dialog.locator('.sv-head__name');
+  const original = (await dialog.boundingBox())!;
+  const move = async (x: number, y: number) => {
+    await name.hover();
+    await page.mouse.down();
+    await page.mouse.move(x, y, { steps: 5 });
+    await page.mouse.up();
+  };
+  await move(2, 2);
+  const moved = (await dialog.boundingBox())!;
+  expect(moved.x).toBeLessThan(original.x - 150);
+  expect(moved.x).toBeGreaterThanOrEqual(0);
+  expect(moved.y).toBeGreaterThanOrEqual(0);
+  await name.dblclick();
+  await expect.poll(async () => (await dialog.boundingBox())?.x).toBe(original.x);
+  await dialog.getByRole('textbox', { name: 'Escribe a Surco' }).fill('Hola');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
