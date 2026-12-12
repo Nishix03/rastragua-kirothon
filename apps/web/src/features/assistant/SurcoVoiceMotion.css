@@ -32,3 +32,21 @@
   34% { transform: translateY(-3%) rotate(-2deg); }
   76% { transform: translateY(-1.5%) rotate(2deg); }
 }
+
+/* Cambios discretos entre las dos poses de cada turno, sin interpolar el atlas. */
+@media (prefers-reduced-motion: no-preference) {
+  .sv-avatar:not(.motion-off) .sv-sprite[data-sheet='voz'][data-frame='1'] img {
+    animation: voz-asiente 3.4s step-end infinite;
+  }
+  .sv-avatar:not(.motion-off) .sv-sprite[data-sheet='voz'][data-frame='4'] img {
+    animation: voz-enfatiza 2.4s step-end infinite;
+  }
+}
+@keyframes voz-asiente {
+  0%, 70%, 100% { transform: translate(-33.333333%, 0); }
+  62% { transform: translate(-66.666667%, 0); }
+}
+@keyframes voz-enfatiza {
+  0%, 77%, 100% { transform: translate(-33.333333%, -50%); }
+  54% { transform: translate(-66.666667%, -50%); }
+}

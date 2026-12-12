@@ -56,7 +56,8 @@ function usePrefersReduced() {
   return reduced;
 }
 
-export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interactive = false, blink = true }: {
+export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interactive = false, blink = true, sheet, frame = 0 }: {
+  sheet?: 'guia' | 'voz'; frame?: number;
   mood?: AvatarMood; size?: number; className?: string;
   /** Parallax con el puntero (solo escritorio con puntero fino y sin reduced-motion). */
   interactive?: boolean;
@@ -65,6 +66,8 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
   const reduced = usePrefersReduced();
   const [status, setStatus] = useState(assetsStatus);
   const [loaded, setLoaded] = useState<Set<AssetKey>>(() => new Set<AssetKey>(['idle']));
+  const [readySheet, setReadySheet] = useState<typeof sheet>();
+  const illustrated = sheet && readySheet === sheet;
   const [blinking, setBlinking] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
   const bodyRef = useRef<HTMLSpanElement>(null);
@@ -117,7 +120,7 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
 
   // Parpadeo por fundido cruzado cada 3-6 s, solo en reposo.
   useEffect(() => {
-    if (!visible || !blink || reduced || mood !== 'idle' || status !== 'ok') return;
+    if (illustrated || !visible || !blink || reduced || mood !== 'idle' || status !== 'ok') return;
     let timer = 0; let off = 0;
     const schedule = () => {
       timer = window.setTimeout(() => {
@@ -128,7 +131,7 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
     };
     schedule();
     return () => { window.clearTimeout(timer); window.clearTimeout(off); setBlinking(false); };
-  }, [visible, blink, reduced, mood, status]);
+  }, [illustrated, visible, blink, reduced, mood, status]);
 
   // Parallax con el puntero: rotación de pocos grados y brillo especular desplazado.
   useEffect(() => {
@@ -162,14 +165,19 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
     <span ref={bodyRef} className="sv-avatar__body-wrap">
       <span className="sv-avatar__float">
         <span className="sv-avatar__tilt">
-          {status !== 'ok' ? <FallbackPin /> : null}
-          {useImages ? keys.map(k => <img key={k} className={`sv-avatar__img${k === shown ? ' is-shown' : ''}`} src={AVATAR_ASSETS[k].src} srcSet={AVATAR_ASSETS[k].srcSet} sizes={`${size}px`} alt=""
+          {!illustrated && status !== 'ok' ? <FallbackPin /> : null}
+          {sheet && <span className="sv-sprite" data-sheet={sheet} data-frame={frame} hidden={!illustrated}>
+            <img key={sheet} src={`/assistant/surco-${sheet}.webp`} width={sheet === 'guia' ? 648 : 900} height={sheet === 'guia' ? 432 : 600} alt="" draggable={false}
+              decoding="async" onLoad={() => setReadySheet(sheet)} onError={() => setReadySheet(undefined)}
+              style={{ transform: `translate(${-(frame % 3) * 100 / 3}%, ${-Math.floor(frame / 3) * 50}%)` }} />
+          </span>}
+          {!illustrated && useImages ? keys.map(k => <img key={k} className={`sv-avatar__img${k === shown ? ' is-shown' : ''}`} src={AVATAR_ASSETS[k].src} srcSet={AVATAR_ASSETS[k].srcSet} sizes={`${size}px`} alt=""
             width={size} height={size} draggable={false}
             decoding={k === 'idle' ? 'sync' : 'async'} loading={k === 'idle' ? 'eager' : 'lazy'}
             fetchPriority={k === 'idle' ? 'high' : 'low'} data-idle={k === 'idle' ? '' : undefined} data-art={k}
             onLoad={k === 'idle' ? () => setAssetsStatus('ok') : undefined}
             onError={k === 'idle' ? () => setAssetsStatus('missing') : undefined} />) : null}
-          <span className="sv-avatar__gloss" />
+          {!illustrated && <span className="sv-avatar__gloss" />}
         </span>
       </span>
     </span>

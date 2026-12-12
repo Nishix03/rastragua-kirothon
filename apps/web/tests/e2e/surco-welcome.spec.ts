@@ -88,6 +88,9 @@ test('la guía abre tras la intro con velo, deja ver solo la región de cada pas
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText(`Paso ${i + 1} de 6`)).toBeVisible();
     await expect(page.locator('.tour-overlay [aria-live="polite"]')).toContainText(`Paso ${i + 1} de 6`);
+    const pose = guide(page).locator('.sv-sprite[data-sheet="guia"]');
+    await expect(pose).toBeVisible();
+    await expect(pose).toHaveAttribute('data-frame', String(i));
     if (isCompact(page)) {
       await expect(page.locator('.pc-panel--map')).toBeVisible({ visible: step.region === '.pc-map' });
     }
@@ -217,4 +220,13 @@ test('la guía bloquea la página con rueda, teclado y gesto táctil y la libera
   await expect(page.locator('html')).not.toHaveCSS('overflow-y', 'hidden');
   await page.mouse.wheel(0, 380);
   await expect.poll(y).not.toBe(start);
+});
+
+test('si falta la hoja de ilustraciones, la guía conserva el avatar original', async ({ page }) => {
+  await page.route('**/assistant/surco-guia.webp', route => route.abort());
+  await toConsole(page);
+  await expect(guide(page).locator('.sv-avatar__img.is-shown')).toBeVisible();
+  await expect(guide(page).locator('.sv-sprite')).toBeHidden();
+  await page.getByRole('button', { name: 'Siguiente' }).click();
+  await expect(guide(page).locator('.sv-avatar__img.is-shown')).toBeVisible();
 });

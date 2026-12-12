@@ -338,7 +338,7 @@ export default function TourGuide({ step, index, total, host, onBack, onNext, on
           </g> : null}
         </svg>
         <div className="tg-avatar" data-step={step.id} data-side={place.side} style={moveAvatar} aria-hidden="true">
-          <SurcoAvatar mood={moodForStep(index, total)} size={avatarSize} blink={false} />
+          <SurcoAvatar sheet="guia" frame={index} mood={moodForStep(index, total)} size={avatarSize} blink={false} />
         </div>
         <section ref={bubbleRef} className="tg-bubble" role="dialog" aria-labelledby={titleId} aria-describedby={textId}
           data-side={place.side} data-has-hole={hole ? '' : undefined}
