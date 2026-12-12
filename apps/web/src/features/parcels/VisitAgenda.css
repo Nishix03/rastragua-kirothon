@@ -133,6 +133,17 @@ body:has(.ag-dialog[open]) { overflow: hidden; }
 }
 
 .pc-report-mini { display:none; }
+/* El recuento del botón se mantiene para lectores de pantalla cuando no cabe en la fila. */
+@media (max-width: 47.99rem) {
+  .pc-quick:has(.ag-bar[data-has-visit=false]) .pc-report-fold__meta[data-count] {
+    display:block; position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+  }
+}
+@media (max-width: 22.5rem) {
+  .pc-report-fold__meta[data-count] {
+    display:block; position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+  }
+}
 @media(max-width: 24rem) {
   .pc-quick:has(.ag-bar[data-has-visit=false]) .pc-report-full {
     position:absolute; clip-path:inset(50%); width:1px; height:1px; overflow:hidden;

@@ -78,3 +78,34 @@ test('sin pronóstico se dice en texto y se puede reintentar', async ({page})=>{
   await expect(page.locator('#rain-percent')).toHaveText('—');
   await expect(page.locator('#rain-when')).toContainText('Actualizar');
 });
+
+test('volver a Chiclayo prevalece aunque siga cargando el pronóstico del GPS',async({page,context})=>{
+  await page.addInitScript(()=>{
+    localStorage.setItem('rastragua.surco.tour','done');
+    if (!localStorage.getItem('rastragua.rain.gps')) localStorage.setItem('rastragua.rain.gps','on');
+  });
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({latitude:-6.70,longitude:-79.91});
+  let release!: () => void;
+  const delay=new Promise<void>(resolve=>{release=resolve;});
+  await page.route('https://api.open-meteo.com/**',async route=>{
+    const lat=Number(new URL(route.request().url()).searchParams.get('latitude'));
+    if (lat===-6.70) await delay;
+    return route.fulfill({json:{hourly:{
+      time:Array.from({length:7},(_,i)=>3600*(i+Math.floor(Date.now()/3600000))),
+      precipitation_probability:Array(7).fill(lat===-6.70?95:30),
+    }}});
+  });
+  await page.goto('/#consola');
+  await expect(page.locator('#rain-place')).toHaveText('Lambayeque');
+  await page.locator('#rain-open').click();
+  try {
+    await page.locator('#rain-reset').click({timeout:4000});
+    await expect(page.locator('#rain-place')).toHaveText('Chiclayo',{timeout:3000});
+  } finally { release(); }
+  await expect(page.locator('#rain-percent')).toHaveText('30%');
+  expect(await page.evaluate(()=>localStorage.getItem('rastragua.rain.gps'))).toBe('off');
+  await page.reload();
+  await expect(page.locator('#rain-place')).toHaveText('Chiclayo');
+  await expect(page.locator('#rain-optin')).toBeHidden();
+});

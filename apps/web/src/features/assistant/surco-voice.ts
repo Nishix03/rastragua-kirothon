@@ -207,6 +207,8 @@ export function useSurcoMicrophone(api: SurcoApi | null, onTranscript: (text: st
 type Playback = { id: string; controller: AbortController; audio?: HTMLAudioElement; url?: string };
 type PlaybackState = { id: string; phase: 'loading' | 'playing' | 'ready' | 'error'; note?: string };
 
+export type PlaybackSource = SurcoSpeech | { text: string; projectQuestion: string };
+
 export function useSurcoPlayback(api: SurcoApi | null) {
   const [state, setState] = useState<PlaybackState | null>(null);
   const current = useRef<Playback | null>(null);
@@ -240,7 +242,7 @@ export function useSurcoPlayback(api: SurcoApi | null) {
     }
   }
 
-  async function toggle(id: string, voice: SurcoSpeech) {
+  async function toggle(id: string, voice: PlaybackSource) {
     if (!api) return;
     const active = current.current;
     if (active?.id === id) {
@@ -256,6 +258,17 @@ export function useSurcoPlayback(api: SurcoApi | null) {
     current.current = clip;
     setState({ id, phase: 'loading', note: 'Preparando el audio…' });
     try {
+      if ('projectQuestion' in voice) {
+        // Una respuesta local solo se puede leer si Lambda firma el mismo texto.
+        const signed = await api.chat(voice.projectQuestion, clip.controller.signal);
+        if (current.current !== clip) return;
+        if (!signed.projectInfo || !signed.speechToken || signed.text !== voice.text) {
+          release();
+          setState({ id, phase: 'error', note: 'No se pudo verificar la lectura. Vuelve a preguntar a Surco.' });
+          return;
+        }
+        voice = { text: signed.text, speechToken: signed.speechToken };
+      }
       const blob = await api.speech(voice, clip.controller.signal);
       if (current.current !== clip) return;
       clip.url = URL.createObjectURL(blob);

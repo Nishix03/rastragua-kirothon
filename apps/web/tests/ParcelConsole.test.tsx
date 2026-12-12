@@ -270,7 +270,7 @@ it('lleva en la cabecera el recuento compacto y pliega el reporte del agricultor
   expect(count).toHaveTextContent(`0/${scenario.parcels.length} programadas`);
   expect(count).toHaveTextContent(`0 de ${scenario.parcels.length} parcelas programadas`);
   // La invitación sigue en el DOM (en escritorio se ve completa); la fila la abre y la cierra.
-  const toggle = screen.getByRole('button', { name: /^Reporte del agricultor/ });
+  const toggle = screen.getByRole('button', { name: /^Reporte(?: QR)? del agricultor/ });
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
   const body = document.getElementById(toggle.getAttribute('aria-controls')!)!;
   expect(within(body).getByRole('heading', { name: 'El agricultor reporta su parcela desde el celular' })).toBeInTheDocument();

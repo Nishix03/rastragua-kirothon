@@ -35,6 +35,11 @@ let revision = 0;
 let lastCheck = 0;
 let enabled = false;
 let pending = false;
+let gpsRequest = 0;
+const resetZone = byId('reset') as HTMLButtonElement;
+function setPending(value: boolean) {
+  pending = resetZone.disabled = value;
+}
 
 function expand(show: boolean) {
   details.hidden = !show;
@@ -112,7 +117,7 @@ function preference(value: string) {
 byId('skip').onclick = () => preference('off');
 async function change(point:Point, reset=false, automatic=false) {
   if (pending) return;
-  pending = true;
+  setPending(true);
   try {
     if (enabled && (zone.lat !== point.lat || zone.lon !== point.lon)) {
       const sub = await (await manager()).getSubscription();
@@ -126,27 +131,36 @@ async function change(point:Point, reset=false, automatic=false) {
       note.textContent = enabled ? 'Zona de avisos actualizada.' : 'Zona actualizada. Puedes activar los avisos de lluvia.';
       expand(true);
     }
-    await refresh();
+    // refresh descarta las respuestas anteriores mediante revision. No bloquea los controles.
+    void refresh();
   } catch { note.textContent = 'No se pudo cambiar la zona. Intenta de nuevo.'; }
-  finally { pending = false; }
+  finally { setPending(false); }
 }
 function locateUser(automatic = false) {
   if (pending || gps.disabled) return;
   if (!navigator.geolocation) { note.textContent='Tu navegador no permite ubicación. Se conserva la zona actual.'; return; }
+  const request = ++gpsRequest;
   gps.disabled = locate.disabled = true;
   if (!automatic) note.textContent='Buscando tu zona aproximada…';
   navigator.geolocation.getCurrentPosition(({coords})=>{
+    if (request !== gpsRequest) return;
     gps.disabled = locate.disabled = false;
     const point=location({lat:coords.latitude,lon:coords.longitude});
     if (point) void change(point, false, automatic);
   },(error)=>{
+    if (request !== gpsRequest) return;
     gps.disabled = locate.disabled = false;
     if (error.code === 1) preference('off');
     note.textContent='Ubicación no disponible. Se conserva la zona actual.';
   },{enableHighAccuracy:false,maximumAge:300000,timeout:12000});
 }
 gps.onclick = locate.onclick = () => locateUser();
-byId('reset').onclick=()=>void change(chiclayo,true);
+resetZone.onclick=()=>{
+  // Si el GPS tarda en responder, prevalece la elección manual de la zona.
+  gpsRequest++;
+  gps.disabled = locate.disabled = false;
+  void change(chiclayo,true);
+};
 byId('map').onclick=()=>{
   if (frame.firstChild) {frame.replaceChildren();return}
   const {lat,lon}=zone;
@@ -159,7 +173,8 @@ byId('map').onclick=()=>{
 notify.onclick=async()=>{
   if (pending || gps.disabled) return;
   if (!pushCapable()) {note.textContent='Instala la app en la pantalla de inicio y ábrela en un navegador compatible.';return}
-  pending = notify.disabled = true;
+  setPending(true);
+  notify.disabled = true;
   try {
     if (enabled) {
       const sub = await (await manager()).getSubscription();
@@ -181,11 +196,12 @@ notify.onclick=async()=>{
       note.textContent='Avisos activos desde el 50 % de probabilidad de lluvia.';
     }
   } catch {note.textContent='No se pudo completar el cambio. Comprueba tu conexión y los permisos.';}
-  finally {notify.disabled = pending = false;}
+  finally {notify.disabled = false; setPending(false);}
 };
 test.onclick=async()=>{
   if (pending) return;
-  pending = test.disabled = true;
+  setPending(true);
+  test.disabled = true;
   try {
     const sub = await (await manager()).getSubscription();
     if (!sub) throw new NoticeError(410);
@@ -208,10 +224,11 @@ test.onclick=async()=>{
       await (await manager()).getSubscription().then(s=>s?.unsubscribe()).catch(()=>{});
     }
     note.textContent='No se pudo enviar la prueba. Revisa los permisos y vuelve a activar los avisos.';
-  } finally {test.disabled = pending = false;}
+  } finally {test.disabled = false; setPending(false);}
 };
 
 async function restore() {
+  const previousRequest = gpsRequest;
   let selected: string | null = null;
   try { selected = localStorage.getItem(choice); } catch { /* pedir la elección en esta sesión */ }
   if (pushCapable() && Notification.permission === 'granted') {
@@ -229,6 +246,7 @@ async function restore() {
   // Solo se vuelve a consultar automáticamente si ya aceptó en la web y el sistema mantiene el permiso.
   if (selected === 'on' && navigator.permissions) {
     const geo = await navigator.permissions.query({name:'geolocation'}).catch(()=>undefined);
+    if (previousRequest !== gpsRequest) return;
     if (geo?.state === 'granted') { locateUser(true); return; }
     selected = null;
   }
