@@ -5,7 +5,7 @@ import scenario from '@contracts/scenario.example.json';
 import FarmerReport from '../src/features/parcels/FarmerReport';
 import ParcelConsole from '../src/features/parcels/ParcelConsole';
 import FieldReportInvite, { refreshMessage } from '../src/features/parcels/FieldReportInvite';
-import { getSessionId } from '../src/lib/parcel-api';
+import { LIVE_DEMO_SESSION } from '../src/lib/parcel-api';
 import type { Observations, Parcel, Priority, Reason, Scenario } from '../src/lib/types';
 
 /*
@@ -66,7 +66,7 @@ describe('reporte del agricultor en modo live', () => {
   it('el enlace de la consola lleva su sesión y el formulario escribe en esa misma sesión y API', async () => {
     const user = userEvent.setup();
     const { calls } = fakeBackend();
-    const session = getSessionId();
+    const session = LIVE_DEMO_SESSION;
     const view = render(<ParcelConsole mode="live" apiBaseUrl={BASE} />);
     const link = await screen.findByRole('link', { name: /Abrir el formulario de reporte/ });
     const href = new URL(link.getAttribute('href')!);
@@ -95,7 +95,7 @@ describe('reporte del agricultor en modo live', () => {
 
   it('la consola vuelve a consultar el escenario al recuperar el foco, sin recargar', async () => {
     const { fetcher } = fakeBackend();
-    const session = getSessionId();
+    const session = LIVE_DEMO_SESSION;
     render(<ParcelConsole mode="live" apiBaseUrl={BASE} />);
     await screen.findByRole('heading', { name: scenario.name });
     expect(queueOrder()).toEqual(['Parcela 01', 'Parcela 02', 'Parcela 03']);

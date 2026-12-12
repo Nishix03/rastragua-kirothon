@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
-import { asApiError, createFixtureApi, createLiveApi, getSessionId, type ParcelApi } from '../../lib/parcel-api';
+import { asApiError, createFixtureApi, createLiveApi, getSessionId, LIVE_DEMO_SESSION, type ParcelApi } from '../../lib/parcel-api';
 import { type ApiError, type Inspection, type Parcel, type Scenario } from '../../lib/types';
 import { BRAND_MARK_READY, BrandMark, BrandSymbol } from './BrandMark';
 import { type SignalKey, formatTime, inspectionsLabel, plotCode, priorityLabel, priorityShort, reasonLabel, ruleFor, signalDefs } from './copy';
@@ -227,7 +227,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     async function load() {
       try {
         const api = mode === 'fixture' ? createFixtureApi() : createLiveApi(apiBaseUrl);
-        const sessionId = getSessionId();
+        const sessionId = mode === 'live' ? LIVE_DEMO_SESSION : getSessionId();
         const [scenario, inspections] = await Promise.all([api.getScenario(sessionId), api.getInspections(sessionId)]);
         if (active) {
           setLoaded({ scenario: scenario.data, inspections: inspections.data, api, sessionId });
@@ -246,6 +246,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   useEffect(() => {
     if (settled) window.dispatchEvent(new Event('rastragua:ready'));
   }, [settled]);
+  const inspectionRevision = useRef(0);
   const scenarioRef = useRef<Scenario | null>(null);
   scenarioRef.current = loaded?.scenario ?? null;
   // Misma consulta para el sondeo, la vuelta a la pestaña y el botón «Actualizar la cola» de la tarjeta de reporte.
@@ -257,7 +258,18 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       if (busy || submitting.current) return 'busy';
       busy = true;
       try {
-        const next = (await loadedApi.getScenario(loadedSession)).data;
+        // No sobrescribir una confirmación local si el sondeo empezó antes del PUT.
+        const revision = inspectionRevision.current;
+        const [scenario, visits] = await Promise.all([
+          loadedApi.getScenario(loadedSession),
+          mode === 'live' ? loadedApi.getInspections(loadedSession).catch(() => null) : null,
+        ]);
+        if (visits && revision === inspectionRevision.current && !submitting.current) {
+          setLoaded(state => state && state.api === loadedApi &&
+            JSON.stringify(state.inspections) !== JSON.stringify(visits.data)
+            ? { ...state, inspections: visits.data } : state);
+        }
+        const next = scenario.data;
         const current = scenarioRef.current;
         if (!current || JSON.stringify(current) === JSON.stringify(next)) return 'same';
         const before = new Map(current.parcels.map(p => [p.id, p.reportedAt]));
@@ -285,7 +297,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       window.removeEventListener('focus', onVisible);
       refreshRef.current = async () => 'busy';
     };
-  }, [loadedApi, loadedSession]);
+  }, [loadedApi, loadedSession, mode]);
 
   async function schedule(parcelId: string): Promise<ScheduleOutcome> {
     if (!loaded) return { ok: false, message: 'El escenario todavía no está cargado.' };
@@ -299,6 +311,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     setConfirmedId(null);
     setFailure(null);
     try {
+      inspectionRevision.current += 1;
       const result = await loaded.api.scheduleInspection(loaded.sessionId, parcelId);
       if (currentGeneration === generation.current) {
         setLoaded(current => current ? {
@@ -500,7 +513,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
           <span className="pc-views__meta" aria-hidden="true">{v === 'queue' ? parcels.length : plotCode(selected, selectedIndex)}</span>
         </button>)}
       </div> : null}
-      <p className="pc-lead">Revisa las señales de cada parcela y programa la siguiente inspección.</p>
+      <p className="pc-lead">{mode === 'live' ? 'Demo pública. Todas las pantallas comparten reportes e inspecciones.' : 'Revisa las señales de cada parcela y programa la siguiente inspección.'}</p>
       <aside className="pc-header-aside" aria-label="Resumen de la sesión">
         {loaded && parcels.length ? <>
           <p className="pc-progress"><span className="pc-progress__num">{scheduledCount2}</span> de {parcels.length} {parcels.length === 1 ? 'parcela programada' : 'parcelas programadas'}</p>

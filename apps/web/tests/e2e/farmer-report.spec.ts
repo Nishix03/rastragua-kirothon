@@ -14,7 +14,7 @@ const scenario = JSON.parse(readFileSync(fileURLToPath(new URL('../../../../cont
   La API live se simula con context.route: un backend en memoria, compartido por los contextos, que guarda el último
   reporte por sesión y parcela y devuelve el escenario de la sesión con la prioridad recalculada y reordenado.
   Contexto A: la consola del coordinador. Contexto B: el agricultor abre el enlace de la invitación (?s=<sesión de A>).
-  Contexto C: otra consola, con otra sesión, que no debe ver el reporte.
+  Contexto C: otra consola independiente que también recibe el reporte.
 
   Necesita un build live (PUBLIC_DATA_MODE=live y cualquier PUBLIC_API_BASE_URL, p. ej. https://api.rastragua.test):
   en el build fixture los datos viven en el localStorage de cada navegador y la prueba se salta sola.
@@ -91,7 +91,7 @@ async function prepare(context: BrowserContext) {
 async function openConsole(page: Page) {
   await page.goto('/#consola');
   await expect(page.getByRole('heading', { name: scenario.name })).toBeVisible();
-  const live = page.getByText('Escenario simulado · conectado a la API');
+  const live = page.getByText('API conectada');
   if (!(await live.count())) test.skip(true, 'Build fixture: los reportes viven en el localStorage de cada navegador. Compila con PUBLIC_DATA_MODE=live.');
   // En pantalla pequeña la cola vive tras la pestaña «Cola» del selector: se elige antes de localizarla.
   const colaTab = page.getByRole('tablist', { name: 'Vista de la consola' }).getByRole('tab', { name: 'Cola' });
@@ -103,7 +103,7 @@ async function openConsole(page: Page) {
 const order = (queue: ReturnType<Page['getByRole']>) =>
   queue.getByRole('button', { name: /^Parcela \d+/ }).evaluateAll(els => els.map(el => el.textContent?.match(/Parcela \d+/)?.[0] ?? ''));
 
-test('el agricultor reporta desde otro navegador y la consola de esa sesión se reordena; otra sesión queda aislada', async ({ browser, baseURL, viewport }) => {
+test('dos consolas independientes se actualizan con el reporte de un tercer navegador', async ({ browser, baseURL, viewport }) => {
   const api = mockApi();
   const options = { baseURL, viewport };
   const [coordinator, farmer, other] = await Promise.all([browser.newContext(options), browser.newContext(options), browser.newContext(options)]);
@@ -114,8 +114,9 @@ test('el agricultor reporta desde otro navegador y la consola de esa sesión se 
     const consolePage = await coordinator.newPage();
     const queue = await openConsole(consolePage);
     await expect.poll(() => order(queue)).toEqual(['Parcela 01', 'Parcela 02', 'Parcela 03']);
-    const session = await consolePage.evaluate(() => localStorage.getItem('rastragua.sessionId'));
-    expect(session).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    const otherPage = await other.newPage();
+    const otherQueue = await openConsole(otherPage);
+    await expect.poll(() => order(otherQueue)).toEqual(['Parcela 01', 'Parcela 02', 'Parcela 03']);
 
     // En pantalla pequeña la invitación está plegada tras «Reporte del agricultor».
     const fold = consolePage.getByRole('button', { name: /^Reporte(?: QR)? del agricultor/ });
@@ -125,7 +126,8 @@ test('el agricultor reporta desde otro navegador y la consola de esa sesión se 
     const link = new URL(href!);
     expect(link.origin).toBe(new URL(consolePage.url()).origin);
     expect(link.pathname).toBe('/reportar/');
-    expect(link.searchParams.get('s')).toBe(session);
+    const session = link.searchParams.get('s');
+    expect(session).toBeTruthy();
 
     // B · el agricultor, en otro navegador, abre el enlace y reporta la Parcela 03.
     const farmerPage = await farmer.newPage();
@@ -161,13 +163,10 @@ test('el agricultor reporta desde otro navegador y la consola de esa sesión se 
     await expect(detail.getByText('Agua acumulada en la parcela')).toBeAttached();
     await expect(detail.getByText('agua hace más de 2 días · casi toda afectada · canal o dren desbordado o roto')).toBeAttached();
 
-    // C · otra sesión: mismo escenario inicial, sin el reporte de A.
-    const otherPage = await other.newPage();
-    const otherQueue = await openConsole(otherPage);
-    const otherSession = await otherPage.evaluate(() => localStorage.getItem('rastragua.sessionId'));
-    expect(otherSession).not.toBe(session);
-    await expect.poll(() => order(otherQueue)).toEqual(['Parcela 01', 'Parcela 02', 'Parcela 03']);
-    await expect(otherQueue.getByRole('button', { name: /^Parcela 03/ })).not.toContainText('Reportada');
+    // C · sin clics ni recarga, el sondeo trae el mismo reporte.
+    await expect.poll(() => order(otherQueue)).toEqual(['Parcela 03', 'Parcela 01', 'Parcela 02']);
+    await expect(otherQueue.getByRole('button', { name: /^Parcela 03/ })).toContainText('Reportada');
+    await expect(farmerPage.getByRole('link', { name: 'Ver la consola de parcelas' })).toHaveAttribute('href', '/#consola');
     expect(api.calls.filter(c => c.startsWith('PUT')).every(c => c.includes(`/sessions/${session}/`))).toBe(true);
   } finally {
     await Promise.all([coordinator.close(), farmer.close(), other.close()]);

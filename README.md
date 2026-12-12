@@ -18,7 +18,7 @@ Con el reporte de María, **la parcela 03 pasa del tercer al primer lugar**. El 
 
 ## Del QR a la primera visita
 
-Usa una computadora y un teléfono con conexión a internet. Para reproducir el ejemplo, empieza en un perfil de navegador nuevo con cero inspecciones.
+Usa una computadora y un teléfono con conexión a internet. Todas las [consolas públicas](https://main.d1w78scu5l2kjd.amplifyapp.com/#consola) comparten una cola. El ejemplo supone que nadie ha reportado ni programado aún. Comprueba el estado antes de empezar.
 
 | Paso | Quién y qué hace | Qué se ve |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ Usa una computadora y un teléfono con conexión a internet. Para reproducir el 
 
 **Para presentar en equipo**, Iván cuenta el caso, Álvaro acerca el QR de esa sesión y Piero mantiene la cola visible en la pantalla grande. Si nadie escanea, Álvaro puede enviar el mismo ejemplo. Reserva la 03 para un solo envío. El último reporte de cada parcela sustituye al anterior.
 
-**Si el aviso no aparece**, comprueba que el teléfono confirmó el envío y que usó el enlace de la consola. La portada abierta en otro navegador puede crear una sesión diferente. La consola visible consulta los cambios cada cuatro segundos. Tras dos ciclos, pulsa **Actualizar la cola**. Si el reporte sigue pendiente en el teléfono, revisa la conexión antes de repetirlo.
+**Si el aviso no aparece**, comprueba que el teléfono confirmó el envío y que usó el enlace de la consola. Recarga las pestañas abiertas antes de la actualización. En el teléfono pulsa **Ver la consola de parcelas** al terminar el reporte. La consola visible consulta los cambios cada cuatro segundos. Tras dos ciclos, pulsa **Actualizar la cola**. Si el reporte sigue pendiente en el teléfono, revisa la conexión antes de repetirlo.
 
 Desde la consola puedes **Descargar padrón preliminar (CSV)** para revisar las parcelas reportadas con la Agencia Agraria. El archivo requiere validación antes de cualquier uso oficial.
 
@@ -85,7 +85,7 @@ Dentro del mismo nivel, la [regla de desempate](services/api/src/domain/catalog.
 
 ## Datos de la demostración
 
-- **Sesión compartida.** Usa nombres ficticios. Quien tenga el QR puede enviar reportes a la sesión y ver información compartida. Los reportes y las inspecciones duran 24 horas. Para repetir desde cero, abre un perfil limpio y comparte su nuevo QR.
+- **Sesión compartida.** Usa nombres ficticios. Cualquier visitante puede consultar o modificar la demo pública. El nombre ficticio y el ID del reporte son visibles. Los reportes y las inspecciones duran 24 horas. Cambiar de navegador no reinicia la cola. El formulario publicado usa la sala común incluso con enlaces de reporte antiguos. La agenda y el historial de Surco siguen asociados al cliente.
 - **Agenda.** Las fechas se conservan hasta 24 horas después de la última visita. El QR del reporte no transfiere la agenda personal.
 - **Conversación.** Cuando la memoria de Surco está activa, el chat indica una retención de texto de siete días. Evita incluir información personal o credenciales.
 - **Avisos de lluvia.** Si los activas, el servicio guarda la zona aproximada con precisión de 0,01° y la suscripción por 90 días renovables.
@@ -174,7 +174,7 @@ npm run test:e2e
 
 | Evidencia | Qué permite comprobar |
 | --- | --- |
-| [Especificación de Kiro, requisito 1.10](.kiro/specs/rastragua-mvp/requirements.md) y [prueba de consola](apps/web/tests/e2e/parcel-console.spec.ts) | Al recargar la misma sesión se conserva la inspección. Una segunda sesión permanece aislada. |
+| [Especificación de Kiro, requisito 1.10](.kiro/specs/rastragua-mvp/requirements.md) y [prueba de consola](apps/web/tests/e2e/parcel-console.spec.ts) | Al recargar la misma sesión se conserva la inspección. En modo local cada perfil conserva su propia sesión. En modo conectado, la [prueba entre navegadores](apps/web/tests/e2e/farmer-report.spec.ts) comprueba la cola compartida. |
 | [Verificador público preparado con Kiro IDE](ops/acceptance/verify-public-release.ps1) y [entrega de operaciones](ops/acceptance/ENTREGA.md) | Ocho controles de lectura sobre la web, la salud de la API, el origen permitido, el identificador de solicitud y el escenario simulado. |
 | [Formulario](apps/web/tests/field-report.test.tsx) y [aceptación de API](services/api/test/acceptance/) | Validación del reporte y comportamiento del escenario. |
 | [Herramientas de Surco](services/surco-runtime/test/tools.test.mjs), [chat y aprobación](apps/web/tests/e2e/live-inline.spec.ts) y [voz](apps/web/tests/e2e/voice-mode.spec.ts) | Acciones estructuradas, confirmación por parcela y controles de conversación. |
