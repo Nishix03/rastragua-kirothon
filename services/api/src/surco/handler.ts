@@ -1,3 +1,4 @@
+import { conversation, weather } from "./context";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import type {
@@ -265,20 +266,27 @@ export function createSurcoHandler(deps: SurcoDependencies) {
         await takeQuota();
         const runtimeSessionId = createHash("sha256").update(JSON.stringify([caller.id, sessionId ?? null])).digest("hex");
         const keyPromise = deps.hasSpeechVoice() ? deps.getVoiceKey().catch(() => undefined) : undefined;
-        const context = sessionId
-          ? await deps.readContext(sessionId)
-          : { scenario: buildSessionScenario([]), inspections: [] };
+        const memory = conversation(runtimeSessionId);
+        const [context, stored, forecast] = await Promise.all([
+          sessionId ? deps.readContext(sessionId) : { scenario: buildSessionScenario([]), inspections: [] },
+          history.length < 6 ? memory.recall() : [],
+          weather(message, history),
+        ]);
+        const turns = stored.length > history.length ? stored : history;
         const selectedId = body.selectedId;
         const selection = typeof selectedId === "string" && /^p0[1-3]$/.test(selectedId)
           ? { ...context, selectedId } : context;
-        const response = plainText(await deps.invokeRuntime(runtimeSessionId, message, selection, history));
+        const enriched = forecast ? { ...selection, weather: forecast } : selection;
+        const response = plainText(await deps.invokeRuntime(runtimeSessionId, message, enriched, turns));
         const text = route.demo && response.length > maxSpeechText
           ? response.slice(0, maxSpeechText - 1).replace(/\s+\S*$/, "").trimEnd() + "…"
           : response;
         if (!text || text.length > MAX_CHAT_ANSWER) throw new Error("Respuesta de Surco fuera del límite");
         const key = text.length <= maxSpeechText ? await keyPromise : undefined;
         const speechToken = key ? issueSpeechToken(key, caller.id, text, deps.now()) : undefined;
-        return json(200, { text, speechToken });
+        const saved = await memory.save(message, text);
+        return json(200, { text, speechToken, ...(saved ? { memory: true, recalled: stored.length } : {}),
+          ...(forecast?.current ? { weatherAt: forecast.current.time } : {}) });
       }
 
       if (route.kind === "transcribe") {

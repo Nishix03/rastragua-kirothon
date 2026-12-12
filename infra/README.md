@@ -75,3 +75,13 @@ npm exec -- cdk synth Rastragua --no-lookups -c whatsapp=true -c whatsappProvide
 La integración usa Graph API `v26.0` por defecto. `whatsappMetaApiVersion` permite fijar otra versión vigente. Para AWS End User Messaging Social, usa `whatsappProvider=aws` y `whatsappPhoneNumberArn` en lugar del secreto del remitente Meta. Este proveedor exige acceso a AWS End User Messaging Social. [Configurar un remitente de AWS](https://docs.aws.amazon.com/end-user-messaging/latest/userguide/whatsapp-send-outbound.html)
 
 La tabla de entregas conserva el estado por evento y destinatario para deduplicar reintentos. Los registros guardados en Rastragua siguen disponibles si WhatsApp falla. Un ID de mensaje confirma que el proveedor aceptó el envío. La confirmación de entrega al dispositivo llega por el evento de estado de WhatsApp. [Eventos de Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/webhooks/overview)
+
+## Memoria, voz y clima de Surco
+
+La web de práctica usa el stack RastraguaSurcoWeb. AgentCore Memory conserva eventos de texto durante siete días. Cada evento incluye hasta 600 caracteres de la pregunta y 600 de la respuesta. El identificador se deriva del cliente, la IP y la sesión. Si cambia alguno, se separan los historiales. La Lambda recupera hasta tres pares de mensajes y usa el hilo del navegador cuando la memoria está indisponible. El audio se procesa para la transcripción y no se guarda en Memory.
+
+En **Conversar por voz**, habla hasta 15 segundos por turno. Una pausa de unos 950 ms envía el audio. El micrófono se cierra mientras se procesa y reproduce la respuesta de ElevenLabs. Terminar la conversación, ocultar la pestaña o cerrar el panel detiene el ciclo. Para editar antes de enviar, usa el botón de micrófono individual.
+
+El clima de referencia corresponde a la ciudad de Lambayeque, Perú. La Lambda consulta [Open-Meteo](https://open-meteo.com/) para la demo no comercial y conserva el resultado hasta diez minutos por instancia. Incluye condiciones actuales y tres días de pronóstico. Los datos meteorológicos son estimaciones y se mantienen separados del escenario simulado. [Datos bajo licencia CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+Al publicar, comprueba dos turnos sin pulsar Enviar, una pregunta sobre la temperatura con fecha y fuente, y la recuperación de un dato después de recargar el mismo navegador. El proveedor de voz usa su propia cuota. Los despliegues de GitHub Actions publican la web. El backend se actualiza por separado con CDK.
