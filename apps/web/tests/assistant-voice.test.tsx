@@ -17,7 +17,7 @@ function setup(reported = false) {
   const actions = { selectParcel: vi.fn(), reveal: vi.fn(), setLayer: vi.fn(), scheduleInspection: vi.fn(async () => ({ ok: true as const })) };
   const snapshot: ConsoleSnapshot = {
     mode: 'live', scenarioName: scenario.name, selectedId: 'p01', scheduledIds: [], pending: false,
-    parcels: reported ? (scenario.parcels as Parcel[]).map(parcel => ({ ...parcel, reportedAt: '2026-12-11T21:00:00Z' })) : scenario.parcels as Parcel[],
+    parcels: reported ? (scenario.parcels as Parcel[]).map(parcel => ({ ...parcel, reporter: { name: 'Luz Ejemplo', id: 'privado' }, reportedAt: '2026-12-11T21:00:00Z' })) : scenario.parcels as Parcel[],
     layers: { water: true, rain: true, drainage: true },
   };
   render(<AssistantDock snapshot={snapshot} actions={actions} apiBaseUrl={api} />);
@@ -179,3 +179,17 @@ it.each(['¿Qué significa drenaje?', '¿Cuántas inspecciones llevo?', '¿Por q
   expect(network.mock.calls[0][0]).toBe(api + '/v1/surco/demo/chat');
   expect(JSON.parse(network.mock.calls[0][1].body)).toMatchObject({ message, selectedId: 'p01' });
 });
+
+it('consulta nombres solo en la sesión y los excluye del historial que recibe el modelo', async () => {
+  const network = vi.fn().mockResolvedValueOnce(Response.json({ text: answer }));
+  vi.stubGlobal('fetch', network);
+  const { user } = setup(true);
+  await user.click(await screen.findByRole('button', { name: /Abrir Surco/ }));
+  const input = screen.getByRole('textbox', { name: /Escribe a Surco/ });
+  await user.type(input, '¿Quién reportó en P01?{Enter}');
+  expect(await screen.findByText(/Luz Ejemplo reportó/)).toBeInTheDocument();
+  expect(network).not.toHaveBeenCalled();
+  await user.type(input, question + '{Enter}');
+  await waitFor(() => expect(network).toHaveBeenCalledTimes(1));
+  expect(network.mock.calls[0][1].body).not.toMatch(/Luz Ejemplo|privado|Quién reportó/);
+}, 15000);

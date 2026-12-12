@@ -293,3 +293,23 @@ test.each([
   expect(deps.readContext).not.toHaveBeenCalled();
   expect((await handle(request("speech", answer))).statusCode).toBe(200);
 });
+
+test("lee solo los reportes de la sesión, sin UUID, modelo ni acciones", async () => {
+  const { deps, handle } = setup();
+  deps.readContext.mockResolvedValue({ scenario: { parcels: [
+    { id: 'p01', name: 'Parcela 01', reportedAt: '2026-12-11T21:00:00Z', reporter: { name: 'Ana Prueba', id: otherClient } },
+    { id: 'p03', name: 'Parcela 03', reportedAt: '2026-12-11T22:00:00Z', reporter: { name: 'José Ejemplo', id: client } },
+  ] } });
+  const ask = async (message: string, sessionId?: string) =>
+    JSON.parse((await handle(request("chat", { message, sessionId }))).body!);
+  expect((await ask('¿Quiénes reportaron?')).text).toContain('Abre la consola');
+  expect(deps.readContext).not.toHaveBeenCalled();
+  const answer = await ask('Lee los nombres de los agricultores que han reportado', client);
+  expect(deps.readContext).toHaveBeenCalledWith(client, true);
+  expect(answer.text).toBe('José Ejemplo reportó en Parcela 03. Ana Prueba reportó en Parcela 01.');
+  expect(answer.suggestedActions).toBeUndefined();
+  expect((await handle(request("speech", answer))).statusCode).toBe(200);
+  expect((await ask('¿Quién reportó en la parcela uno?', client)).text).toBe('Ana Prueba reportó en Parcela 01.');
+  expect((await ask('¿Quién hizo el último reporte?', client)).text).toBe('José Ejemplo reportó en Parcela 03.');
+  expect(deps.invokeRuntime).not.toHaveBeenCalled();
+});

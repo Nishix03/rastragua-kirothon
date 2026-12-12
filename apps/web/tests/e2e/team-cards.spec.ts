@@ -73,6 +73,10 @@ test('«Créditos» del pie abre el panel con las tres fichas y devuelve el foco
   const portfolio = dialog.getByRole('link', { name: 'Portafolio personal de Iván Gabriel Rodas Nishio (se abre en otra pestaña)' });
   await expect(portfolio).toHaveAttribute('href', 'https://nishix.dev/es/');
   await expect(portfolio).toHaveAttribute('target', '_blank');
+  await expect(cards.nth(1).locator('.member__art')).toHaveAttribute('src', '/team/nx.png');
+  const linkedIn = dialog.getByRole('link', { name: /LinkedIn de Iván Gabriel Rodas Nishio/ });
+  await expect(linkedIn).toHaveAttribute('href', 'https://www.linkedin.com/in/iv%C3%A1n-rodas-18b3503a1/');
+  await expect(linkedIn).toHaveAttribute('rel', /noopener/);
 
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();

@@ -207,7 +207,7 @@ export function useSurcoMicrophone(api: SurcoApi | null, onTranscript: (text: st
 type Playback = { id: string; controller: AbortController; audio?: HTMLAudioElement; url?: string };
 type PlaybackState = { id: string; phase: 'loading' | 'playing' | 'ready' | 'error'; note?: string };
 
-export type PlaybackSource = SurcoSpeech | { text: string; projectQuestion: string };
+export type PlaybackSource = SurcoSpeech | { text: string; projectQuestion: string; options?: { sessionId?: string; selectedId?: string } };
 
 export function useSurcoPlayback(api: SurcoApi | null) {
   const [state, setState] = useState<PlaybackState | null>(null);
@@ -260,7 +260,7 @@ export function useSurcoPlayback(api: SurcoApi | null) {
     try {
       if ('projectQuestion' in voice) {
         // Una respuesta local solo se puede leer si Lambda firma el mismo texto.
-        const signed = await api.chat(voice.projectQuestion, clip.controller.signal);
+        const signed = await api.chat(voice.projectQuestion, clip.controller.signal, voice.options);
         if (current.current !== clip) return;
         if (!signed.projectInfo || !signed.speechToken || signed.text !== voice.text) {
           release();

@@ -1,6 +1,6 @@
 # Álvaro · Activar las nuevas respuestas de voz de Surco
 
-**Objetivo.** Escuchar a Surco responder «¿Quién te creó?», «¿Qué hora es?» y «¿Qué servicios de AWS usa Rastragua?» con la voz masculina habitual. El [PR 24](https://github.com/Nishix03/rastragua-kirothon/pull/24) ya publicó la web. Falta actualizar la función `surco.handler` del stack **RastraguaSurcoWeb** en **us-east-2**.
+**Objetivo.** Escuchar a Surco responder «¿Quién te creó?», «¿Qué hora es?» y «¿Qué servicios de AWS usa Rastragua?» con la voz masculina habitual. El [PR 24](https://github.com/Nishix03/rastragua-kirothon/pull/24) ya publicó la web. El despliegue del PR 24 ya se [verificó](./verificacion-voz-surco.md). Para activar la lectura de agricultores y la ayuda de la página, vuelve a actualizar la función `surco.handler` del stack **RastraguaSurcoWeb** en **us-east-2**.
 
 Usa PowerShell 7.4 o superior, Node.js 24, Git, AWS CLI v2 y el perfil autorizado de la demo. Ejecuta los bloques en orden en la misma terminal. Los pasos 1 a 3 preparan y revisan el cambio. Solo el paso 4 despliega. Mantén la terminal privada. No compartas credenciales, tokens, ARN ni capturas de la configuración.
 
@@ -24,6 +24,7 @@ git fetch origin main
 git switch --detach origin/main
 $sha = git rev-parse HEAD
 git merge-base --is-ancestor 53f7b6446b0226f729950da162dc9340fb90e4ef HEAD
+if (!(Test-Path services/api/src/surco/reporters.ts)) { throw 'Falta la versión que lee reportes' }
 Write-Host "Versión a revisar $sha"
 ```
 
@@ -65,7 +66,7 @@ npm --prefix services/api ci
 npm --prefix services/api run typecheck
 npm --prefix services/api test -- surco
 npm --prefix services/api run build
-if (!(Select-String -Path services/api/dist/surco.cjs -SimpleMatch 'projectInfo' -Quiet)) { throw 'Falta la nueva respuesta en el paquete' }
+if (!(Select-String -Path services/api/dist/surco.cjs -SimpleMatch 'reporterAnswer' -Quiet)) { throw 'Falta la nueva respuesta en el paquete' }
 npm --prefix services/surco-runtime ci
 node --test services/surco-runtime/test/tools.test.mjs
 npm --prefix services/surco-runtime run build
@@ -101,7 +102,7 @@ $post = @{ Method = 'Post'; Headers = $cabeceras; ContentType = 'application/jso
 $base = "$api/v1/surco/demo"
 $pregunta = @{ message = '¿Quién te creó?' } | ConvertTo-Json
 $respuesta = Invoke-RestMethod @post -Uri "$base/chat" -Body $pregunta
-if ($respuesta.projectInfo -ne $true -or $respuesta.text -notmatch 'KiroLab USAT') { throw 'Revisa la versión de Lambda y el endpoint' }
+if ($respuesta.projectInfo -ne $true -or $respuesta.text -notmatch 'Empieza en la cola') { throw 'Revisa la versión de Lambda y el endpoint' }
 if (!$respuesta.speechToken) { throw 'Falta la firma. Revisa ElevenLabs y Secrets Manager' }
 $respuesta.text
 $voz = @{ text = $respuesta.text; speechToken = $respuesta.speechToken } | ConvertTo-Json
@@ -111,7 +112,7 @@ if ($audio.StatusCode -ne 200 -or $audio.Headers['Content-Type'] -notmatch 'audi
 Write-Host "Abre el MP3 y escucha la voz de Surco en $archivo"
 ```
 
-Abre el archivo y comprueba que se oye la voz masculina habitual y que menciona a KiroLab USAT. Un HTTP 200 por sí solo no confirma el timbre.
+Abre el archivo y comprueba que se oye la voz masculina habitual y que explica cómo usar la cola y el plano. Un HTTP 200 por sí solo no confirma el timbre.
 
 ## 6. Prueba la conversación real
 
@@ -126,6 +127,12 @@ Abre el archivo y comprueba que se oye la voz masculina habitual y que menciona 
 | ¿Cómo hacen las predicciones de lluvia? | Explicación de Open-Meteo sin solicitar un pronóstico. |
 
 3. Repite al menos una pregunta en el celular y otra en PC. Confirma que la voz se mantiene, que el texto coincide y que no aparecen inspecciones ni cambios de parcela. Para probar el pronóstico por separado, pide «¿Lloverá mañana?».
+
+### Lectura de reportes
+
+En una sesión de prueba nueva, abre el QR de la parcela 03 y envía un reporte con el nombre ficticio «Ana Ejemplo». Cuando aparezca en la ficha, pregunta en voz alta «¿Quién reportó en la parcela tres?». Comprueba que diga el nombre y la parcela sin leer el UUID. En otra sesión vacía no debe mencionar a Ana. Cada parcela conserva el reporte vigente más reciente.
+
+La lectura en voz alta envía el texto al servicio de síntesis de ElevenLabs. Usa datos ficticios y evita reproducir datos personales en público. Las respuestas con nombres se excluyen del historial enviado a Bedrock.
 
 ## Si falla
 
