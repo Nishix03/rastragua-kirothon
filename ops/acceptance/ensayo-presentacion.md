@@ -50,3 +50,24 @@ Desde la raíz del repositorio, ejecuta en PowerShell 7.4 o posterior
 Durante una presentación usa `-Esperado Evento`. Si omites el parámetro, el script contrasta el modo público con el reloj del servidor. Consulta solo la ruta de cuotas, sin clave de presentador ni síntesis de voz. El saldo de red depende de la conexión utilizada. Los contadores diarios cambian a las 19:00 de Perú. Si falta saldo para transcribir, continúa con el chat escrito.
 
 Antes de otra demostración revisa el saldo privado de ElevenLabs y la concurrencia disponible. Las cuotas de la aplicación son independientes de los créditos del proveedor.
+
+## Repetición con la sala pública compartida
+
+El plan (5) coincide con el procedimiento anterior. Desde la publicación de 1411afa, abrir otra ventana privada de la web pública conserva la cola común. El 12 de diciembre se revisó esa versión con `-SoloRevision -Desactivar`. Pasaron 89 pruebas de Surco y dos del runtime. CDK encontró cero diferencias en RastraguaSurcoWeb. Se mantuvieron las cuotas habituales.
+
+Para evitar sobrescribir el reporte del equipo, [sala-ensayo.cjs](./sala-ensayo.cjs) decodifica el QR publicado y cambia la sesión de las solicitudes de parcelas solo en dos navegadores de prueba controlados. Usa la API real con identificadores temporales. El formulario envía un único reporte ficticio de Ana Ejemplo para la parcela 03. El script consulta a Surco en esa sala y en otra vacía, comprueba las firmas y verifica que no se programaron inspecciones. Consume dos consultas de chat y no pide audio. No escanees el QR público con un teléfono externo para este ensayo, porque ese dispositivo escribiría en la cola compartida.
+
+Con Node 24, las dependencias de apps/web y Chromium de Playwright instalados, ejecuta desde la raíz en PowerShell.
+
+```powershell
+$deps = Join-Path ([IO.Path]::GetTempPath()) 'rastragua-ensayo'
+npm install --prefix $deps --ignore-scripts --no-save jsqr@1.4.0
+$anterior = $env:NODE_PATH
+try {
+  $env:NODE_PATH = Join-Path $deps 'node_modules'
+  node ops/acceptance/sala-ensayo.cjs
+  if ($LASTEXITCODE) { throw 'Revisar prueba de sala' }
+} finally { $env:NODE_PATH = $anterior }
+```
+
+La prueba pasó. Por separado, una grabación en español en la consola publicada con la sesión de prueba aislada obtuvo HTTP 200 en transcripción, chat y síntesis. El MP3 masculino dijo «Ana Ejemplo reportó en Parcela 03» sin leer el identificador. La parcela seleccionada se mantuvo, la lista de inspecciones quedó vacía y el navegador liberó el micrófono. La comprobación del teléfono físico sigue pendiente.
