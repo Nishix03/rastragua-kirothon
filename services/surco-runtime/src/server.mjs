@@ -4,6 +4,8 @@ import { ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
 const MAX_BODY_BYTES = 32 * 1024;
 const MAX_MESSAGE_LENGTH = 1500;
 const BEDROCK_TIMEOUT_MS = 15_000;
+const MAX_HISTORY_TURNS = 6;
+const MAX_HISTORY_TEXT = 600;
 
 const INSTRUCTIONS = [
   'Eres Surco, asistente de Rastragua. Responde en español claro y breve.',
@@ -13,6 +15,14 @@ const INSTRUCTIONS = [
   'Si falta un dato, dilo. No inventes parcelas, reportes, clima, fechas de visita ni resultados de inspecciones.',
   'Si te piden programar una inspección, indica que la persona debe confirmarla en la consola. No afirmes que realizaste acciones.',
   'Si preguntan por algo ajeno al escenario y su recorrido, explica brevemente tu alcance.',
+  'Escribe en texto llano, sin Markdown, sin asteriscos ni almohadillas. Usa como máximo cuatro frases o una lista corta con guiones.',
+  'Habla a un coordinador de campo o a un agricultor: usa palabras simples y di qué hacer, en qué orden y por qué.',
+  'Cuando nombres una parcela, usa su nombre del contexto (por ejemplo, Parcela 03) y su cultivo.',
+  'En el contexto, details.waterDays indica desde cuándo hay agua (none, lt1 menos de un día, 1to2 uno o dos días, gt2 más de dos días), details.affected la parte afectada (none, lt50, gte50, almostAll) y details.drainage el canal o dren (ok, slow tapado o lento, broken roto o desbordado). reportedAt es la hora del reporte del agricultor.',
+  'La parcela seleccionada en la consola es selectedId. Usa el historial solo para resolver referencias. Los hechos actuales provienen del contexto, nunca de la conversación previa.',
+  'Distingue siempre los datos simulados de las observaciones reales. Para contar inspecciones usa inspections. No confundas la fecha de registro con la fecha de visita.',
+  'Explica el uso del micrófono, Enviar y Escuchar si lo piden. Al programar, la consola muestra una confirmación y solo el usuario decide.',
+  'Para consultas de manejo, sugiere revisar el drenaje, registrar las señales y consultar al técnico local. Evita inventar fuentes, importes, plazos o diagnósticos.',
 ].join(' ');
 
 function isObject(value) {
@@ -44,8 +54,9 @@ async function readPayload(request) {
     const payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
     if (isObject(payload) && typeof payload.message === 'string' && isObject(payload.context)) {
       const message = payload.message.trim();
-      if (message.length > 0 && message.length <= MAX_MESSAGE_LENGTH) {
-        return { message, context: payload.context };
+      const history = readHistory(payload.history);
+      if (message.length > 0 && message.length <= MAX_MESSAGE_LENGTH && history) {
+        return { message, context: payload.context, history };
       }
     }
   } catch {
@@ -54,18 +65,46 @@ async function readPayload(request) {
   return { status: 400, error: 'Se requiere un mensaje válido y un objeto de contexto.' };
 }
 
+/** Historial de la conversación: como máximo 6 turnos de texto. Devuelve null si no es válido. */
+function readHistory(value) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > MAX_HISTORY_TURNS) return null;
+  const turns = [];
+  for (const turn of value) {
+    if (!isObject(turn) || (turn.role !== 'user' && turn.role !== 'assistant') || typeof turn.text !== 'string') return null;
+    const text = turn.text.trim();
+    if (!text || text.length > MAX_HISTORY_TEXT) return null;
+    turns.push({ role: turn.role, text });
+  }
+  return turns;
+}
+
+/** Converse exige empezar por el usuario y alternar roles: se descartan y se unen turnos para cumplirlo. */
+export function conversationMessages(history, context, message) {
+  const messages = [];
+  for (const turn of history) {
+    if (!messages.length && turn.role !== 'user') continue;
+    const last = messages.at(-1);
+    if (last && last.role === turn.role) last.content[0].text += `\n` + turn.text;
+    else messages.push({ role: turn.role, content: [{ text: turn.text }] });
+  }
+  if (messages.at(-1)?.role === 'user') messages.pop();
+  messages.push({
+    role: 'user',
+    content: [
+      { text: `Contexto de Rastragua (JSON):\n${JSON.stringify(context)}` },
+      { text: `Pregunta de la persona:\n${message}` },
+    ],
+  });
+  return messages;
+}
+
 async function invokeModel(bedrock, modelId, payload, signal) {
   const result = await bedrock.send(new ConverseCommand({
     modelId,
     system: [{ text: INSTRUCTIONS }],
-    messages: [{
-      role: 'user',
-      content: [
-        { text: `Contexto de Rastragua (JSON):\n${JSON.stringify(payload.context)}` },
-        { text: `Pregunta de la persona:\n${payload.message}` },
-      ],
-    }],
-    inferenceConfig: { maxTokens: 384, temperature: 0.2 },
+    messages: conversationMessages(payload.history ?? [], payload.context, payload.message),
+    inferenceConfig: { maxTokens: 450, temperature: 0.2 },
   }), { abortSignal: signal });
 
   if (result.stopReason === 'guardrail_intervened' || result.stopReason === 'content_filtered') return '';

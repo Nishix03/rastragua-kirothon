@@ -1,0 +1,96 @@
+name: Publicar Rastragua en Amplify
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: amplify-main
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm --prefix apps/web ci
+      - run: npm --prefix apps/web run build
+        env:
+          PUBLIC_DATA_MODE: live
+          PUBLIC_API_BASE_URL: https://lfsakcpwlg.execute-api.us-east-2.amazonaws.com
+          PUBLIC_SURCO_API_BASE_URL: https://hd6kpsq945.execute-api.us-east-2.amazonaws.com
+      - name: Preparar la versión
+        working-directory: apps/web/dist
+        run: |
+          test -s index.html
+          echo "$GITHUB_SHA" > version.txt
+          zip -qr "$GITHUB_WORKSPACE/web.zip" .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: web.zip
+          retention-days: 1
+          if-no-files-found: error
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: web
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::570414588758:role/RastraguaMainAmplify
+          aws-region: us-east-2
+          role-session-name: rastragua-${{ github.run_id }}
+      - name: Publicar y comprobar el resultado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [ "$current" != "$GITHUB_SHA" ]; then
+            echo "Hay una versión más reciente en main."
+            exit 0
+          fi
+          args=(--app-id d1w78scu5l2kjd --branch-name main)
+          deploy=$(aws amplify create-deployment "${args[@]}" --output json)
+          id=$(jq -er .jobId <<<"$deploy")
+          url=$(jq -er .zipUploadUrl <<<"$deploy")
+          echo "::add-mask::$url"
+          curl --fail --silent --show-error --retry 2 -T web.zip "$url"
+          aws amplify start-deployment "${args[@]}" --job-id "$id" --query jobSummary.status
+          for i in {1..60}; do
+            status=$(aws amplify get-job "${args[@]}" --job-id "$id" --query job.summary.status --output text)
+            case "$status" in
+              SUCCEED) break ;;
+              FAILED|CANCELLED) exit 1 ;;
+            esac
+            sleep 10
+          done
+          test "$status" = SUCCEED
+          for i in {1..12}; do
+            live=$(curl -fsS "https://main.d1w78scu5l2kjd.amplifyapp.com/version.txt?v=$GITHUB_SHA" || true)
+            if [ "$live" = "$GITHUB_SHA" ]; then
+              echo "Publicado $live en Amplify, trabajo $id"
+              exit 0
+            fi
+            sleep 5
+          done
+          exit 1

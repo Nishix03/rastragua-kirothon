@@ -9,9 +9,10 @@ export type SurcoRoute = "chat" | "transcribe" | "speech";
 export type ConsumeDemoQuota = (route: SurcoRoute, sourceIp: string, nowMs: number) => Promise<void>;
 
 const limits: Record<SurcoRoute, { global: number; perIp: number }> = {
-  chat: { global: 75, perIp: 12 },
-  transcribe: { global: 75, perIp: 12 },
-  speech: { global: 100, perIp: 18 },
+  // En un evento muchas personas comparten la IP del Wi-Fi: el límite por IP es amplio y el global frena el gasto.
+  chat: { global: 400, perIp: 120 },
+  transcribe: { global: 150, perIp: 45 },
+  speech: { global: 200, perIp: 60 },
 };
 const daySeconds = 86_400;
 

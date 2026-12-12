@@ -34,4 +34,5 @@ export interface ConsoleActions {
 export interface AssistantDockProps {
   snapshot: ConsoleSnapshot | null;
   actions: ConsoleActions;
+  apiBaseUrl?: string;
 }
