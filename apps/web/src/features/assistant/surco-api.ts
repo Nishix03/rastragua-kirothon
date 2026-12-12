@@ -1,10 +1,5 @@
 import { validateActions, type Action } from '../../../../../services/api/src/surco/actions';
-/*
-  Cliente de Surco v1 (contracts/surco-v1.md, borrador del PR #4) sobre /v1/surco/demo/*.
-  Añadidos de la voz (aditivos): errores con `code`, `requestId` y `Retry-After`; fallos de red o de tiempo
-  (SurcoNetworkError); corte del navegador a 25 s (PROVISIONAL, D6) y los campos propuestos del chat
-  `grounded`, `reason`, `citations` y `suggestedAction` (PROVISIONAL, D3), que se ignoran si no llegan.
-*/
+// Cliente de las rutas de demo de Surco. Contrato en contracts/surco-actions-v1.md.
 import { selectedZone } from '../../lib/rain-location';
 
 export const MAX_SURCO_MESSAGE = 1200;
@@ -14,13 +9,7 @@ const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 let temporaryClientId: string | undefined;
 
 export interface SurcoAnswer { text: string; speechToken?: string }
-export type SurcoSpeech = Required<SurcoAnswer> | { text: string; forecast: true };
-
-// La firma pertenece a la respuesta exacta del servidor. Solo permitimos diferencias
-// de formato al contrastarla con el parte local que está leyendo el usuario.
-const spokenWords = (text: string) => text.normalize('NFC').toLowerCase()
-  .replace(/por ciento/g, '%')
-  .replace(/[.,](?!\d)|[;·¿?¡!"“”]/g, ' ').replace(/\s*%/g, '%').replace(/\s+/g, ' ').trim();
+export type SurcoSpeech = Required<SurcoAnswer>;
 
 /** PROVISIONAL (D3): acción sugerida por el agente. Nunca se ejecuta sin la tarjeta de confirmación. */
 export interface SurcoSuggestedAction { type: 'SCHEDULE_INSPECTION'; parcelId: string; requiresConfirmation: true }
@@ -167,16 +156,7 @@ export function createSurcoApi(baseUrl: string) {
       return text.trim().slice(0, MAX_SURCO_MESSAGE);
     },
     async speech(voice: SurcoSpeech, signal: AbortSignal): Promise<Blob> {
-      if ('forecast' in voice) {
-        // Se solicita la lectura solo al escuchar o durante la conversación por voz.
-        const prompt = '¿Me lees este pronóstico de lluvia de Open-Meteo tal como está escrito? Conserva el lugar, el periodo, el porcentaje y las horas. Responde solo con el texto del parte, sin encabezado ni comentarios.';
-        const answer = await this.chat(prompt + '\n' + voice.text, signal);
-        signal.throwIfAborted();
-        if (!answer.speechToken || spokenWords(answer.text) !== spokenWords(voice.text)) {
-          throw new Error('No hay una lectura verificada del pronóstico.');
-        }
-        voice = { text: answer.text, speechToken: answer.speechToken };
-      }
+      if (!voice.speechToken || !voice.text.trim()) throw new Error('No hay una lectura verificada.');
       const audio = await (await post('speech', voice, signal)).blob();
       if (!audio.size || !audio.type.startsWith('audio/mpeg')) throw new Error('Surco no devolvió un audio válido.');
       return audio;

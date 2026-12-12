@@ -44,25 +44,20 @@ describe('Surco y el pronóstico a pedido', () => {
 
 describe('Lectura de predicciones con la voz de Surco', () => {
   const api = createSurcoApi('https://demo.invalid');
-  const forecast = { text: 'Chiclayo · Mañana, la probabilidad es del 80 %, de 12:00 a 13:00.', forecast: true as const };
-
-  it('reproduce únicamente el texto exacto firmado y usa la misma ruta que el chat', async () => {
-    const signed = { text: forecast.text.replace('80 %', '80 por ciento'), speechToken: 'firma' };
-    const fetch = vi.fn().mockResolvedValueOnce(Response.json(signed))
-      .mockResolvedValueOnce({ ok: true, blob: async () => new Blob(['mp3'], { type: 'audio/mpeg' }) });
+  it('reproduce el texto firmado sin volver a pedir una respuesta al modelo', async () => {
+    const signed = { text: 'Chiclayo · Mañana, la probabilidad es del 80 %.', speechToken: 'firma' };
+    const fetch = vi.fn().mockResolvedValueOnce({ ok: true, blob: async () => new Blob(['mp3'], { type: 'audio/mpeg' }) });
     vi.stubGlobal('fetch', fetch);
-    await api.speech(forecast, new AbortController().signal);
-    expect(fetch.mock.calls[0][0]).toMatch(/\/chat$/);
-    expect(fetch.mock.calls[1][0]).toMatch(/\/speech$/);
-    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual(signed);
+    await api.speech(signed, new AbortController().signal);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0][0]).toMatch(/\/speech$/);
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual(signed);
   });
 
-  it.each([{ text: forecast.text }, { text: forecast.text.replace('80', '60'), speechToken: 'firma' },
-    { text: forecast.text.replace('80', '8,0'), speechToken: 'firma' }])(
-    'evita leer un porcentaje diferente o una respuesta sin firma', async answer => {
-      const fetch = vi.fn().mockResolvedValueOnce(Response.json(answer));
-      vi.stubGlobal('fetch', fetch);
-      await expect(api.speech(forecast, new AbortController().signal)).rejects.toThrow(/lectura verificada/);
-      expect(fetch).toHaveBeenCalledTimes(1);
-    });
+  it('no envía un pronóstico sin firma a voz ni al modelo', async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal('fetch', fetch);
+    await expect(api.speech({ text: 'Pronóstico', speechToken: '' }, new AbortController().signal)).rejects.toThrow(/verificada/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
 });

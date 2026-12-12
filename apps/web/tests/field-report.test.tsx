@@ -26,31 +26,13 @@ async function answerWorst(user: ReturnType<typeof userEvent.setup>) {
 }
 
 describe('adaptador de reportes', () => {
-  it('conserva el reporte si la versión anterior de la API rechaza la identidad', async () => {
+  it('un rechazo nunca reenvía el reporte sin identidad ni detalle', async () => {
     const reporter = { name: 'Ana León', id: crypto.randomUUID() };
-    const report = { parcelId: 'p03', observations: yes, reportedAt: '2026-12-11T15:00:00Z', priority: 'ALTA', reasons: [] };
-    const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ code: 'INVALID_REPORT' }), { status: 400 }))
-      .mockResolvedValueOnce(json(report));
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(json({ code: 'INVALID_REPORT' }, 400));
     const api = createLiveApi('https://api.example', fetcher);
-    const result = await api.submitReport(session, 'p03', { ...worst, reporter });
-    expect(result.data.reporter).toBeUndefined();
-    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).reporter).toEqual(reporter);
-    expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toEqual({ ...yes, details: worst.details });
-  });
-
-  it('usa solo las tres señales cuando Lambda rechaza identidad y detalle', async () => {
-    const reporter = { name: 'Ana León', id: crypto.randomUUID() };
-    const basic = { parcelId: 'p03', observations: yes, reportedAt: '2026-12-11T15:00:00Z', priority: 'ALTA', reasons: [] };
-    const fetcher = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(json({ code: 'INVALID_REPORT' }, 400))
-      .mockResolvedValueOnce(json({ code: 'INVALID_REPORT' }, 400))
-      .mockResolvedValueOnce(json(basic));
-    const api = createLiveApi('https://api.example', fetcher);
-    expect((await api.submitReport(session, 'p03', { ...worst, reporter })).data).toEqual(basic);
-    expect(fetcher.mock.calls.map(([, init]) => JSON.parse(String(init?.body)))).toEqual([
-      { ...yes, details: worst.details, reporter }, { ...yes, details: worst.details }, yes,
-    ]);
+    await expect(api.submitReport(session, 'p03', { ...worst, reporter })).rejects.toMatchObject({ code: 'INVALID_REPORT' });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({ ...yes, details: worst.details, reporter });
   });
 
   it.each([[400, 'INVALID_SESSION'], [429, 'LIMIT'], [500, 'INVALID_REPORT']] as const)(
