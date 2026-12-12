@@ -7,7 +7,7 @@ import { respond, suggestionsFor, type Procedure, type RevealTarget } from './en
 import { ASSISTANT_NAME, layerLabel, plotCode, priorityShort, ruleClause, signals } from './knowledge';
 import { latencyFor, sleep, type Message, type Run, type ScheduleResult, type Step } from './run';
 import { SurcoAvatar, type AvatarMood } from './SurcoAvatar';
-import { createSurcoApi, MAX_SURCO_MESSAGE, type SurcoAnswer, type SurcoTurn } from './surco-api';
+import { createSurcoApi, MAX_SURCO_MESSAGE, type SurcoChatAnswer, type SurcoTurn } from './surco-api';
 import { getSessionId } from '../../lib/parcel-api';
 import type { AssistantDockProps, ConsoleSnapshot, SignalLayer } from './types';
 import { TOUR_EVENT, TOUR_STEPS, markTourDone, tourDone } from './WelcomeTour';
@@ -18,6 +18,8 @@ import { createVoice, type VoiceAdapter } from './voice';
 // el dock se monta solo (pruebas). El CSS del panel viaja en el chunk diferido de este módulo.
 import './SurcoLauncher.css';
 import { useSurcoMicrophone, useSurcoPlayback } from './surco-voice';
+import { VOICE_HIDDEN, SurcoCitations, SurcoNotice, useVoiceDock } from './voice-dock';
+import { describeSurcoError, type SurcoFailure } from './voice-errors';
 import './AssistantDock.css';
 
 const DROP_KEY = 'rastragua.surco.dropped';
@@ -645,6 +647,60 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     setAnnounce('Propuesta cancelada. No se envió nada.');
   }
 
+  /* ── Voz de Surco v1 (tareas 21.3 a 21.5): errores accionables, citas (D3), acción sugerida y Modo voz ── */
+
+  /** Último fallo del chat con Surco, con Reintentar y requestId copiable. */
+  const [chatIssue, setChatIssue] = useState<{ question: string; failure: SurcoFailure } | null>(null);
+  /** Parcelas citadas por cada respuesta de Surco (D3, provisional). */
+  const [cites, setCites] = useState<Record<string, string[]>>({});
+
+  /** D3 (provisional): `suggestedAction` abre la tarjeta de confirmación si el motor local no propuso nada. */
+  function applySuggestedAction(reply: ReturnType<typeof respond>, answer?: SurcoChatAnswer) {
+    const id = answer?.suggestedAction?.parcelId;
+    const s = snapRef.current;
+    if (reply.procedure || !id || !s?.parcels.some(p => p.id === id) || s.scheduledIds.includes(id)) return;
+    reply.procedure = { kind: 'schedule', parcelIds: [id], batch: false };
+  }
+  function noteAnswer(answerId: string, question: string, answer: SurcoChatAnswer | undefined, failure: SurcoFailure | null) {
+    if (!alive.current) return;
+    setChatIssue(failure ? { question, failure } : null);
+    const ids = answer?.citations?.filter(id => snapRef.current?.parcels.some(p => p.id === id));
+    if (ids?.length) setCites(c => ({ ...c, [answerId]: ids }));
+  }
+  const openParcel = (id: string) => {
+    actionsRef.current.selectParcel(id);
+    actionsRef.current.reveal('detail');
+    fireBeam('detail', `Ficha · ${codeOf(id)}`);
+  };
+
+  const voiceDock = useVoiceDock({
+    open,
+    surcoApi,
+    messages,
+    runs,
+    thinking,
+    getSnapshot: () => snapRef.current,
+    actions: () => actionsRef.current,
+    beam: fireBeam,
+    ask: text => ask(text),
+    append: list => setMessages(m => [...m, ...list]),
+    nextId,
+    createRun: parcelIds => {
+      const procedure: Procedure = { kind: 'schedule', parcelIds, batch: parcelIds.length > 1 };
+      const runId = nextId('run');
+      runsRef.current = { ...runsRef.current, [runId]: { id: runId, procedure, steps: planFor(procedure), phase: 'running', parcelIds: [], results: {} } };
+      setRuns(runsRef.current);
+      return runId;
+    },
+    startRun: runId => { const run = runsRef.current[runId]; if (run) void startRun(runId, run.procedure); },
+    confirmRun: runId => void confirmRun(runId),
+    cancelRun: runId => cancelRun(runId),
+    chatIssue: chatIssue?.failure ?? null,
+    retryChat: () => { if (chatIssue) void ask(chatIssue.question); },
+    onEnter: () => { cancelCapture(); stopPlayback(); mic.cancel(); listen.stop(); },
+    onExit: () => window.setTimeout(() => inputRef.current?.focus(), 0),
+  });
+
   /* ── Conversación ─────────────────────────────────────────────── */
 
   /** Estado pasajero del avatar: explicando al responder, éxito tras programar, aviso ante error o límite. */
@@ -673,16 +729,22 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     setHasNew(false);
     setMessages(m => [...m, { id: nextId('u'), role: 'user', text }]);
     setThinking(true);
+    setChatIssue(null);
+    let chatFailure: SurcoFailure | null = null;
     try {
-      let answer: SurcoAnswer | undefined;
+      let answer: SurcoChatAnswer | undefined;
       if (surcoApi && text.length <= MAX_SURCO_MESSAGE) {
         try { answer = await surcoApi.chat(text, request.signal, { sessionId: sessionFor(snapRef.current), selectedId: snapRef.current?.selectedId ?? undefined, history: historyRef.current }); }
-        catch {
-          if (!request.signal.aborted) setAnnounce('No se pudo conectar con Surco. Te muestro la respuesta de la consola.');
+        catch (error) {
+          if (!request.signal.aborted) {
+            setAnnounce('No se pudo conectar con Surco. Te muestro la respuesta de la consola.');
+            chatFailure = describeSurcoError(error, 'chat');
+          }
         }
       } else await sleep(latencyFor(text));
       if (!alive.current || request.signal.aborted) return;
       const reply = respond(text, snapRef.current);
+      applySuggestedAction(reply, answer);
       let runId: string | undefined;
       if (reply.procedure) {
         runId = nextId('run');
@@ -695,7 +757,9 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         ? [{ type: 'text' as const, text: answer.text }, ...reply.blocks.filter(b => b.type === 'parcel' || b.type === 'ranking')]
         : reply.blocks;
       const voice = answer?.speechToken ? { text: answer.text, speechToken: answer.speechToken } : undefined;
-      setMessages(m => [...m, { id: nextId('a'), role: 'assistant', blocks, runId, suggestions: reply.suggestions, voice, ai: !!answer }]);
+      const answerId = nextId('a');
+      setMessages(m => [...m, { id: answerId, role: 'assistant', blocks, runId, suggestions: reply.suggestions, voice, ai: !!answer }]);
+      noteAnswer(answerId, text, answer, chatFailure);
       express(reply.intent === 'out-of-scope' || reply.intent === 'dates' || reply.intent === 'fallback' ? 'warning' : 'explaining');
       if (runId && reply.procedure) void startRun(runId, reply.procedure);
     } finally {
@@ -890,7 +954,13 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
           <button type="button" className="sv-btn sv-btn--ghost sv-btn--small" onClick={() => { setPeek(false); window.setTimeout(() => inputRef.current?.focus(), 0); }}>Volver a la conversación</button>
         </div> : null}
 
-        <div className="sv-strip">
+        {voiceDock.render(run => <>
+          {run.phase === 'running' ? <p className="sv-hint" role="status">Preparando la propuesta en la consola…</p>
+            : <ConfirmCard run={run} env={env} busy={busy} onConfirm={() => void confirmRun(run.id)} onCancel={() => cancelRun(run.id)} />}
+          <RunOutcome run={run} env={env} onRetry={() => void retryRun(run.id)} />
+        </>)}
+
+        <div className="sv-strip" style={voiceDock.active ? VOICE_HIDDEN : undefined}>
           <span className="sv-sr">Lo que {ASSISTANT_NAME} ve en la consola: </span>
           {selected ? <span className="sv-strip__item"><span className="sv-strip__k">Seleccionada</span> {plotCode(selected, selectedIndex)} <span className={`sv-strip__prio sv-strip__prio--${selected.priority.toLowerCase()}`}>{priorityShort[selected.priority]}</span></span>
             : <span className="sv-strip__item">{snapshot ? 'Sin parcela seleccionada' : 'Esperando el escenario…'}</span>}
@@ -901,7 +971,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
           {busy ? <span className="sv-strip__item sv-strip__busy">Enviando…</span> : null}
         </div>
 
-        <div className="sv-body">
+        <div className="sv-body" style={voiceDock.active ? VOICE_HIDDEN : undefined}>
           <div ref={logRef} className="sv-log" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Conversación con ${ASSISTANT_NAME}`} tabIndex={0} onScroll={onLogScroll} onWheel={onLogUserIntent} onTouchStart={onLogUserIntent} onKeyDown={onLogUserIntent}>
             {messages.length === 0 ? welcome : null}
             {messages.map(m => m.role === 'user'
@@ -910,6 +980,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
                 <p className="sv-note__by" aria-hidden="true"><SurcoAvatar size={30} blink={false} />{ASSISTANT_NAME}</p>
                 <div className="sv-note">
                   {m.blocks.map((b, i) => <BlockView key={i} block={b} env={env} />)}
+                  {cites[m.id] ? <SurcoCitations ids={cites[m.id]} label={codeOf} onOpen={openParcel} /> : null}
                   {m.ai ? <p className="sv-source">Respuesta con IA (Amazon Nova Lite) sobre esta sesión · revísala antes de actuar</p> : null}
                   {m.voice && surcoApi ? (() => {
                     const voice = m.voice;
@@ -945,12 +1016,20 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         </div>
         <p className="sv-sr" role="status">{thinking ? `${ASSISTANT_NAME} está pensando…` : announce}</p>
 
-        <div className="sv-composer">
+        <div className="sv-composer" style={voiceDock.active ? VOICE_HIDDEN : undefined}>
           {messages.length > 0 ? <div className="sv-chips" role="group" aria-label="Sugerencias">
             {chips.map(c => <button key={c} type="button" className="sv-chip" onClick={() => void ask(c)} disabled={composing}>{c}</button>)}
           </div> : null}
           {surcoApi ? null : <VoiceStatus state={mic.state} onStop={mic.stop} onCancel={mic.cancel} onRetry={() => void mic.start()}
             onDismiss={() => { mic.reset(); inputRef.current?.focus(); }} />}
+          {microphone.failure ? <SurcoNotice failure={microphone.failure} onRetry={microphone.failure.retry ? () => void microphone.retry() : undefined}
+            onWrite={() => { microphone.clearNote(); inputRef.current?.focus(); }} onClose={microphone.clearNote} />
+            : chatIssue ? <SurcoNotice failure={chatIssue.failure} onRetry={chatIssue.failure.retry ? () => void ask(chatIssue.question) : undefined}
+              onClose={() => setChatIssue(null)} /> : null}
+          <button type="button" className="sv-btn sv-btn--ghost sv-btn--small sv-talk" disabled={composing} onClick={voiceDock.start}>
+            <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 10h1M6 7v6M9 4.5v11M12 7v6M15 8.5v3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
+            Hablar con {ASSISTANT_NAME}
+          </button>
           <form className="sv-form" onSubmit={onSubmit}>
             {surcoApi ? null : <MicButton state={mic.state} onStart={() => { listen.stop(); void mic.start(); }} onStop={mic.stop} disabled={thinking} />}
             <label htmlFor={ids.input} className="sv-sr">Escribe a {ASSISTANT_NAME}</label>
@@ -971,7 +1050,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
             </button>
           </form>
           <p id={ids.hint} className="sv-hint">{surcoApi ? 'Texto o voz · Esc cierra' : 'Reglas locales, sin IA · Esc cierra'}{compact ? '' : ' · / abre'}</p>
-          {surcoApi ? <p role="status" className={`sv-agent-note${microphone.note ? '' : ' sv-sr'}`}>{microphone.note}</p> : null}
+          {surcoApi ? <p role="status" className={`sv-agent-note${microphone.note && !microphone.failure ? '' : ' sv-sr'}`}>{microphone.failure ? '' : microphone.note}</p> : null}
         </div>
       </div>
     </div> : null}

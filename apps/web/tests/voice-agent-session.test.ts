@@ -28,7 +28,7 @@ describe('requestVoiceSession', () => {
     const s = await requestVoiceSession(SESSION, { baseUrl: BASE });
     expect(s).toEqual({ kind: 'token', conversationToken: 'tok-1', expiresAt: '2026-12-11T10:00:00Z' });
     const [url, init] = spy.mock.calls[0];
-    expect(url).toBe('https://api.ejemplo.test/v1/assistant/voice-session');
+    expect(url).toBe('https://api.ejemplo.test/v1/surco/voice-session');
     expect(init.method).toBe('POST');
     expect(JSON.parse(String(init.body))).toEqual({ sessionId: SESSION });
   });
@@ -96,10 +96,15 @@ describe('requestVoiceSession', () => {
 });
 
 describe('voiceAgentConfig', () => {
-  it('solo `elevenlabs` con base activa el agente real', () => {
-    expect(voiceAgentConfig({ agent: 'elevenlabs', apiBaseUrl: 'https://api' })).toEqual({ agent: 'elevenlabs', baseUrl: 'https://api' });
-    expect(voiceAgentConfig({ agent: 'elevenlabs', voiceBaseUrl: 'https://voz', apiBaseUrl: 'https://api' }).baseUrl).toBe('https://voz');
-    expect(voiceAgentConfig({ agent: 'otro', apiBaseUrl: 'https://api' }).agent).toBe('local');
-    expect(voiceAgentConfig({ agent: 'elevenlabs' }).agent).toBe('local');
+  it('sin la ruta de sesión publicada (D2) el tiempo real queda desactivado aunque se pida', () => {
+    expect(voiceAgentConfig({ agent: 'elevenlabs', apiBaseUrl: 'https://api' })).toEqual({ agent: 'local', baseUrl: 'https://api' });
+  });
+
+  it('solo `elevenlabs` con base y ruta publicada activa el agente real', () => {
+    const ready = { routeReady: true };
+    expect(voiceAgentConfig({ ...ready, agent: 'elevenlabs', apiBaseUrl: 'https://api' })).toEqual({ agent: 'elevenlabs', baseUrl: 'https://api' });
+    expect(voiceAgentConfig({ ...ready, agent: 'elevenlabs', voiceBaseUrl: 'https://voz', apiBaseUrl: 'https://api' }).baseUrl).toBe('https://voz');
+    expect(voiceAgentConfig({ ...ready, agent: 'otro', apiBaseUrl: 'https://api' }).agent).toBe('local');
+    expect(voiceAgentConfig({ ...ready, agent: 'elevenlabs' }).agent).toBe('local');
   });
 });

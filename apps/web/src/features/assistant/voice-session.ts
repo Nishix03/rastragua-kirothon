@@ -1,11 +1,16 @@
 /*
   Modo voz de Surco: interfaz común de la Sesión de voz.
 
-  La vista (`VoiceModeView`) solo conoce `VoiceSessionHandle`. Detrás hay tres implementaciones posibles,
-  que llegan en las tareas 21.3 a 21.5:
-    - 'realtime': ElevenLabs Agents en tiempo real, si Álvaro publica la ruta voice-session (voice-agent.ts).
-    - 'turns':    voz por turnos sobre /v1/surco/transcribe, /v1/surco/chat y /v1/surco/speech.
-    - 'local':    reconocimiento y síntesis del navegador con el motor local. Siempre `simulated: true`.
+  La vista (`VoiceModeView`) solo conoce `VoiceSessionHandle`. Detrás hay tres implementaciones:
+    - 'turns':    voz por turnos sobre /v1/surco/{transcribe,chat,speech} (voice-turns.ts). Es el modo del
+                  contrato Surco v1 (PROVISIONAL, D2).
+    - 'local':    grabación, reconocimiento y síntesis del navegador con el motor local (voice-turns.ts).
+                  Siempre `simulated: true`; la vista lo rotula como «Modo voz simulado».
+    - 'realtime': ElevenLabs Agents en tiempo real (voice-realtime.ts). DESACTIVADO: no existe la ruta de
+                  sesión (D2). Solo se usa con PUBLIC_VOICE_AGENT=elevenlabs y la ruta publicada.
+
+  Las sesiones por turnos exponen además `turns` (TurnControls) y `turn` en el snapshot: grabar, revisar y
+  editar el texto transcrito, enviarlo, reintentar o escribir en lugar de hablar.
 
   Reglas para quien implemente una sesión:
     - `getSnapshot()` devuelve un objeto inmutable que cambia de identidad en cada cambio de estado, para
@@ -21,7 +26,8 @@
 */
 import type { VoiceAgentErrorCode } from './voice-agent';
 
-export type VoiceSessionStatus = 'connecting' | 'listening' | 'thinking' | 'speaking' | 'ended' | 'error';
+/** `ready` y `review` solo los usan las sesiones por turnos: lista para grabar y revisando el texto. */
+export type VoiceSessionStatus = 'connecting' | 'ready' | 'listening' | 'thinking' | 'review' | 'speaking' | 'ended' | 'error';
 export type VoiceSessionKind = 'realtime' | 'turns' | 'local';
 
 export interface VoiceTranscriptLine {
@@ -30,10 +36,16 @@ export interface VoiceTranscriptLine {
   text: string;
   /** false mientras la frase está en curso (transcripción parcial). */
   final: boolean;
+  /** Parcelas citadas por la respuesta (D3) o deducidas por el motor local, con su etiqueta visible. */
+  citations?: { id: string; label: string }[];
+  /** De dónde sale una respuesta de Surco: el agente (AgentCore) o la guía local. */
+  source?: 'agent' | 'local';
+  /** Texto de usuario simulado (sin reconocimiento real). */
+  simulated?: boolean;
 }
 
 /** Códigos de voice-agent.ts más los propios del navegador. */
-export type VoiceSessionErrorCode = VoiceAgentErrorCode | 'microphone' | 'unsupported' | 'disconnected';
+export type VoiceSessionErrorCode = VoiceAgentErrorCode | 'microphone' | 'no-microphone' | 'unsupported' | 'disconnected' | 'quota' | 'forbidden';
 
 export interface VoiceSessionError {
   code: VoiceSessionErrorCode;
@@ -41,17 +53,64 @@ export interface VoiceSessionError {
   requestId?: string;
 }
 
+/** Aviso recuperable de un turno: la sesión sigue abierta y ofrece qué hacer. */
+export interface VoiceNotice {
+  code: string;
+  message: string;
+  requestId?: string;
+  /** Ofrece «Reintentar» (repite el último paso: transcribir, preguntar o leer). */
+  retry?: boolean;
+  /** Ofrece «Escribir la pregunta» en lugar de hablar. */
+  write?: boolean;
+  /** Aviso informativo (p. ej. respuesta solo en texto): no es un error. */
+  info?: boolean;
+}
+
+export type TurnPhase = 'ready' | 'requesting' | 'recording' | 'transcribing' | 'review' | 'answering' | 'speaking';
+
+export interface TurnState {
+  readonly phase: TurnPhase;
+  /** Texto transcrito o escrito, editable antes de enviarlo. */
+  readonly draft: string;
+  /** El texto en revisión es de ejemplo (sin reconocimiento real). */
+  readonly simulatedDraft: boolean;
+  readonly seconds: number;
+  readonly limit: number;
+  readonly notice?: VoiceNotice;
+}
+
 export interface VoiceSessionState {
   readonly status: VoiceSessionStatus;
   readonly muted: boolean;
   readonly transcript: readonly VoiceTranscriptLine[];
   readonly error?: VoiceSessionError;
+  /** Solo en las sesiones por turnos. */
+  readonly turn?: TurnState;
+}
+
+/** Controles de las sesiones por turnos. */
+export interface TurnControls {
+  /** Pide el micrófono y graba hasta `limit` segundos. */
+  record(): void;
+  /** Para la grabación y la transcribe. */
+  stopRecording(): void;
+  /** Descarta la grabación o cancela la petición en curso. */
+  cancel(): void;
+  setDraft(text: string): void;
+  /** Envía el texto revisado a Surco. */
+  send(): void;
+  /** Pasa a escribir la pregunta en lugar de hablar. */
+  write(): void;
+  retry(): void;
+  dismissNotice(): void;
 }
 
 export interface VoiceSessionHandle extends VoiceSessionState {
   readonly kind: VoiceSessionKind;
   /** true en el Modo voz simulado: la vista lo rotula como tal. */
   readonly simulated: boolean;
+  /** Solo en las sesiones por turnos ('turns' y 'local'). */
+  readonly turns?: TurnControls;
   getSnapshot(): VoiceSessionState;
   /** Avisa de cualquier cambio del snapshot. Devuelve la función para darse de baja. */
   subscribe(listener: () => void): () => void;

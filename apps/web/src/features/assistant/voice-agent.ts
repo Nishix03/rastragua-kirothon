@@ -1,22 +1,23 @@
 /*
-  Modo voz de Surco con un agente de ElevenLabs: configuración y pedido de la Sesión de voz.
+  Modo voz en tiempo real con un agente de ElevenLabs: configuración y pedido de la Sesión de voz.
 
-  Este archivo NO importa el SDK. `@elevenlabs/react` solo se carga en el chunk diferido del Modo voz
-  (tarea 21.2), al pulsar «Hablar con Surco». Aquí no se maneja ninguna clave: la API de Álvaro firma la
-  sesión en el servidor con la clave de ElevenLabs y devuelve al navegador un token o una URL firmada de un
-  solo uso.
+  ESTADO: DESACTIVADO Y PROVISIONAL (D2). El contrato Surco v1 (PR #4) describe voz por turnos y NO tiene
+  ruta de sesión en tiempo real. El Modo voz usa hoy `TurnsVoiceSession` (voice-turns.ts). Este archivo
+  queda listo para cuando Álvaro publique la ruta y Piero la añada al contrato.
 
-  CONTRATO PROVISIONAL, pendiente de confirmar con Álvaro (ruta y agente) y Piero (contrato en contracts/):
-    POST {base}/v1/assistant/voice-session
+  Este archivo NO importa el SDK. `@elevenlabs/react` solo se carga en voice-realtime.ts, de forma diferida.
+  Aquí no se maneja ninguna clave: la API firma la sesión en el servidor y devuelve un token o una URL firmada.
+
+  CONTRATO PROVISIONAL (D1 y D2), sin ruta en el backend:
+    POST {base}/v1/surco/voice-session          (antes /v1/assistant/voice-session; D1 adopta /v1/surco/*)
       cuerpo (application/json): {"sessionId": "<uuid>"}
       200 → {"conversationToken": "...", "expiresAt": "ISO-8601"}   (WebRTC)
          o {"signedUrl": "wss://...", "expiresAt": "ISO-8601"}      (WebSocket)
-    Errores con la forma de api-v1: {"code","message","requestId"} y cabecera X-Request-Id.
+    Errores con la forma {"code","message","requestId"} y cabecera X-Request-Id.
       401/403 → la sesión de voz caducó · 429 → límite · 5xx → fallo del servicio.
 
-  Configuración de compilación:
-    PUBLIC_VOICE_AGENT=elevenlabs  activa el agente real; cualquier otro valor usa el Modo voz simulado local.
-    PUBLIC_VOICE_BASE_URL          base sin /v1; si falta, PUBLIC_API_BASE_URL.
+  Activación: PUBLIC_VOICE_AGENT=elevenlabs Y `REALTIME_ROUTE_READY` en true (cuando exista la ruta). Con
+  cualquier otra combinación, el Modo voz es por turnos (con API) o simulado (sin API).
 
   API del SDK anotada para la 21.2 (@elevenlabs/react 1.26.3, que reexporta @elevenlabs/client 1.42.0;
   https://elevenlabs.io/docs/eleven-agents/libraries/react):
@@ -69,16 +70,22 @@ const messages: Record<VoiceAgentErrorCode, string> = {
 };
 export const voiceAgentMessage = (code: VoiceAgentErrorCode) => messages[code];
 
+/** PROVISIONAL (D2): ruta de la Sesión de voz en tiempo real. No existe en el backend. */
+export const REALTIME_SESSION_PATH = '/v1/surco/voice-session';
+/** Pasa a true cuando Álvaro publique la ruta y Piero la añada al contrato (D2). */
+export const REALTIME_ROUTE_READY = false;
+
 export interface VoiceAgentConfig { agent: VoiceAgentKind; baseUrl?: string }
 
-/** Configuración de compilación. Sin base, el modo real no puede pedir sesión y se usa el local. */
-export function voiceAgentConfig(env: { agent?: string; voiceBaseUrl?: string; apiBaseUrl?: string } = {
+/** Configuración de compilación. Sin base o sin ruta publicada, el tiempo real queda desactivado. */
+export function voiceAgentConfig(env: { agent?: string; voiceBaseUrl?: string; apiBaseUrl?: string; routeReady?: boolean } = {
   agent: import.meta.env.PUBLIC_VOICE_AGENT,
   voiceBaseUrl: import.meta.env.PUBLIC_VOICE_BASE_URL,
   apiBaseUrl: import.meta.env.PUBLIC_API_BASE_URL,
 }): VoiceAgentConfig {
   const baseUrl = (env.voiceBaseUrl || env.apiBaseUrl || '').trim() || undefined;
-  const agent: VoiceAgentKind = env.agent === 'elevenlabs' && baseUrl ? 'elevenlabs' : 'local';
+  const ready = env.routeReady ?? REALTIME_ROUTE_READY;
+  const agent: VoiceAgentKind = env.agent === 'elevenlabs' && baseUrl && ready ? 'elevenlabs' : 'local';
   return { agent, baseUrl };
 }
 
@@ -118,7 +125,7 @@ export async function requestVoiceSession(
   try {
     let res: Response;
     try {
-      res = await fetch(`${base}/v1/assistant/voice-session`, {
+      res = await fetch(`${base}${REALTIME_SESSION_PATH}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ sessionId }),
