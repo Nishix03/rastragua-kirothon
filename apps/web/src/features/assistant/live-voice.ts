@@ -1,6 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { SurcoSpeech, SurcoApi } from './surco-api';
+import { whenBack } from './voice-errors';
+import { SurcoRequestError, type SurcoSpeech, type SurcoApi } from './surco-api';
 import { captureAudio, encodeWav } from './surco-voice';
+
+export function liveVoiceNotice(error: unknown, now = new Date()) {
+  if (error instanceof SurcoRequestError && error.status === 429) {
+    if (error.code === 'DEMO_QUOTA_EXCEEDED') {
+      const next = error.retryAfter ? `Vuelve a probar ${whenBack(error.retryAfter, now)}.` : 'Vuelve a probar mañana.';
+      return `La voz alcanzó el límite diario de la demo. ${next} Puedes seguir por escrito.`;
+    }
+    const delay = error.retryAfter ? `${error.retryAfter} s` : 'unos segundos';
+    return `Hay muchas solicitudes. Espera ${delay} para volver a hablar o sigue por escrito.`;
+  }
+  return error instanceof DOMException && error.name === 'NotAllowedError'
+    ? 'Permite el micrófono y la reproducción de audio en este sitio.'
+    : 'Se interrumpió la conversación. Vuelve a iniciar o usa el chat.';
+}
 
 function play(blob: Blob, signal: AbortSignal) {
   signal.throwIfAborted();
@@ -89,9 +104,7 @@ export function useLiveVoice(api: SurcoApi | null, ask: Ask) {
         }
       }
     } catch (error) {
-      if (!signal.aborted) setNotice(error instanceof DOMException && error.name === 'NotAllowedError'
-        ? 'Permite el micrófono y la reproducción de audio en este sitio.'
-        : 'Se interrumpió la conversación. Vuelve a iniciar o usa el chat.');
+      if (!signal.aborted) setNotice(liveVoiceNotice(error));
     } finally {
       if (active.current === controller) {
         active.current = null;
