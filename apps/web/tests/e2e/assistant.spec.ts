@@ -140,13 +140,13 @@ test.describe('Primera carga sin caché', () => {
   });
 });
 
-test('html[data-surco] y --surco-dock-w reflejan el estado del panel', async ({ page, isMobile }) => {
+test('Surco publica su estado sin reservar espacio en el plano', async ({ page, isMobile }) => {
   const dialog = await openSurco(page);
   const state = () => page.evaluate(() => [document.documentElement.dataset.surco, getComputedStyle(document.documentElement).getPropertyValue('--surco-dock-w').trim()]);
   if (isMobile) expect((await state())[0]).toBe('sheet');
   else {
-    expect((await state())[0]).toBe('dock');
-    expect((await state())[1]).not.toBe('');
+    expect((await state())[0]).toBe('floating');
+    expect((await state())[1]).toBe('');
     await dialog.getByRole('button', { name: 'Ampliar el asistente' }).click();
     expect((await state())[0]).toBe('immersive');
   }
@@ -154,7 +154,7 @@ test('html[data-surco] y --surco-dock-w reflejan el estado del panel', async ({ 
   await expect.poll(state).toEqual(['closed', '']);
 });
 
-test('el parte de lluvia cede espacio al abrir el dock de Surco', async ({ page, isMobile }) => {
+test('el parte de lluvia conserva su tamaño al abrir la ventana flotante', async ({ page, isMobile }) => {
   test.skip(isMobile, 'En móvil Surco abre una hoja inferior.');
   await page.setViewportSize({ width: 1632, height: 960 });
   await page.goto('/#consola');
@@ -167,14 +167,11 @@ test('el parte de lluvia cede espacio al abrir el dock de Surco', async ({ page,
   const surco = page.getByRole('dialog', { name: 'Surco' });
   await expect(surco).toBeVisible();
 
-  await expect.poll(async () => {
-    const [weatherBox, consoleBox, surcoBox] = await Promise.all([rain.boundingBox(), console.boundingBox(), surco.boundingBox()]);
-    if (!weatherBox || !consoleBox || !surcoBox) return false;
-    return Math.abs(weatherBox.x - consoleBox.x) < 1
-      && Math.abs(weatherBox.width - consoleBox.width) < 1
-      && weatherBox.x + weatherBox.width < surcoBox.x;
-  }).toBe(true);
-
+  const weatherBox = (await rain.boundingBox())!;
+  const consoleBox = (await console.boundingBox())!;
+  expect(weatherBox.width).toBe(initial.width);
+  expect(weatherBox.x).toBe(initial.x);
+  expect(consoleBox.width).toBe(initial.width);
   await page.keyboard.press('Escape');
   await expect(surco).toHaveCount(0);
   await expect.poll(async () => {
@@ -213,4 +210,40 @@ test('el chat se arrastra por la cabecera, permanece visible y vuelve al lateral
   await dialog.getByRole('textbox', { name: 'Escribe a Surco' }).fill('Hola');
   await page.keyboard.press('Escape');
   await expect(dialog).toHaveCount(0);
+});
+
+test('la ventana se redimensiona y al minimizar conserva el borrador', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'En móvil se ajusta la altura de la hoja.');
+  const dialog = await openSurco(page);
+  const field = dialog.getByRole('textbox', { name: 'Escribe a Surco' });
+  await field.fill('Revisa el campo');
+  const grip = dialog.locator('.sv-resizer');
+  await grip.hover();
+  const width = (await dialog.boundingBox())!.width;
+  await grip.press('ArrowLeft');
+  await expect.poll(async () => (await dialog.boundingBox())!.width).toBeGreaterThan(width);
+  await dialog.getByRole('button', { name: 'Minimizar chat de Surco' }).click();
+  await expect(dialog).toBeHidden();
+  await page.getByRole('button', { name: 'Restaurar chat de Surco' }).click();
+  await expect(field).toHaveValue('Revisa el campo');
+});
+
+test('Surco solo consulta la predicción al pedírsela y no programa visitas', async ({ page }) => {
+  let predictions = 0;
+  await page.route('https://api.open-meteo.com/**', route => {
+    if (new URL(route.request().url()).searchParams.get('forecast_days') === '3') predictions++;
+    return route.fulfill({ json: { hourly: {
+      time: Array.from({ length: 7 }, (_, i) => 3600 * (i + Math.floor(Date.now()/3600000))),
+      precipitation_probability: [100, 5, 85, 3, 4, 5, 6],
+    } } });
+  });
+  const dialog = await openSurco(page);
+  await ask(page, 'Hola');
+  await expect(dialog.locator('.sv-msg--assistant')).toHaveCount(1);
+  expect(predictions).toBe(0);
+  await ask(page, 'Predice la lluvia para las próximas horas');
+  await expect(dialog.getByText(/mayor probabilidad de lluvia es del 85/)).toBeVisible();
+  expect(predictions).toBe(1);
+  await expect(dialog.getByRole('link', { name: 'Open-Meteo' })).toBeVisible();
+  await expect(dialog.getByRole('button', { name: 'Confirmar' })).toHaveCount(0);
 });

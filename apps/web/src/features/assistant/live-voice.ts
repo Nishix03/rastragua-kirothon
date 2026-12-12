@@ -22,7 +22,7 @@ function play(blob: Blob, signal: AbortSignal) {
   });
 }
 
-type Ask = (text: string, signal: AbortSignal) => Promise<Required<SurcoAnswer> | undefined>;
+type Ask = (text: string, signal: AbortSignal) => Promise<Required<SurcoAnswer> | { localText: string } | undefined>;
 export function useLiveVoice(api: SurcoApi | null, ask: Ask) {
   const orb = useRef<HTMLDivElement>(null);
   const [caption,setCaption] = useState('');
@@ -76,6 +76,18 @@ export function useLiveVoice(api: SurcoApi | null, ask: Ask) {
         if (!answer) {
           setNotice('Revisa la respuesta en la consola.');
           break;
+        }
+        if ('localText' in answer) {
+          setCaption(answer.localText);
+          setPhase('Surco está hablando…');
+          try {
+            const { speakWithSynthesis } = await import('./voice-audio');
+            await speakWithSynthesis(answer.localText, { signal });
+          } catch {
+            if (!signal.aborted) setNotice('Puedes leer el pronóstico en el chat.');
+            break;
+          }
+          continue;
         }
         setCaption(answer.text);
         setPhase('Preparando la voz…');

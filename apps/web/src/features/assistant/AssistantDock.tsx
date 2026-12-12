@@ -1,8 +1,9 @@
 // Las acciones de la consola salen del motor local y la programación requiere confirmación.
 // Las preguntas sobre el escenario base pueden usar la API pública de Surco y ofrecer audio.
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { BlockView, ConfirmCard, PlanCard, RunOutcome, type BlockEnv } from './blocks';
+import { asksForecast, predictOnRequest, RAIN_QUESTION } from './prediction';
 import { respond, suggestionsFor, type Procedure, type RevealTarget } from './engine';
 import { ASSISTANT_NAME, layerLabel, plotCode, priorityShort, ruleClause, signals } from './knowledge';
 import { latencyFor, sleep, type Message, type Run, type ScheduleResult, type Step } from './run';
@@ -89,6 +90,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
 
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
+  const [minimized, setMinimized] = useState(false);
+  const restoreRef = useRef<HTMLButtonElement>(null);
   const [immersive, setImmersive] = useState(false);
   const [peek, setPeek] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -173,7 +176,12 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   const live = useLiveVoice(surcoApi, ask);
   const stopLive = live.stop;
   const liveRef = useRef(false);
-  liveRef.current = !!live.phase;
+  useEffect(() => {
+    if (liveRef.current && !live.phase && open && !minimized && !closing.current) {
+      inputRef.current?.focus({ preventScroll: true });
+    }
+    liveRef.current = !!live.phase;
+  }, [live.phase, open, minimized]);
   const cancelCapture = microphone.cancel;
   const stopPlayback = playback.stop;
 
@@ -258,26 +266,18 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     return () => { io.disconnect(); ro?.disconnect(); window.removeEventListener('resize', onChange); window.removeEventListener('scroll', onChange); clearTimeout(frame); };
   }, [mounted]);
 
-  // La consola puede reservar sitio para el dock leyendo este atributo (propuesta aditiva; no toca su DOM).
+  // La ventana flota sobre el plano sin cambiar el ancho de la consola.
   useEffect(() => {
     if (!mounted) return;
     const root = document.documentElement;
-    const mode = !open ? 'closed' : compact ? 'sheet' : immersive ? 'immersive' : 'dock';
-    root.dataset.surco = mode;
-    // Ancho que ocupa el panel desde el borde derecho de la ventana (panel + margen), para que la consola se aparte.
-    // Mismo cálculo que el CSS del panel: dock min(27rem, 100vw − 2,5rem) + 1,25rem; inmersivo min(70rem, 100vw − 3rem) + 1,5rem.
-    const publish = () => {
-      const rem = parseFloat(getComputedStyle(root).fontSize) || 16;
-      const vw = window.innerWidth;
-      if (mode === 'dock') root.style.setProperty('--surco-dock-w', `${Math.round(Math.min(27 * rem, vw - 2.5 * rem) + 1.25 * rem)}px`);
-      else if (mode === 'immersive') root.style.setProperty('--surco-dock-w', `${Math.round(Math.min(70 * rem, vw - 3 * rem) + 1.5 * rem)}px`);
-      else if (mode === 'sheet') root.style.setProperty('--surco-dock-w', '0px');
-      else root.style.removeProperty('--surco-dock-w');
-    };
-    publish();
-    window.addEventListener('resize', publish);
-    return () => { window.removeEventListener('resize', publish); delete root.dataset.surco; root.style.removeProperty('--surco-dock-w'); };
-  }, [mounted, open, immersive, compact]);
+    root.dataset.surco = !open ? 'closed' : compact ? 'sheet' : minimized ? 'minimized' : immersive ? 'immersive' : 'floating';
+    return () => { delete root.dataset.surco; };
+  }, [mounted, open, immersive, compact, minimized]);
+
+  useLayoutEffect(() => {
+    if (!open || compact) { setMinimized(false); return; }
+    if (minimized) restoreRef.current?.focus({ preventScroll: true });
+  }, [minimized, open, compact]);
 
   /* ── Apertura y cierre ─────────────────────────────────────────── */
 
@@ -286,7 +286,11 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     if (tourRef.current !== null) { markTourDone(); setTour(null); }
     setPeek(false);
     setPeekNote(null);
-    if (open) { inputRef.current?.focus(); return; }
+    if (open) {
+      setMinimized(false);
+      requestAnimationFrame(() => inputRef.current?.focus({ preventScroll: true }));
+      return;
+    }
     // En pantalla pequeña la hoja siempre se abre a media altura: la consola sigue a la vista encima.
     setSheetSize('half');
     const opener = origin ?? launcherRef.current;
@@ -431,6 +435,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
    * cierra al instante y sin devolver el foco: lo recoge el bocadillo de la guía.
    */
   const startTour = useCallback(() => {
+    stopLive();
     if (panelOpenRef.current) {
       closing.current = false;
       returnFocus.current = false;
@@ -439,7 +444,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       setPeek(false);
     }
     setTour(0);
-  }, []);
+  }, [stopLive]);
 
   /** Saltar, Escape o Terminar: se recuerda, se retira el velo y el foco vuelve al lanzador de Surco. */
   const tourFocusBack = useRef(false);
@@ -523,6 +528,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   const onPanelKey = (e: ReactKeyboardEvent) => {
     if (e.key !== 'Escape') return;
     e.stopPropagation();
+    if (live.phase) { stopLive(); return; }
     if (mic.state.kind === 'recording' || mic.state.kind === 'transcribing') { mic.cancel(); return; }
     closePanel();
   };
@@ -594,7 +600,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   const desktopDrag = useRef<{ id: number; x: number; y: number; left: number; top: number; right: number; bottom: number } | null>(null);
   const resetPosition = useCallback(() => {
     desktopDrag.current = null;
-    panelRef.current?.style.removeProperty('translate');
+    for (const prop of ['translate', '--panel-width', '--panel-height']) panelRef.current?.style.removeProperty(prop);
     if (panelRef.current) delete panelRef.current.dataset.dragging;
   }, []);
   useLayoutEffect(() => {
@@ -917,7 +923,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   };
 
   const voiceDock = useVoiceDock({
-    open,
+    open: open && !minimized,
     surcoApi,
     messages,
     runs,
@@ -966,7 +972,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     const abort = () => request.abort();
     signal?.addEventListener('abort', abort, { once: true });
     question.current = request;
-    setDraft('');
+    if (!signal && !voiceDock.active) setDraft('');
     microphone.clearNote();
     setAnnounce('');
     setPeek(false);
@@ -977,6 +983,16 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     setChatIssue(null);
     let chatFailure: SurcoFailure | null = null;
     try {
+      if (asksForecast(text)) {
+        if (compact && panelOpenRef.current) resizeSheet('full');
+        const result = await predictOnRequest(text, snapRef.current, request.signal);
+        if (!alive.current || request.signal.aborted) return;
+        setMessages(m => [...m, { id: nextId('a'), role: 'assistant',
+          blocks: [{ type: 'text', text: result.text }], prediction: true, weatherAt: result.weatherAt, weatherPlace: result.weatherPlace,
+          suggestions: ['¿Qué parcela reviso primero?', '¿Lloverá mañana?'] }]);
+        express(result.weatherAt ? 'explaining' : 'warning');
+        return { localText: result.text };
+      }
       let answer: SurcoChatAnswer | undefined;
       if (surcoApi && text.length <= MAX_SURCO_MESSAGE) {
         try { answer = await surcoApi.chat(text, request.signal, { sessionId: sessionFor(snapRef.current), selectedId: snapRef.current?.selectedId ?? undefined, history: historyRef.current }); }
@@ -1078,7 +1094,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   /* ── Render ─────────────────────────────────────────────────── */
 
   const lastAssistant = [...messages].reverse().find((m): m is Extract<Message, { role: 'assistant' }> => m.role === 'assistant');
-  const chips = (lastAssistant?.suggestions ?? suggestionsFor(snapshot)).slice(0, compact ? 2 : 4);
+  const chips = [...new Set([...(lastAssistant?.suggestions ?? suggestionsFor(snapshot)).slice(0, compact ? 2 : 4), RAIN_QUESTION])];
   const selected = snapshot?.parcels.find(p => p.id === snapshot.selectedId);
   const selectedIndex = selected && snapshot ? snapshot.parcels.indexOf(selected) : -1;
   const scheduledCount = snapshot?.scheduledIds.length ?? 0;
@@ -1090,6 +1106,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     return t && t.type === 'text' ? t.text : 'Te sigo desde aquí.';
   })();
 
+  const questions = suggestionsFor(snapshot).slice(0, compact ? 2 : 4);
+  questions.splice(1, 0, RAIN_QUESTION);
   const welcome = <div className="sv-welcome">
     <div className="sv-welcome__hero">
       <SurcoAvatar mood={mood} size={112} interactive />
@@ -1100,13 +1118,13 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     </div>
     <p className="sv-welcome__honest">{surcoApi
       ? <>El micrófono permite editar el mensaje. En modo voz se envía al hacer una pausa.</>
-      : <><strong>Asistente simulado.</strong> Respondo con reglas locales sobre datos ficticios. No uso IA ni consulto fuentes reales.</>}</p>
+      : <><strong>Asistente simulado.</strong> Respondo con reglas locales sobre datos ficticios. Consulto Open-Meteo cuando pides un pronóstico.</>}</p>
     <p className="sv-eyebrow sv-welcome__label">Empieza por aquí</p>
     <ul className="sv-tasks">
-      {suggestionsFor(snapshot).slice(0, compact ? 2 : 4).map((s, i) => <li key={s}>
+      {questions.map((s, i) => <li key={s}>
         <button type="button" className="sv-task" onClick={() => void ask(s)} disabled={composing}>
           <span className="sv-task__num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-          <span className="sv-task__text">{s}</span>
+          <span className="sv-task__text">{s === RAIN_QUESTION ? 'Pronóstico de lluvia · 6 h' : s}</span>
           <span className="sv-task__arrow" aria-hidden="true">→</span>
         </button>
       </li>)}
@@ -1169,9 +1187,13 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       </span>
     </button>}
 
-    {open && immersive && !compact ? <div className="sv-scrim" aria-hidden="true" onClick={() => setImmersive(false)} /> : null}
+    {open && minimized && !compact && <button type="button" className="sv-restore" ref={restoreRef}
+      onClick={() => openPanel()} aria-label="Restaurar chat de Surco">
+      <SurcoAvatar size={40} mood={mood} /> Surco <span aria-hidden="true">↗</span>
+    </button>}
+    {open && !minimized && immersive && !compact ? <div className="sv-scrim" aria-hidden="true" onClick={() => setImmersive(false)} /> : null}
 
-    {open ? <div ref={panelRef} id={ids.panel} role="dialog" aria-modal="false" aria-labelledby={ids.title} tabIndex={-1}
+    {open ? <div ref={panelRef} hidden={!compact && minimized} id={ids.panel} role="dialog" aria-modal="false" aria-labelledby={ids.title} tabIndex={-1}
       className={`sv-panel${immersive && !compact ? ' is-immersive' : ''}${compact ? ` is-sheet is-${sheetSize}${surcoApi ? ' has-live' : ''}` : ''}${peek ? ' is-peek' : ''}`}
       data-sheet={compact ? peek ? 'peek' : sheetSize : undefined}
       style={compact && !peek ? { height: sheetH[sheetSize] } : undefined}
@@ -1188,6 +1210,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
           {tag !== 'none' ? <span className="sv-beam__tag">{beam.label}</span> : null}
         </span>;
       })() : null}
+      {!compact && !immersive && <PanelResize panel={panelRef} />}
       <div className="sv-panel__inner">
         <div className="sv-head"
           title={!compact && !immersive ? 'Arrastra para mover · Doble clic para volver al lateral' : undefined}
@@ -1203,10 +1226,14 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
             <p className="sv-badge">{surcoApi ? 'Asistente de la consola' : 'Asistente simulado'}</p>
           </div>
           <div className="sv-head__tools">
-            <button type="button" className="sv-help" onClick={startTour} title="Repetir la guía de la consola">
+            <button type="button" className="sv-help" aria-label="Ayuda" onClick={startTour} title="Repetir la guía de la consola">
               <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth="1.6" /><path d="M7.9 7.8a2.2 2.2 0 1 1 3 2c-.6.3-.9.7-.9 1.3v.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /><circle cx="10" cy="14.2" r="1" fill="currentColor" /></svg>
               <span>Ayuda</span>
             </button>
+            {!compact && <button type="button" className="sv-icon-btn" title="Minimizar" aria-label="Minimizar chat de Surco"
+              onClick={() => { stopLive(); cancelCapture(); stopPlayback(); setMinimized(true); }}>
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 12h14" stroke="currentColor" strokeWidth="2" /></svg>
+            </button>}
             {!compact ? <button type="button" className="sv-icon-btn" aria-pressed={immersive} onClick={() => setImmersive(v => !v)}
               aria-label={immersive ? 'Volver al panel lateral' : 'Ampliar el asistente'} title={immersive ? 'Volver al panel lateral' : 'Ampliar'}>
               <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
@@ -1230,13 +1257,15 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
           <button type="button" className="sv-btn sv-btn--ghost sv-btn--small" onClick={() => liftFromPeek()}>Volver a la conversación</button>
         </div> : null}
 
+        {live.phase && <VoiceOrb phase={live.phase} line={live.caption} orb={live.orb} stop={stopLive}
+            interrupt={() => { stopLive(); void live.start(); }} />}
         {voiceDock.render(run => <>
           {run.phase === 'running' ? <p className="sv-hint" role="status">Preparando la propuesta en la consola…</p>
             : <ConfirmCard run={run} env={env} busy={busy} onConfirm={() => void confirmRun(run.id)} onCancel={() => cancelRun(run.id)} />}
           <RunOutcome run={run} env={env} onRetry={() => void retryRun(run.id)} />
         </>)}
 
-        <div className="sv-strip" style={voiceDock.active ? VOICE_HIDDEN : undefined}>
+        <div className="sv-strip" style={voiceDock.active || live.phase ? VOICE_HIDDEN : undefined}>
           <span className="sv-sr">Lo que {ASSISTANT_NAME} ve en la consola: </span>
           {selected ? <span className="sv-strip__item"><span className="sv-strip__k">Seleccionada</span> {plotCode(selected, selectedIndex)} <span className={`sv-strip__prio sv-strip__prio--${selected.priority.toLowerCase()}`}>{priorityShort[selected.priority]}</span></span>
             : <span className="sv-strip__item">{snapshot ? 'Sin parcela seleccionada' : 'Esperando el escenario…'}</span>}
@@ -1247,7 +1276,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
           {busy ? <span className="sv-strip__item sv-strip__busy">Enviando…</span> : null}
         </div>
 
-        <div className="sv-body" style={voiceDock.active ? VOICE_HIDDEN : undefined}>
+        <div className="sv-body" style={voiceDock.active || live.phase ? VOICE_HIDDEN : undefined}>
           <div ref={logRef} className="sv-log" role="log" aria-live="polite" aria-relevant="additions" aria-label={`Conversación con ${ASSISTANT_NAME}`} tabIndex={0} onScroll={onLogScroll} onWheel={onLogUserIntent} onTouchStart={onLogUserIntent} onKeyDown={onLogUserIntent}>
             {messages.length === 0 ? welcome : null}
             {messages.map(m => m.role === 'user'
@@ -1280,7 +1309,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
                       : null}
                     <RunOutcome run={runs[m.runId]} env={env} onRetry={() => void retryRun(m.runId!)} />
                   </> : null}
-                  {surcoApi ? (!m.ai ? <p className="sv-source">Guía local · No se pudo consultar Bedrock.</p> : !m.voice ? <p className="sv-source">Voz de ElevenLabs no disponible.</p> : null) : <ListenButton id={m.id} text={speakableText(m.blocks)} state={listen.state} onPlay={(id, text) => void listen.play(id, text)} onStop={listen.stop} />}
+                  {surcoApi && !m.prediction ? (!m.ai ? <p className="sv-source">Guía local · No se pudo consultar Bedrock.</p> : !m.voice ? <p className="sv-source">Voz de ElevenLabs no disponible.</p> : null) : <ListenButton id={m.id} text={speakableText(m.blocks)} state={listen.state} onPlay={(id, text) => void listen.play(id, text)} onStop={listen.stop} />}
                 </div>
               </article>)}
             {thinking ? <div className="sv-thinking" aria-hidden="true">
@@ -1294,7 +1323,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         </div>
         <p className="sv-sr" role="status">{thinking ? `${ASSISTANT_NAME} está pensando…` : announce}</p>
 
-        <div className="sv-composer" style={voiceDock.active ? VOICE_HIDDEN : undefined}>
+        <div className="sv-composer" style={voiceDock.active || live.phase ? VOICE_HIDDEN : undefined}>
           {messages.length > 0 ? <div className="sv-chips" role="group" aria-label="Sugerencias">
             {chips.map(c => <button key={c} type="button" className="sv-chip" onClick={() => void ask(c)} disabled={composing}>{c}</button>)}
           </div> : null}
@@ -1304,20 +1333,20 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
             onWrite={() => { microphone.clearNote(); inputRef.current?.focus(); }} onClose={microphone.clearNote} />
             : chatIssue ? <SurcoNotice failure={chatIssue.failure} onRetry={chatIssue.failure.retry ? () => void ask(chatIssue.question) : undefined}
               onClose={() => setChatIssue(null)} /> : null}
-          <button type="button" className="sv-btn sv-btn--ghost sv-btn--small sv-talk" disabled={composing} onPointerEnter={loadVoicePanel} onFocus={loadVoicePanel} onClick={voiceDock.start}>
-            <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 10h1M6 7v6M9 4.5v11M12 7v6M15 8.5v3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
-            Hablar con {ASSISTANT_NAME}
-          </button>
-          {live.phase && <VoiceOrb phase={live.phase} line={live.caption} orb={live.orb} stop={stopLive}
-            interrupt={() => { stopLive(); void live.start(); }} />}
-          {surcoApi && <div className="sv-live">
-            <button type="button" className="sv-btn sv-btn--small" aria-pressed={!!live.phase}
-              disabled={!live.phase && (composing || !!draft.trim())}
-              onClick={() => { if (live.phase) stopLive(); else { stopPlayback(); void live.start(); } }}>
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4"/></svg> Conversar por voz
+          <div className="sv-voice-options">
+            <button type="button" className="sv-btn sv-btn--ghost sv-btn--small sv-talk" disabled={composing} onPointerEnter={loadVoicePanel} onFocus={loadVoicePanel} onClick={voiceDock.start}>
+              <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 10h1M6 7v6M9 4.5v11M12 7v6M15 8.5v3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
+              {surcoApi ? 'Voz por turnos' : `Hablar con ${ASSISTANT_NAME}`}
             </button>
-            <span role="status">{live.notice || 'Pausa para enviar · 15 s'}</span>
-          </div>}
+            {surcoApi && <div className="sv-live">
+              <button type="button" className="sv-btn sv-btn--small" title="Se envía al hacer una pausa"
+                disabled={composing}
+                onClick={() => { stopPlayback(); if (compact) resizeSheet('full'); void live.start(); }}>
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M3 10v4m4-8v12m5-16v20m5-16v12m4-8v4"/></svg> Conversar por voz
+              </button>
+            </div>}
+          </div>
+          {live.notice && <p className="sv-live-notice" role="status">{live.notice}</p>}
           <form className="sv-form" onSubmit={onSubmit}>
             {surcoApi ? null : <MicButton state={mic.state} onStart={() => { listen.stop(); void mic.start(); }} onStop={mic.stop} disabled={thinking} />}
             <label htmlFor={ids.input} className="sv-sr">Escribe a {ASSISTANT_NAME}</label>
@@ -1358,4 +1387,39 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       </button>
     </span>, slotEl) : null}
   </>;
+}
+
+// El vértice inferior derecho queda fijo al redimensionar desde la esquina superior izquierda.
+function PanelResize({ panel }: { panel: RefObject<HTMLDivElement | null> }) {
+  const start = useRef<{ x: number; y: number; box: DOMRect } | null>(null);
+  const size = (box: DOMRect, dx: number, dy: number) => {
+    panel.current?.style.setProperty('--panel-width', Math.min(box.right - 8, Math.max(390, box.width - dx)) + 'px');
+    panel.current?.style.setProperty('--panel-height', Math.min(box.bottom - 8, Math.max(440, box.height - dy)) + 'px');
+  };
+  return <button type="button" className="sv-resizer" aria-label="Cambiar tamaño del chat con las flechas"
+    title="Arrastra o usa las flechas para ajustar el tamaño. Intro para restablecerlo."
+    onPointerDown={e => {
+      if (e.button || !panel.current) return;
+      start.current = { x: e.clientX, y: e.clientY, box: panel.current.getBoundingClientRect() };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    }}
+    onPointerMove={e => {
+      const drag = start.current;
+      if (drag) size(drag.box, e.clientX - drag.x, e.clientY - drag.y);
+    }}
+    onLostPointerCapture={() => { start.current = null; }}
+    onClick={e => {
+      if (e.detail !== 0) return;
+      panel.current?.style.removeProperty('--panel-width');
+      panel.current?.style.removeProperty('--panel-height');
+      panel.current?.style.removeProperty('translate');
+    }}
+    onKeyDown={e => {
+      if (!panel.current || !e.key.startsWith('Arrow')) return;
+      e.preventDefault();
+      size(panel.current.getBoundingClientRect(), e.key === 'ArrowRight' ? 24 : e.key === 'ArrowLeft' ? -24 : 0,
+        e.key === 'ArrowDown' ? 24 : e.key === 'ArrowUp' ? -24 : 0);
+    }}>
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2 9 9 2M2 14 14 2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /></svg>
+  </button>;
 }

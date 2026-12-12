@@ -50,7 +50,7 @@ test('«Créditos» del pie abre el panel con las tres fichas y devuelve el foco
   const surco = dialog.locator('[data-credits-surco]');
   await expect(surco).toHaveAttribute('data-state', 'saludo');
   await expect(surco).toHaveAttribute('aria-hidden', 'true');
-  await expect(surco.locator('img')).toHaveAttribute('src', /surco-saludo-256\.webp$/);
+  await expect(surco.locator('img')).toHaveAttribute('src', /surco-chat-24\.webp$/);
 
   const cards = dialog.locator('.member');
   await expect(cards).toHaveCount(3);

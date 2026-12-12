@@ -399,48 +399,6 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     return () => { observer?.disconnect(); resize?.disconnect(); };
   }, []);
 
-  // Dock de Surco (≥ 1280 px): la consola cede sitio a la derecha en lugar de quedar tapada.
-  const [docked, setDocked] = useState(false);
-  useEffect(() => {
-    const layout = rootRef.current?.closest<HTMLElement>('.console__inner');
-    if (!layout) return;
-    const html = document.documentElement;
-    const rem = () => parseFloat(getComputedStyle(html).fontSize) || 16;
-    const clearDockMargins = () => {
-      layout.style.removeProperty('--pc-dock-push');
-      layout.style.removeProperty('--pc-dock-pull');
-    };
-    const update = () => {
-      if (html.dataset.surco !== 'dock' || window.innerWidth < 1280) {
-        clearDockMargins();
-        setDocked(false);
-        return;
-      }
-      // Medir el contenedor estable y compartir el ajuste con el parte de lluvia.
-      const styles = getComputedStyle(layout);
-      const box = layout.getBoundingClientRect();
-      const left = box.left + parseFloat(styles.paddingLeft);
-      const right = box.right - parseFloat(styles.paddingRight);
-      const raw = getComputedStyle(html).getPropertyValue('--surco-dock-w').trim();
-      const dockW = raw.endsWith('rem') ? parseFloat(raw) * rem() : parseFloat(raw) || 28 * rem();
-      const limit = window.innerWidth - dockW - 2.25 * rem();
-      const needed = Math.max(0, right - limit);
-      const pull = Math.min(Math.max(0, left - 0.5 * rem()), needed);
-      layout.style.setProperty('--pc-dock-push', `${Math.round(needed)}px`);
-      layout.style.setProperty('--pc-dock-pull', `${Math.round(pull)}px`);
-      setDocked(needed > 0);
-    };
-    update();
-    const observer = typeof MutationObserver === 'undefined' ? null : new MutationObserver(update);
-    observer?.observe(html, { attributes: true, attributeFilter: ['data-surco', 'style'] });
-    window.addEventListener('resize', update);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', update);
-      clearDockMargins();
-    };
-  }, []);
-
   /** Cambia de vista. Si la cabecera ya va pegada, el panel nuevo empieza justo bajo ella (sin animar el scroll). */
   const showView = (next: View, focus = false) => {
     setView(next);
@@ -493,7 +451,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     },
   }), []);
 
-  return <section ref={rootRef} className={`parcel-console${docked ? ' is-docked' : ''}`} aria-labelledby="consola-titulo" data-ready={settled || undefined} data-mode={mode} data-view={tabbed ? view : undefined}>
+  return <section ref={rootRef} className="parcel-console" aria-labelledby="consola-titulo" data-ready={settled || undefined} data-mode={mode} data-view={tabbed ? view : undefined}>
     {/* Testigo de 1 px: cuando sale por arriba bajo la barra de marca, la cabecera móvil ya está pegada (data-stuck). */}
     {arrival.length > 0 && <aside className="fr-toast" key={arrival[0].reportedAt} aria-label="Reportes recibidos">
       <button type="button" aria-label="Cerrar aviso" onClick={() => setArrival([])}>×</button>
@@ -522,6 +480,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
         <span className="pc-views__thumb" aria-hidden="true" />
         {VIEWS.map(v => <button key={v} ref={el => { tabRefs.current[v] = el; }} type="button" role="tab" id={tabId(v)} aria-controls={panelId(v)}
           aria-selected={view === v} tabIndex={view === v ? 0 : -1} className={`pc-views__tab${view === v ? ' is-active' : ''}`}
+          aria-description={v === 'queue' ? `${parcels.length} parcelas ordenadas por prioridad` : `Ubicación de ${selected.name} y capas de señales`}
           onClick={() => showView(v)} onKeyDown={onTabKey}>
           <span className="pc-views__label">{v === 'queue' ? 'Cola' : 'Plano'}</span>
           <span className="pc-views__meta" aria-hidden="true">{v === 'queue' ? parcels.length : plotCode(selected, selectedIndex)}</span>
@@ -676,6 +635,13 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
               </p>;
             })()}
 
+            {tabbed && sheetOpen && <button type="button" className="pc-locate"
+              onClick={() => {
+                openSheet(false, false);
+                showView(view === 'queue' ? 'map' : 'queue', true);
+              }}>
+              {view === 'queue' ? 'Ubicar en el plano' : 'Volver a la cola'} <ArrowIcon className="pc-locate__arrow" />
+            </button>}
             <div className="pc-reasons-head">
               <h4 className="pc-sheet__label">Por qué esta prioridad</h4>
               <button type="button" className="pc-reasons-toggle" aria-expanded={reasonsOpen} aria-controls={ids.reasons} onClick={() => setReasonsOpen(open => !open)}>

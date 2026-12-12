@@ -164,3 +164,16 @@ test('el selector se maneja con flechas, Inicio y Fin y lleva el foco a la pesta
   await page.keyboard.press('ArrowLeft');
   await expect(plano).toHaveAttribute('aria-selected', 'true');
 });
+
+test('la ficha permite ubicar la parcela y regresar a la cola sin perderla', async ({ page, isMobile }) => {
+  test.skip(!isMobile);
+  await page.goto('/#consola');
+  await page.getByRole('button', { name: /^Parcela 02/ }).first().click();
+  await page.getByRole('button', { name: 'Ubicar en el plano' }).click();
+  const map = page.getByRole('tab', { name: 'Plano' });
+  await expect(map).toHaveAttribute('aria-selected', 'true');
+  await expect(map).toContainText('P02');
+  await page.getByRole('group', { name: 'Plano de parcelas' }).getByRole('button', { name: /^Parcela 02/ }).click();
+  await page.getByRole('button', { name: 'Volver a la cola' }).click();
+  await expect(page.getByRole('tab', { name: 'Cola' })).toHaveAttribute('aria-selected', 'true');
+});

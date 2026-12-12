@@ -223,7 +223,7 @@ test('la guía bloquea la página con rueda, teclado y gesto táctil y la libera
 });
 
 test('si falta la hoja de ilustraciones, la guía conserva el avatar original', async ({ page }) => {
-  await page.route('**/assistant/surco-guia.webp', route => route.abort());
+  await page.route('**/assistant/surco-guia-24.webp', route => route.abort());
   await toConsole(page);
   await expect(guide(page).locator('.sv-avatar__img.is-shown')).toBeVisible();
   await expect(guide(page).locator('.sv-sprite')).toBeHidden();

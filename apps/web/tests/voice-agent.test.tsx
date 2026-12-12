@@ -66,9 +66,9 @@ async function openPanel(user: ReturnType<typeof userEvent.setup>) {
   await user.click(await screen.findByRole('button', { name: /Abrir Surco/ }));
   return screen.findByRole('dialog', { name: 'Surco' });
 }
-async function openVoiceMode(user: ReturnType<typeof userEvent.setup>) {
+async function openVoiceMode(user: ReturnType<typeof userEvent.setup>, name = 'Hablar con Surco') {
   const dialog = await openPanel(user);
-  await user.click(within(dialog).getByRole('button', { name: 'Hablar con Surco' }));
+  await user.click(within(dialog).getByRole('button', { name }));
   const view = await within(dialog).findByRole('region', { name: 'Modo voz con Surco' }, LONG);
   return { dialog, view };
 }
@@ -178,7 +178,7 @@ describe('Modo voz por turnos con Surco v1', () => {
     const schedule = vi.fn(async () => ({ ok: true as const }));
     const user = userEvent.setup();
     render(<Harness schedule={schedule} apiBaseUrl={API} mode="live" />);
-    const { view } = await openVoiceMode(user);
+    const { view } = await openVoiceMode(user, 'Voz por turnos');
     expect(within(view).getByText('Voz por turnos · Surco')).toBeInTheDocument();
     await user.click(within(view).getByRole('button', { name: 'Hablar' }));
     await user.click(await within(view).findByRole('button', { name: 'Detener y transcribir' }));
