@@ -40,7 +40,7 @@ async function readBytes(stream: ReadableStream<Uint8Array> | null, maxSize: num
   }
 }
 
-export async function invokeRuntime(runtimeSessionId: string, message: string, context: SurcoContext, history: SurcoTurn[] = []): Promise<string> {
+export async function invokeRuntime(runtimeSessionId: string, message: string, context: SurcoContext, history: SurcoTurn[] = []): Promise<string | { text: string; suggestedActions: unknown }> {
   const agentRuntimeArn = process.env.SURCO_RUNTIME_ARN;
   if (!agentRuntimeArn) throw new SurcoUnavailable();
   const payload = Buffer.from(JSON.stringify({ message, context, history }));
@@ -61,7 +61,9 @@ export async function invokeRuntime(runtimeSessionId: string, message: string, c
     .pipeThrough(new TransformStream<Uint8Array, Uint8Array>(), { signal });
   const body = await readBytes(stream ?? null, 32 * 1024);
   const answer: unknown = JSON.parse(body.toString("utf8"));
-  return extractText(answer);
+  const text = extractText(answer);
+  return answer && typeof answer === 'object' && 'suggestedActions' in answer
+    ? { text, suggestedActions: answer.suggestedActions } : text;
 }
 
 export async function getElevenLabsKey(): Promise<string> {

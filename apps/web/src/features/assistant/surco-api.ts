@@ -1,3 +1,4 @@
+import { validateActions, type Action } from '../../../../../services/api/src/surco/actions';
 /*
   Cliente de Surco v1 (contracts/surco-v1.md, borrador del PR #4) sobre /v1/surco/demo/*.
   Añadidos de la voz (aditivos): errores con `code`, `requestId` y `Retry-After`; fallos de red o de tiempo
@@ -29,6 +30,8 @@ export interface SurcoChatAnswer extends SurcoAnswer {
   reason?: string;
   citations?: string[];
   suggestedAction?: SurcoSuggestedAction;
+  suggestedActions?: Action[];
+  forecast?: boolean;
   /** Memoria de la conversación (AgentCore Memory) y clima de Open-Meteo, de Álvaro. */
   memory?: boolean;
   weatherAt?: string;
@@ -130,9 +133,9 @@ export function createSurcoApi(baseUrl: string) {
   }
 
   return {
-    async chat(message: string, signal: AbortSignal, options: { sessionId?: string; selectedId?: string; history?: SurcoTurn[] } = {}): Promise<SurcoChatAnswer> {
+    async chat(message: string, signal: AbortSignal, options: { forecast?: true; sessionId?: string; selectedId?: string; history?: SurcoTurn[] } = {}): Promise<SurcoChatAnswer> {
       const history = historyFor(options.history ?? []);
-      const body = { message, point: selectedZone(), ...(options.selectedId ? { selectedId: options.selectedId } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}), ...(history.length ? { history } : {}) };
+      const body = { message, point: selectedZone(), ...(options.forecast ? { forecast: true } : {}), ...(options.selectedId ? { selectedId: options.selectedId } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}), ...(history.length ? { history } : {}) };
       const data = await (await post('chat', body, signal)).json() as Record<string, unknown>;
       const { text, speechToken } = data;
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_SPEECH_TEXT) throw new Error('Respuesta inválida.');
@@ -147,7 +150,10 @@ export function createSurcoApi(baseUrl: string) {
         if (citations.length) answer.citations = citations;
       }
       const action = data.suggestedAction as Record<string, unknown> | null | undefined;
-      if (action && action.type === 'SCHEDULE_INSPECTION' && nonEmpty(action.parcelId) && action.requiresConfirmation === true) {
+      if (data.forecast === true) answer.forecast = true;
+      if ('suggestedActions' in data) {
+        answer.suggestedActions = validateActions(data.suggestedActions);
+      } else if (action && action.type === 'SCHEDULE_INSPECTION' && nonEmpty(action.parcelId) && action.requiresConfirmation === true) {
         answer.suggestedAction = { type: 'SCHEDULE_INSPECTION', parcelId: action.parcelId, requiresConfirmation: true };
       }
       if (data.memory === true) answer.memory = true;
