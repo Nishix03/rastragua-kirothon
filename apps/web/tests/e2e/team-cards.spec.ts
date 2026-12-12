@@ -9,9 +9,9 @@ const expect = baseExpect.configure({ timeout: 15_000 });
 test.describe.configure({ timeout: 60_000 });
 
 const team = [
-  { name: 'Álvaro Mendoza Marín', role: 'Backend e integraciones AWS', tone: 'agua', link: 'LinkedIn', href: 'https://www.linkedin.com/in/alvaro-mendoza-mar%C3%ADn-4202a5327/', text: /API, despliegue e integración con servicios de AWS/ },
-  { name: 'Iván Gabriel Rodas Nishio', role: 'Frontend y experiencia de Surco', tone: 'oliva', link: 'Portafolio personal', href: 'https://nishix.dev/es/', text: /Interfaz web, consola de parcelas y el asistente Surco/ },
-  { name: 'Piero André Vélez Suárez', role: 'Reglas, contratos y pruebas', tone: 'tierra', link: 'LinkedIn', href: 'https://www.linkedin.com/in/piero-velez/', text: /Reglas de prioridad, contrato HTTP/ },
+  { name: 'Álvaro Mendoza Marín', tone: 'agua', link: 'LinkedIn', href: 'https://www.linkedin.com/in/alvaro-mendoza-mar%C3%ADn-4202a5327/' },
+  { name: 'Iván Gabriel Rodas Nishio', tone: 'oliva', link: 'Portafolio personal', href: 'https://nishix.dev/es/' },
+  { name: 'Piero André Vélez Suárez', tone: 'tierra', link: 'LinkedIn', href: 'https://www.linkedin.com/in/piero-velez/' },
 ];
 
 test.beforeEach(async ({ page }) => {
@@ -58,14 +58,16 @@ test('«Créditos» del pie abre el panel con las tres fichas y devuelve el foco
     const card = cards.nth(i);
     await expect(card).toHaveClass(new RegExp(`member--${m.tone}`));
     await expect(card.getByRole('heading', { level: 4 })).toContainText(m.name);
-    await expect(card.getByText(m.role, { exact: true })).toBeVisible();
-    await expect(card.getByText(m.text)).toBeVisible();
-    await expect(card.locator('.member__badge')).toHaveAttribute('aria-hidden', 'true');
+    await expect(card.getByRole('heading', { level: 4 })).toHaveCSS('text-align', 'center');
     const link = card.getByRole('link', { name: `${m.link} de ${m.name} (se abre en otra pestaña)` });
+    await expect(link).toHaveCSS('justify-content', 'center');
+    await expect(link).toHaveCSS('justify-self', 'stretch');
     await expect(link).toHaveAttribute('href', m.href);
     await expect(link).toHaveAttribute('target', '_blank');
     await expect(link).toHaveAttribute('rel', /noopener/);
   }
+
+  await expect(cards.first().getByText('Dueño de Novvin', { exact: true })).toBeVisible();
 
   // Portafolio de Iván: nueva pestaña con aviso accesible.
   const portfolio = dialog.getByRole('link', { name: 'Portafolio personal de Iván Gabriel Rodas Nishio (se abre en otra pestaña)' });
