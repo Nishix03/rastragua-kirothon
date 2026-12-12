@@ -30,6 +30,15 @@ El commit [296e559](https://github.com/Nishix03/rastragua-kirothon/commit/296e55
 
 Pasaron las 220 pruebas de la API, incluidas 89 de Surco, las dos del runtime y las dos del panel con respuestas simuladas. La consulta de saldo del proveedor devolvió HTTP 401 por falta de `user_read` en la comprobación inicial. Se revisó el consumo directamente en el panel de ElevenLabs. Los saldos del proveedor se mantienen fuera del repositorio. El chat escrito queda disponible como respaldo.
 
+## Consulta automática de ElevenLabs verificada
+
+Se resolvió el HTTP 401 al habilitar **User → Access** en la clave que ya usaba Lambda. Se conservaron las restricciones de voz y el límite de gasto. La consulta de suscripción devolvió HTTP 200 y las cifras coincidieron con las del proveedor. El cambio fue de configuración y no exigió volver a desplegar Lambda.
+
+- **Panel del presentador.** Se verificó el SHA-256 del paquete descargado de Lambda y se ejecutó ese mismo código en local con un horario aislado. La web de Amplify consultó esa copia para la ruta de cuotas. Secrets Manager, DynamoDB y ElevenLabs respondieron en vivo. El horario en AWS permaneció desactivado.
+- **Escritorio y celular emulado.** El panel mostró créditos disponibles, consumidos, límite y renovación. Se comprobó la actualización manual y dos ciclos automáticos de 30 segundos. El primero reutilizó una lectura de menos de 30 segundos y el siguiente obtuvo una nueva. Al salir desapareció el saldo y la respuesta pública omitió tanto los datos del plan como el permiso.
+- **Voz publicada.** Tras el cambio se repitió «¿Cómo uso la página?» en la web con micrófono simulado. Las tres rutas públicas devolvieron HTTP 200. Se escuchó el MP3 firmado, se comprobó que coincidía con el texto y se liberó el micrófono sin crear inspecciones ni cambiar la parcela.
+- **Aviso real.** El panel público mostró el aviso de transcripción del 95 % y se actualizó sin desbordamiento horizontal. Este aviso corresponde a la cuota de la red, independiente del consumo del plan de ElevenLabs.
+
 ## Consultar los saldos sin desplegar
 
 Desde la raíz del repositorio, ejecuta en PowerShell 7.4 o posterior
