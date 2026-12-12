@@ -100,9 +100,9 @@ La prueba consume una consulta y una síntesis de la cuota de demo. Usa la misma
 $cabeceras = @{ Origin = $web; 'X-Surco-Client' = [guid]::NewGuid().ToString() }
 $post = @{ Method = 'Post'; Headers = $cabeceras; ContentType = 'application/json; charset=utf-8' }
 $base = "$api/v1/surco/demo"
-$pregunta = @{ message = '¿Quién te creó?' } | ConvertTo-Json
+$pregunta = @{ message = '¿Cómo uso la página?' } | ConvertTo-Json
 $respuesta = Invoke-RestMethod @post -Uri "$base/chat" -Body $pregunta
-if ($respuesta.projectInfo -ne $true -or $respuesta.text -notmatch 'Empieza en la cola') { throw 'Revisa la versión de Lambda y el endpoint' }
+if ($respuesta.projectInfo -ne $true -or $respuesta.text -notmatch 'Empieza en la cola' -or $respuesta.text -notmatch 'plano') { throw 'Revisa la versión de Lambda y el endpoint' }
 if (!$respuesta.speechToken) { throw 'Falta la firma. Revisa ElevenLabs y Secrets Manager' }
 $respuesta.text
 $voz = @{ text = $respuesta.text; speechToken = $respuesta.speechToken } | ConvertTo-Json
@@ -121,6 +121,7 @@ Abre el archivo y comprueba que se oye la voz masculina habitual y que explica c
 
 | Pregunta hablada | Qué debes escuchar |
 | --- | --- |
+| ¿Cómo uso la página? | Cómo elegir una parcela en la cola y encontrarla en el plano. |
 | ¿Quién te creó? | KiroLab USAT y los roles de Iván, Piero y Álvaro. |
 | ¿Qué hora es? | Fecha y hora actual de Perú, incluso si el dispositivo usa otra zona. |
 | ¿Qué servicios de AWS usan? | Amplify, API Gateway, Lambda, DynamoDB, AgentCore y Bedrock, con sus funciones. |
