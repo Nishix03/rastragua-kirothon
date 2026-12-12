@@ -2832,3 +2832,9 @@
 .sv-source { display: inline-flex; align-items: center; gap: .3rem; margin: .5rem 0 0; font: 600 .6875rem/1.2 var(--sv-mono); letter-spacing: .04em; color: var(--sv-water-deep); }
 .sv-source::before { content: ''; width: .45rem; height: .45rem; border-radius: 50%; background: var(--sv-water-deep); }
 @media (prefers-reduced-motion: reduce) { .sv-mic--agent.is-recording { animation: none; } }
+
+.sv-live { display:flex; gap:.65rem; align-items:center; padding-block:.35rem; }
+.sv-live button { flex-shrink:0; }
+.sv-live [aria-pressed="true"] { background:#873321; color:white; }
+.sv-live span { font-size:.76rem; line-height:1.3; }
+.sv-source a { color:inherit; text-decoration:underline; }

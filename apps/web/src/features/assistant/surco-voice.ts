@@ -2,13 +2,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { SurcoRequestError, type SurcoAnswer, type SurcoApi } from './surco-api';
 
+import { VoiceGate } from './voice-gate';
+
 const RECORD_SECONDS = 15;
 const SAMPLE_RATE = 16_000;
 
-async function captureAudio(signal: AbortSignal, onStart: (stop: () => void) => void): Promise<Blob> {
+export async function captureAudio(signal: AbortSignal, onStart: (stop: () => void) => void, handsFree = false): Promise<Blob> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined' || typeof OfflineAudioContext === 'undefined') {
     throw new DOMException('Captura de audio no disponible', 'NotSupportedError');
   }
+  let meter: AudioContext | undefined;
+  let sampling: number | undefined;
+  const gate = new VoiceGate();
   const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: { ideal: 1 } } });
   try {
     signal.throwIfAborted();
@@ -28,19 +33,32 @@ async function captureAudio(signal: AbortSignal, onStart: (stop: () => void) => 
         reject(signal.reason);
       };
       recorder.ondataavailable = event => chunks.push(event.data);
-      recorder.onstop = () => { complete(); resolve(new Blob(chunks, { type: recorder.mimeType })); };
+      recorder.onstop = () => { complete(); resolve(handsFree && !gate.heard ? new Blob() : new Blob(chunks, { type: recorder.mimeType })); };
       recorder.onerror = () => { complete(); reject(new Error('No se pudo grabar el audio.')); };
       recorder.start();
       signal.addEventListener('abort', onAbort, { once: true });
       timer = window.setTimeout(stop, RECORD_SECONDS * 1000);
+      if (handsFree) {
+        meter = new AudioContext();
+        const analyser = meter.createAnalyser();
+        analyser.fftSize = 2048;
+        meter.createMediaStreamSource(stream).connect(analyser);
+        const samples = new Float32Array(analyser.fftSize);
+        sampling = window.setInterval(() => {
+          analyser.getFloatTimeDomainData(samples);
+          if (gate.sample(samples, performance.now())) stop();
+        }, 40);
+      }
       onStart(stop);
     });
   } finally {
+    window.clearInterval(sampling);
+    void meter?.close();
     stream.getTracks().forEach(track => track.stop());
   }
 }
 
-async function encodeWav(recording: Blob): Promise<string> {
+export async function encodeWav(recording: Blob): Promise<string> {
   if (!recording.size) throw new Error('No se grabó audio.');
   const decoder = new OfflineAudioContext(1, 1, SAMPLE_RATE);
   const audio = await decoder.decodeAudioData(await recording.arrayBuffer());

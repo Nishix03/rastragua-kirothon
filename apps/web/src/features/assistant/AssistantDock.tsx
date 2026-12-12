@@ -7,7 +7,7 @@ import { respond, suggestionsFor, type Procedure, type RevealTarget } from './en
 import { ASSISTANT_NAME, layerLabel, plotCode, priorityShort, ruleClause, signals } from './knowledge';
 import { latencyFor, sleep, type Message, type Run, type ScheduleResult, type Step } from './run';
 import { SurcoAvatar, type AvatarMood } from './SurcoAvatar';
-import { createSurcoApi, MAX_SURCO_MESSAGE, type SurcoAnswer, type SurcoTurn } from './surco-api';
+import { createSurcoApi, MAX_SURCO_MESSAGE, type SurcoReply, type SurcoTurn } from './surco-api';
 import { getSessionId } from '../../lib/parcel-api';
 import type { AssistantDockProps, ConsoleSnapshot, SignalLayer } from './types';
 import { TOUR_STEPS, TourCard, markTourDone, tourDone, useTourHighlight } from './WelcomeTour';
@@ -16,6 +16,7 @@ import { createVoice, type VoiceAdapter } from './voice';
 // La base y los accesos ya vienen en la carga inicial (los usa el lanzador estático); aquí se repiten por si
 // el dock se monta solo (pruebas). El CSS del panel viaja en el chunk diferido de este módulo.
 import './SurcoLauncher.css';
+import { useLiveVoice } from './live-voice';
 import { useSurcoMicrophone, useSurcoPlayback } from './surco-voice';
 import './AssistantDock.css';
 
@@ -125,6 +126,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     inputRef.current?.focus();
   });
   const playback = useSurcoPlayback(surcoApi);
+  const live = useLiveVoice(surcoApi, ask);
+  const stopLive = live.stop;
   const cancelCapture = microphone.cancel;
   const stopPlayback = playback.stop;
 
@@ -236,6 +239,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   const closePanel = useCallback(() => {
     if (!open || closing.current) return;
     closing.current = true;
+    stopLive();
     cancelCapture();
     stopPlayback();
     const panel = panelRef.current;
@@ -253,7 +257,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     ], { duration: 300, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
     anim.onfinish = finishClose;
     anim.oncancel = finishClose;
-  }, [open, reduced, finishClose, cancelCapture, stopPlayback]);
+  }, [open, reduced, finishClose, cancelCapture, stopPlayback, stopLive]);
 
   // El pin se expande en el panel: recorte circular desde el lanzador y FLIP del avatar hasta la cabecera.
   useLayoutEffect(() => {
@@ -635,13 +639,15 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     return () => window.clearTimeout(t);
   }, [pulse]);
 
-  async function ask(raw: string) {
+  async function ask(raw: string, signal?: AbortSignal) {
     const text = raw.trim();
     if (!text || thinking || question.current || microphone.phase !== 'idle') return;
     // Escribir durante la guía la da por vista: la conversación toma el relevo con el panel abierto.
     if (tour !== null) { markTourDone(); setTour(null); }
     if (mic.state.kind !== 'idle') mic.reset();
     const request = new AbortController();
+    const abort = () => request.abort();
+    signal?.addEventListener('abort', abort, { once: true });
     question.current = request;
     setDraft('');
     microphone.clearNote();
@@ -652,7 +658,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     setMessages(m => [...m, { id: nextId('u'), role: 'user', text }]);
     setThinking(true);
     try {
-      let answer: SurcoAnswer | undefined;
+      let answer: SurcoReply | undefined;
       if (surcoApi && text.length <= MAX_SURCO_MESSAGE) {
         try { answer = await surcoApi.chat(text, request.signal, { sessionId: sessionFor(snapRef.current), selectedId: snapRef.current?.selectedId ?? undefined, history: historyRef.current }); }
         catch {
@@ -673,10 +679,12 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
         ? [{ type: 'text' as const, text: answer.text }, ...reply.blocks.filter(b => b.type === 'parcel' || b.type === 'ranking')]
         : reply.blocks;
       const voice = answer?.speechToken ? { text: answer.text, speechToken: answer.speechToken } : undefined;
-      setMessages(m => [...m, { id: nextId('a'), role: 'assistant', blocks, runId, suggestions: reply.suggestions, voice, ai: !!answer }]);
+      setMessages(m => [...m, { id: nextId('a'), role: 'assistant', blocks, runId, suggestions: reply.suggestions, voice, ai: !!answer, memory: answer?.memory, weatherAt: answer?.weatherAt }]);
       express(reply.intent === 'out-of-scope' || reply.intent === 'dates' || reply.intent === 'fallback' ? 'warning' : 'explaining');
       if (runId && reply.procedure) void startRun(runId, reply.procedure);
+      return voice;
     } finally {
+      signal?.removeEventListener('abort', abort);
       if (question.current === request) {
         question.current = null;
         if (alive.current) setThinking(false);
@@ -751,7 +759,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   const scheduledCount = snapshot?.scheduledIds.length ?? 0;
   const mood: AvatarMood = thinking ? 'thinking' : pulse?.mood ?? 'idle';
   const busy = snapshot?.pending ?? false;
-  const composing = thinking || microphone.phase !== 'idle';
+  const composing = !!live.phase || thinking || microphone.phase !== 'idle';
   const lastLine = (() => {
     const t = lastAssistant?.blocks.find(b => b.type === 'text');
     return t && t.type === 'text' ? t.text : 'Te sigo desde aquí.';
@@ -766,7 +774,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       </div>
     </div>
     <p className="sv-welcome__honest">{surcoApi
-      ? <>Respondo con IA sobre las parcelas de esta sesión, incluidos los reportes del agricultor, y te ayudo a interpretar las señales del campo. La grabación se envía para transcribirla y podrás revisar el texto antes de enviarlo.</>
+      ? <>Respondo con IA sobre las parcelas de esta sesión, incluidos los reportes del agricultor, y te ayudo a interpretar las señales del campo. El micrófono permite revisar el texto. En Conversar por voz, una pausa envía la pregunta automáticamente.</>
       : <><strong>Asistente simulado.</strong> Respondo con reglas locales sobre datos ficticios. No uso IA ni consulto fuentes reales.</>}</p>
     <p className="sv-eyebrow sv-welcome__label">Empieza por aquí</p>
     <ul className="sv-tasks">
@@ -889,13 +897,15 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
                 <div className="sv-note">
                   {m.blocks.map((b, i) => <BlockView key={i} block={b} env={env} />)}
                   {m.ai ? <p className="sv-source">Respuesta con IA (Amazon Nova Lite) sobre esta sesión · revísala antes de actuar</p> : null}
+                  {m.weatherAt && <p className="sv-source">Clima de Lambayeque · {m.weatherAt.replace('T', ' ')} (Perú) · <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a></p>}
+                  {m.memory && <p className="sv-source">Guardado en AgentCore Memory · 7 días</p>}
                   {m.voice && surcoApi ? (() => {
                     const voice = m.voice;
                     const clip = playback.state?.id === m.id ? playback.state : null;
                     const label = clip?.phase === 'playing' ? 'Pausar' : clip?.phase === 'loading' ? 'Preparando audio…' : clip?.phase === 'ready' ? 'Reproducir' : 'Escuchar';
                     return <div className="sv-agent-voice">
                       <button type="button" className="sv-btn sv-btn--ghost sv-btn--small sv-agent-voice__button"
-                        disabled={clip?.phase === 'loading' || microphone.phase !== 'idle'} onClick={() => void playback.toggle(m.id, voice)}>
+                        disabled={!!live.phase || clip?.phase === 'loading' || microphone.phase !== 'idle'} onClick={() => void playback.toggle(m.id, voice)}>
                         <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true" focusable="false"><path d="M3 8v4h3l4 3V5L6 8H3Zm10-.5a3.5 3.5 0 0 1 0 5m2-7a6 6 0 0 1 0 9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
                         {label}
                       </button>
@@ -929,15 +939,23 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
           </div> : null}
           {surcoApi ? null : <VoiceStatus state={mic.state} onStop={mic.stop} onCancel={mic.cancel} onRetry={() => void mic.start()}
             onDismiss={() => { mic.reset(); inputRef.current?.focus(); }} />}
+          {surcoApi && <div className="sv-live">
+            <button type="button" className="sv-btn sv-btn--small" aria-pressed={!!live.phase}
+              disabled={!live.phase && (composing || !!draft.trim())}
+              onClick={() => { if (live.phase) stopLive(); else { stopPlayback(); void live.start(); } }}>
+              {live.phase ? 'Terminar conversación' : 'Conversar por voz'}
+            </button>
+            <span role="status">{live.phase || live.notice || 'Envío automático al hacer una pausa · 15 s por turno'}</span>
+          </div>}
           <form className="sv-form" onSubmit={onSubmit}>
             {surcoApi ? null : <MicButton state={mic.state} onStart={() => { listen.stop(); void mic.start(); }} onStop={mic.stop} disabled={thinking} />}
             <label htmlFor={ids.input} className="sv-sr">Escribe a {ASSISTANT_NAME}</label>
-            <input ref={inputRef} id={ids.input} className="sv-input" type="text" autoComplete="off" enterKeyHint="send" maxLength={surcoApi ? MAX_SURCO_MESSAGE : undefined}
+            <input readOnly={!!live.phase} ref={inputRef} id={ids.input} className="sv-input" type="text" autoComplete="off" enterKeyHint="send" maxLength={surcoApi ? MAX_SURCO_MESSAGE : undefined}
               placeholder={compact ? 'Pregunta o pide algo a Surco' : 'Pregunta o pide: «programa la más urgente»'} value={draft} onChange={e => setDraft(e.target.value)} aria-describedby={ids.hint} />
             {surcoApi ? <button type="button" className={`sv-mic sv-mic--agent${microphone.phase === 'recording' ? ' is-recording' : ''}`}
               aria-label={microphone.phase === 'recording' ? 'Detener grabación' : 'Grabar pregunta por voz'}
               title={microphone.phase === 'recording' ? 'Detener grabación' : 'Grabar pregunta por voz'}
-              disabled={thinking || microphone.phase === 'requesting' || microphone.phase === 'transcribing'}
+              disabled={!!live.phase || thinking || microphone.phase === 'requesting' || microphone.phase === 'transcribing'}
               onClick={() => { stopPlayback(); void microphone.toggle(); }}>
               <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
                 {microphone.phase === 'recording' ? <rect x="5.5" y="5.5" width="9" height="9" rx="1.5" fill="currentColor" />
@@ -948,7 +966,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
               <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false"><path d="M4 10h11M11 5.5 15.5 10 11 14.5" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" /></svg>
             </button>
           </form>
-          <p id={ids.hint} className="sv-hint">{surcoApi ? 'Texto o voz · Esc cierra' : 'Reglas locales, sin IA · Esc cierra'}{compact ? '' : ' · / abre'}</p>
+          <p id={ids.hint} className="sv-hint">{surcoApi ? 'Memoria de texto por 7 días · Esc cierra' : 'Reglas locales, sin IA · Esc cierra'}{compact ? '' : ' · / abre'}</p>
           {surcoApi ? <p role="status" className={`sv-agent-note${microphone.note ? '' : ' sv-sr'}`}>{microphone.note}</p> : null}
         </div>
       </div>
