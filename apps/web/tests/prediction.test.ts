@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createSurcoApi } from '../src/features/assistant/surco-api';
-import { asksForecast, predictOnRequest, RAIN_QUESTION } from '../src/features/assistant/prediction';
+import { asksForecast, prediction, predictOnRequest, RAIN_QUESTION } from '../src/features/assistant/prediction';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
@@ -11,6 +11,14 @@ describe('Surco y el pronóstico a pedido', () => {
   it.each(['Hola', 'Gracias por el pronóstico', 'Hoy llueve', 'La predicción fue buena', 'Activa la capa de lluvia', 'Programa todas las parcelas', 'No predigas el clima',
     'No quiero un pronóstico', '¿Qué es Open-Meteo?', '¿Qué parcela reviso primero?', 'Lluvia fuerte reportada'])('no predice para %s', q => {
     expect(asksForecast(q)).toBe(false);
+  });
+  it.each([
+    ['2026-12-13T05:00:00Z', 'entre las once de la noche y la medianoche'],
+    ['2026-12-13T06:00:00Z', 'entre la medianoche y la una de la madrugada'],
+    ['2026-12-13T17:00:00Z', 'entre las once de la mañana y el mediodía'],
+  ])('expresa el tramo horario de Lima en palabras para la voz (%s)', (end, phrase) => {
+    const time = Date.parse(end) / 1000;
+    expect(prediction([{ time, chance: 80 }, { time: time + 3600, chance: 0 }], null, false)).toContain(phrase);
   });
   it('usa el día siguiente completo de Perú y descarta las horas de hoy', async () => {
     vi.useFakeTimers();
@@ -23,7 +31,7 @@ describe('Surco y el pronóstico a pedido', () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, json: async () => ({ hourly }) }));
     const result = await predictOnRequest('¿Lloverá mañana en Lambayeque?', null, new AbortController().signal);
     expect(result.text).toContain('Lambayeque');
-    expect(result.text).toContain('80 %, de 12:00 a 13:00');
+    expect(result.text).toContain('80 %, entre el mediodía y la una de la tarde');
     expect(result.weatherAt).toBe('2026-12-12T22:30');
   });
   it('no inventa datos si falta una hora', async () => {

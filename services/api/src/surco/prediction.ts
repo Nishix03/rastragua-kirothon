@@ -20,9 +20,17 @@ export function asksForecast(text: string) {
 }
 
 type Hour = { time: number; chance: number };
-const hour = (seconds: number) => new Intl.DateTimeFormat('es-PE', {
-  timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-}).format(seconds * 1000);
+// El mismo parte va a pantalla y a la voz. Expresa los intervalos completos
+// de Open-Meteo en hora peruana antes de generar la firma.
+const lima = new Intl.DateTimeFormat('es-PE', { timeZone: 'America/Lima', hour: '2-digit', hourCycle: 'h23' });
+const names = ['', 'una', 'dos', 'tres', 'cuatro', 'cinco', 'seis', 'siete', 'ocho', 'nueve', 'diez', 'once'];
+function hour(seconds: number) {
+  const h = Number(lima.format(seconds * 1000));
+  if (h === 0) return 'la medianoche';
+  if (h === 12) return 'el mediodía';
+  const period = h < 6 ? 'madrugada' : h < 12 ? 'mañana' : h < 19 ? 'tarde' : 'noche';
+  return (h % 12 === 1 ? 'la ' : 'las ') + names[h % 12] + ' de la ' + period;
+}
 
 export function prediction(hours: Hour[], snapshot: RainSnapshot | null, tomorrow: boolean) {
   const peak = hours.reduce((a, b) => b.chance > a.chance ? b : a);
@@ -31,7 +39,7 @@ export function prediction(hours: Hour[], snapshot: RainSnapshot | null, tomorro
   const window = tomorrow ? 'Mañana' : 'En las próximas 6 horas';
   const timing = hours.every(h => h.chance === peak.chance)
     ? `la probabilidad de lluvia es del ${peak.chance} % en cada hora.`
-    : `la mayor probabilidad de lluvia es del ${peak.chance} %, de ${hour(peak.time - 3600)} a ${hour(peak.time)}.`;
+    : `la mayor probabilidad de lluvia es del ${peak.chance} %, entre ${hour(peak.time - 3600)} y ${hour(peak.time)}.`;
   const impact = level === 0 ? 'Ninguna hora alcanza el 50 %. El agua ya acumulada puede permanecer.'
     : exposed?.length ? `Si llueve, el agua podría persistir en ${exposed.map(p => p.name).join(', ')} por el agua acumulada o el drenaje limitado que indica la consola.`
     : 'Si llueve, comprueba el drenaje en campo.';
