@@ -3731,3 +3731,11 @@
 @media (scripting: enabled) and (min-width: 70rem) {
   .parcel-console:not([data-ready]) { min-height: 96rem; }
 }
+
+@media (max-width: 47.99rem) {
+  /* La guía necesita todo el alto del plano entre las dos barras. */
+  body:has(> .tour-overlay) .parcel-console[data-view="map"] .pc-head {
+    position: relative;
+    top: auto;
+  }
+}

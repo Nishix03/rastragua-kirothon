@@ -20,6 +20,8 @@ export interface ConsoleSnapshot {
 
 /** Acciones que el asistente puede pedir a la consola. Todas pasan por la lógica real de la consola. */
 export interface ConsoleActions {
+  /** Cambia la pestaña sin quitarle el foco a la guía. */
+  showTourView?(view: 'queue' | 'map'): void;
   selectParcel(parcelId: string): void;
   /**
    * Usa el mismo flujo que el botón «Programar inspección». Resuelve cuando la API responde.

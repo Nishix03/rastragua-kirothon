@@ -71,12 +71,18 @@ function useHoleTracking(target: HTMLElement | null): TourOverlayState {
         if (cached) update({ ...cached, y: cached.y + scroll - window.scrollY });
       });
     };
+    // Las transformaciones de entrada de un panel no disparan ResizeObserver.
+    const finishEntry = (event: AnimationEvent) => {
+      if (target && event.target instanceof Element && event.target.contains(target)) measure();
+    };
+    document.addEventListener('animationend', finishEntry);
     window.addEventListener('resize', measure);
     window.addEventListener('scroll', follow, { capture: true, passive: true });
     window.addEventListener('scrollend', measure, true);
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     if (ro && target) ro.observe(target);
     return () => {
+      document.removeEventListener('animationend', finishEntry);
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', measure);
       window.removeEventListener('scroll', follow, true);

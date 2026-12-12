@@ -42,21 +42,6 @@ function useMedia(query: string) {
   return matches;
 }
 
-/** true mientras la guía de bienvenida pinta su velo (portal .tour-overlay en <body>). */
-function useTourActive() {
-  const [active, setActive] = useState(false);
-  useEffect(() => {
-    if (typeof MutationObserver === 'undefined' || !document.body) return;
-    const check = () => setActive(Boolean(document.querySelector('body > .tour-overlay')));
-    check();
-    // Solo los hijos directos de <body>: el coste es mínimo y no observa el árbol entero.
-    const observer = new MutationObserver(check);
-    observer.observe(document.body, { childList: true });
-    return () => observer.disconnect();
-  }, []);
-  return active;
-}
-
 function ErrorNotice({ failure, retry, retryRef }: { failure: Failure; retry: () => void; retryRef?: Ref<HTMLButtonElement> }) {
   const [copyStatus, setCopyStatus] = useState('');
   const requestId = failure.error.requestId;
@@ -137,26 +122,13 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const actionRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
   const peekRef = useRef<HTMLButtonElement>(null);
-  // Selector Cola | Plano (solo pantalla pequeña). Con la guía activa se ven las dos vistas, como en escritorio,
-  // para que cada paso encuentre su región a la vista.
-  const compact = useMedia(COMPACT_QUERY);
-  const touring = useTourActive();
+  // La guía usa las mismas pestañas para mantener estable la posición de la cola.
+  const tabbed = useMedia(COMPACT_QUERY);
   const [view, setView] = useState<View>('queue');
-  const tabbed = compact && !touring;
-  // En móvil la cola puede empezar a usarse sin montar el SVG oculto.
-  // El primer toque en Plano o una visita de la guía se adelantan al turno libre.
   const [mapReady, setMapReady] = useState(false);
   useEffect(() => {
-    if (!loaded || mapReady) return;
-    if (!tabbed || view === 'map') { setMapReady(true); return; }
-    const prepare = () => setMapReady(true);
-    if (typeof window.requestIdleCallback === 'function') {
-      const idle = window.requestIdleCallback(prepare, { timeout: 1800 });
-      return () => window.cancelIdleCallback(idle);
-    }
-    const timer = setTimeout(prepare, 700);
-    return () => clearTimeout(timer);
-  }, [loaded, mapReady, tabbed, view]);
+    if (view === 'map') setMapReady(true);
+  }, [view]);
   const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ queue: null, map: null });
   const panelRefs = useRef<Record<View, HTMLDivElement | null>>({ queue: null, map: null });
   /** true cuando la ficha se muestra como hoja inferior (lo decide el CSS por ancho de la consola). */
@@ -180,15 +152,15 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     const update = () => {
       const sheet = bar ? getComputedStyle(bar).getPropertyValue('--pc-sheet-mode').trim() === '1' : false;
       const height = sheet && bar ? bar.getBoundingClientRect().height : 0;
-      // Altura real de la barra (con la hoja abierta incluida): la leen Surco y su botón de 48 px.
-      root.style.setProperty('--pc-actionbar-h', `${Math.round(height)}px`);
-      // Altura de la barra recogida, sin la hoja: reserva el hueco bajo la última tarjeta para que nada quede debajo.
+      // Medir antes de escribir para no recalcular el diseño entre lecturas.
       const card = sheetRef.current;
       const cardH = card && sheet ? card.getBoundingClientRect().height : 0;
-      const open = card && cardH > 0 ? cardH + parseFloat(getComputedStyle(card).marginTop) + parseFloat(getComputedStyle(card).marginBottom) : 0;
+      const style = card && cardH > 0 ? getComputedStyle(card) : null;
+      const open = style ? cardH + parseFloat(style.marginTop) + parseFloat(style.marginBottom) : 0;
+      const headH = headRef.current?.getBoundingClientRect().height ?? 0;
+      root.style.setProperty('--pc-actionbar-h', `${Math.round(height)}px`);
       root.style.setProperty('--pc-actionbar-rest', `${Math.max(0, Math.round(height - (open || 0)))}px`);
-      // Alto de la cabecera fija: la hoja abierta se limita para no taparla.
-      root.style.setProperty('--pc-head-h', `${Math.round(headRef.current?.getBoundingClientRect().height ?? 0)}px`);
+      root.style.setProperty('--pc-head-h', `${Math.round(headH)}px`);
     };
     update();
     if (!bar || typeof ResizeObserver === 'undefined') return;
@@ -491,6 +463,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const latest = useRef({ schedule, parcels, choose, isSheetMode, openSheet, tabbed, setView });
   latest.current = { schedule, parcels, choose, isSheetMode, openSheet, tabbed, setView };
   const actions = useMemo<ConsoleActions>(() => ({
+    showTourView: setView,
     selectParcel: id => { if (latest.current.parcels.some(p => p.id === id)) latest.current.choose(id); },
     scheduleInspection: id => latest.current.schedule(id),
     setLayer: (layer, visible) => setLayers(current => ({ ...current, [layerKey[layer]]: visible })),

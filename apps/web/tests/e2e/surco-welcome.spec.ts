@@ -88,6 +88,9 @@ test('la guía abre tras la intro con velo, deja ver solo la región de cada pas
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText(`Paso ${i + 1} de 6`)).toBeVisible();
     await expect(page.locator('.tour-overlay [aria-live="polite"]')).toContainText(`Paso ${i + 1} de 6`);
+    if (isCompact(page)) {
+      await expect(page.locator('.pc-panel--map')).toBeVisible({ visible: step.region === '.pc-map' });
+    }
     await expectOnlyRegionUncovered(page, (isCompact(page) && step.compact) || step.region);
     if (i < STEPS.length - 1) await dialog.getByRole('button', { name: 'Siguiente' }).click();
   }

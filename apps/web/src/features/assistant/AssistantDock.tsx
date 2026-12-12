@@ -489,6 +489,10 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
 
   const tourStep = tour !== null ? TOUR_STEPS[tour] : null;
 
+  useLayoutEffect(() => {
+    if (tourStep?.target) actionsRef.current.showTourView?.(tourStep.target === 'map' ? 'map' : 'queue');
+  }, [tourStep]);
+
   // El paso de la ficha elige antes la primera parcela de la cola, por la acción pública de la consola.
   // TourGuide lleva la región a la vista, mueve el hueco y dibuja el haz de Surco hasta ella.
   useEffect(() => {
