@@ -24,6 +24,8 @@ function play(blob: Blob, signal: AbortSignal) {
 
 type Ask = (text: string, signal: AbortSignal) => Promise<Required<SurcoAnswer> | undefined>;
 export function useLiveVoice(api: SurcoApi | null, ask: Ask) {
+  const orb = useRef<HTMLDivElement>(null);
+  const [caption,setCaption] = useState('');
   const active = useRef<AbortController | null>(null);
   const send = useRef(ask);
   send.current = ask;
@@ -53,8 +55,12 @@ export function useLiveVoice(api: SurcoApi | null, ask: Ask) {
     setNotice('');
     try {
       while (!signal.aborted) {
+        setCaption('');
         setPhase('Abriendo el micrófono…');
-        const recording = await captureAudio(signal, () => setPhase('Te escucho · Haz una pausa para enviar'), true);
+        const recording = await captureAudio(signal, () => setPhase('Te escucho · Haz una pausa para enviar'), true, level => {
+          orb.current?.style.setProperty('--volume',level.toFixed(2));
+        });
+        orb.current?.style.removeProperty('--volume');
         signal.throwIfAborted();
         if (!recording.size) {
           setNotice('Conversación pausada por silencio.');
@@ -63,6 +69,7 @@ export function useLiveVoice(api: SurcoApi | null, ask: Ask) {
         setPhase('Transcribiendo…');
         const text = await api.transcribe(await encodeWav(recording), signal);
         signal.throwIfAborted();
+        setCaption(text);
         setPhase('Consultando a Surco…');
         const answer = await send.current(text, signal);
         signal.throwIfAborted();
@@ -70,6 +77,7 @@ export function useLiveVoice(api: SurcoApi | null, ask: Ask) {
           setNotice('Revisa la respuesta en la consola.');
           break;
         }
+        setCaption(answer.text);
         setPhase('Preparando la voz…');
         const audio = await api.speech(answer, signal);
         signal.throwIfAborted();
@@ -87,5 +95,5 @@ export function useLiveVoice(api: SurcoApi | null, ask: Ask) {
       }
     }
   }
-  return { start, stop, phase, notice };
+  return { start, stop, phase, notice, orb, caption };
 }

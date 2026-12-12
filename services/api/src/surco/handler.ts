@@ -1,3 +1,4 @@
+import { greeting } from "./providers";
 import { conversation, weather } from "./context";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
@@ -267,10 +268,15 @@ export function createSurcoHandler(deps: SurcoDependencies) {
         const runtimeSessionId = createHash("sha256").update(JSON.stringify([caller.id, sessionId ?? null])).digest("hex");
         const keyPromise = deps.hasSpeechVoice() ? deps.getVoiceKey().catch(() => undefined) : undefined;
         const memory = conversation(runtimeSessionId);
+        const hello = await greeting(message).catch(() => undefined);
+        if (hello) {
+          const [key,saved] = await Promise.all([keyPromise,memory.save(message,hello)]);
+          return json(200,{text:hello, speechToken:key ? issueSpeechToken(key, caller.id, hello, deps.now()) : undefined, memory:saved});
+        }
         const [context, stored, forecast] = await Promise.all([
           sessionId ? deps.readContext(sessionId) : { scenario: buildSessionScenario([]), inspections: [] },
           history.length < 6 ? memory.recall() : [],
-          weather(message, history),
+          weather(message, history, body.point),
         ]);
         const turns = stored.length > history.length ? stored : history;
         const selectedId = body.selectedId;
@@ -286,7 +292,7 @@ export function createSurcoHandler(deps: SurcoDependencies) {
         const speechToken = key ? issueSpeechToken(key, caller.id, text, deps.now()) : undefined;
         const saved = await memory.save(message, text);
         return json(200, { text, speechToken, ...(saved ? { memory: true, recalled: stored.length } : {}),
-          ...(forecast?.current ? { weatherAt: forecast.current.time } : {}) });
+          ...(forecast?.current ? { weatherAt: forecast.current.time, weatherPlace: forecast.location } : {}) });
       }
 
       if (route.kind === "transcribe") {

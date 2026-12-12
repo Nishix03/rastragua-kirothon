@@ -20,12 +20,22 @@ interface Props { sessionId: string; notice: string; parcels: Parcel[] }
 export default function FieldReportInvite({ sessionId, notice, parcels }: Props) {
   const [link, setLink] = useState('');
   const [qr, setQr] = useState('');
+  const [showQr, setShowQr] = useState(false);
+  const [wide, setWide] = useState(false);
+  useEffect(() => {
+    const media = window.matchMedia?.('(min-width: 48rem)');
+    const sync = () => setWide(media?.matches ?? true);
+    sync();
+    media?.addEventListener?.('change', sync);
+    return () => media?.removeEventListener?.('change', sync);
+  }, []);
   const [copied, setCopied] = useState('');
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const href = reportUrl(window.location.origin, sessionId);
     setLink(href);
+    if (!showQr && !wide) return;
     let active = true;
     import('qrcode')
       .then(mod => (mod.default ?? mod).toString(href, {
@@ -34,7 +44,7 @@ export default function FieldReportInvite({ sessionId, notice, parcels }: Props)
       .then(svg => { if (active) setQr(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`); })
       .catch(() => { if (active) setQr(''); });
     return () => { active = false; };
-  }, [sessionId]);
+  }, [sessionId, showQr, wide]);
 
   async function copy() {
     try { await navigator.clipboard.writeText(link); setCopied('Enlace copiado.'); }
@@ -59,21 +69,22 @@ export default function FieldReportInvite({ sessionId, notice, parcels }: Props)
   }
 
   return <section className="fr-invite" aria-labelledby="fr-invite-title">
-    <div className="fr-invite__qr">
+    <div className="fr-invite__qr" data-open={showQr}>
       {qr ? <img src={qr} width="148" height="148" alt="Código QR para reportar una parcela en esta sesión" />
         : <span className="fr-invite__qr-wait" aria-hidden="true" />}
     </div>
     <div className="fr-invite__body">
       <p className="fr-kicker"><span className="fr-kicker__dot" aria-hidden="true" />Reporte desde el campo</p>
       <h3 id="fr-invite-title" className="fr-invite__title">El agricultor reporta su parcela desde el celular</h3>
-      <p className="fr-invite__text">Escanea el código y responde cuatro preguntas: desde cuándo hay agua, qué parte está afectada, si llovió fuerte y si el canal o dren saca el agua. La cola se reordena aquí en segundos y el agricultor recibe qué hacer ahora.</p>
+      <p className="fr-invite__text">Escanea el QR o comparte el enlace. Las respuestas actualizan la lista de inspecciones.</p>
       {reported.length ? <p className="fr-invite__summary">
         {reported.length} {reported.length === 1 ? 'parcela reportada' : 'parcelas reportadas'}
         {urgent ? <> · <strong>{urgent} en prioridad alta</strong></> : null}
         {longWater ? <> · {longWater} con agua de más de un día</> : null}
       </p> : null}
       <div className="fr-invite__actions">
-        {link ? <a className="fr-link" href={link} target="_blank" rel="noopener">Abrir el formulario de reporte<span className="pc-sr"> (se abre en otra pestaña)</span></a> : null}
+        <button type="button" className="fr-link fr-link--ghost fr-qr-toggle" aria-expanded={showQr} onClick={()=>setShowQr(!showQr)}>{showQr?'Ocultar QR':'Ver QR'}</button>
+        {link ? <a className="fr-link" href={link} target="_blank" rel="noopener"><span className="fr-long">Abrir el formulario de reporte</span><span className="fr-short">Reportar</span><span className="pc-sr"> (se abre en otra pestaña)</span></a> : null}
         {link ? <button type="button" className="fr-link fr-link--ghost" onClick={copy}>Copiar enlace</button> : null}
         <button type="button" className="fr-link fr-link--ghost" onClick={download} disabled={!reported.length}
           title="Lista de parcelas reportadas para validar con la Agencia Agraria. No es un padrón oficial.">Descargar padrón preliminar (CSV)</button>

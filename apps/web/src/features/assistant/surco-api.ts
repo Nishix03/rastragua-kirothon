@@ -1,3 +1,5 @@
+import { selectedZone } from '../../lib/rain-location';
+
 export const MAX_SURCO_MESSAGE = 1200;
 const MAX_SPEECH_TEXT = 1800;
 const CLIENT_KEY = 'rastragua.surco.client';
@@ -5,7 +7,7 @@ const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]
 let temporaryClientId: string | undefined;
 
 export interface SurcoAnswer { text: string; speechToken?: string }
-export interface SurcoReply extends SurcoAnswer { memory?: boolean; weatherAt?: string }
+export interface SurcoReply extends SurcoAnswer { memory?: boolean; weatherAt?: string; weatherPlace?: string }
 /** Turno previo de la conversación. El servidor arma el contexto de parcelas; esto es solo el hilo. */
 export interface SurcoTurn { role: 'user' | 'assistant'; text: string }
 export const MAX_HISTORY_TURNS = 6;
@@ -58,12 +60,12 @@ export function createSurcoApi(baseUrl: string) {
   return {
     async chat(message: string, signal: AbortSignal, options: { sessionId?: string; selectedId?: string; history?: SurcoTurn[] } = {}): Promise<SurcoReply> {
       const history = historyFor(options.history ?? []);
-      const body = { message, ...(options.selectedId ? { selectedId: options.selectedId } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}), ...(history.length ? { history } : {}) };
-      const { text, speechToken, memory, weatherAt } = await (await post('chat', body, signal)).json();
+      const body = { message, point: selectedZone(), ...(options.selectedId ? { selectedId: options.selectedId } : {}), ...(options.sessionId ? { sessionId: options.sessionId } : {}), ...(history.length ? { history } : {}) };
+      const { text, speechToken, memory, weatherAt, weatherPlace } = await (await post('chat', body, signal)).json();
       if (typeof text !== 'string' || !text.trim() || text.length > MAX_SPEECH_TEXT) throw new Error('Respuesta inválida.');
       // La firma de voz corresponde exactamente al texto normalizado por el servidor.
       const token = typeof speechToken === 'string' && speechToken ? speechToken : undefined;
-      return { text: token ? text : plainText(text), speechToken: token, memory: memory === true, weatherAt };
+      return { text: token ? text : plainText(text), speechToken: token, memory: memory === true, weatherPlace, weatherAt };
     },
     async transcribe(audioBase64: string, signal: AbortSignal): Promise<string> {
       const { text } = await (await post('transcribe', { audioBase64, mimeType: 'audio/wav' }, signal)).json();

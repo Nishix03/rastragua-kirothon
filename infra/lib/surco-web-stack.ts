@@ -5,6 +5,7 @@ import type { Construct } from 'constructs';
 import { CfnMemory } from 'aws-cdk-lib/aws-bedrockagentcore';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Function as LambdaFunction } from 'aws-cdk-lib/aws-lambda';
+import { rainAlerts } from './rain-alerts';
 import { SurcoApi, type SurcoConfig } from './surco-api';
 
 interface SurcoWebStackProps extends StackProps {
@@ -37,10 +38,16 @@ export class SurcoWebStack extends Stack {
     const surco = new SurcoApi(this, 'Surco', {
       ...props.surco, api, stage, inspections, apiAssetPath: props.apiAssetPath, runtimeName: 'Rastragua_Surco_Web',
     });
+    rainAlerts(this, api, props.apiAssetPath, props.allowedOrigins[0]);
     const memory = new CfnMemory(this, 'ConversationMemory', {
       name: 'RastraguaSurcoMemory', eventExpiryDuration: 7,
     });
     const handler = surco.node.findChild('Handler') as LambdaFunction;
+    handler.addEnvironment('SURCO_GREETING_MODEL', 'amazon.nova-lite-v1:0');
+    handler.addToRolePolicy(new PolicyStatement({
+      actions: ['bedrock:InvokeModel'],
+      resources: [this.formatArn({service:'bedrock',account:'',resource:'foundation-model/amazon.nova-lite-v1:0'})],
+    }));
     handler.addEnvironment('SURCO_MEMORY_ID', memory.attrMemoryId);
     handler.addToRolePolicy(new PolicyStatement({
       actions: ['bedrock-agentcore:CreateEvent', 'bedrock-agentcore:ListEvents'],

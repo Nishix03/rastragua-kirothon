@@ -373,7 +373,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
         <div className="pc-section-head">
           <span className="pc-section-head__num" aria-hidden="true">01</span>
           <h3 id={ids.map} className="pc-section-head__title">Plano de parcelas</h3>
-          <p id={ids.help} className="pc-map__help">Esquema ilustrativo, sin escala geográfica. Recorre las parcelas con las flechas y elige con Intro o Espacio.</p>
+          <p id={ids.help} className="pc-map__help">Esquema ilustrativo, sin escala geográfica.<span className="pc-key-help"> También puedes usar las flechas e Intro.</span></p>
         </div>
         <div className="pc-layers" role="group" aria-label="Capas de señales del plano">
           <span className="pc-layers__title" aria-hidden="true">Capas</span>

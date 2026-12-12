@@ -32,7 +32,7 @@ test('la guía abre una vez en el primer ingreso, se salta con teclado y Ayuda l
   await expect(dialog.getByText('Guía · paso 1 de 4')).toBeVisible();
   await expect(page.locator('.pc-queue[data-tour-active]')).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Siguiente' }).click();
-  await expect(dialog.getByText('Plano y sus capas')).toBeVisible();
+  await expect(dialog.getByRole('log').getByText('Plano y sus capas')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
   const launcher = page.locator('.sv-launcher[data-ready="true"]');

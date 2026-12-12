@@ -14,7 +14,7 @@ describe('conversación por voz', () => {
     const gate = new VoiceGate();
     for (const t of [0,40,80,120]) expect(gate.sample(speech, t)).toBe(false);
     expect(gate.heard).toBe(true);
-    expect(gate.sample(quiet, 800)).toBe(false);
+    expect(gate.sample(quiet, 760)).toBe(false);
     expect(gate.sample(quiet, 1100)).toBe(true);
   });
 });

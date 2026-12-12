@@ -148,7 +148,7 @@ describe("adaptador ElevenLabs", () => {
       await expect(synthesize(voiceKey, answer)).resolves.toEqual(Buffer.from("ID3"));
       const [url, options] = fetcher.mock.calls[0];
       expect(url).toBe("https://api.elevenlabs.io/v1/text-to-speech/test-voice-id?output_format=mp3_22050_32");
-      expect(JSON.parse(options?.body as string)).toEqual({ text: answer, model_id: "eleven_flash_v2_5", language_code: "es" });
+      expect(JSON.parse(options?.body as string)).toEqual({ text: answer, model_id: "eleven_flash_v2_5", language_code: "es", voice_settings: { stability: 0.43, similarity_boost: 0.78, speed: 1.02 } });
     } finally {
       if (previousVoice === undefined) delete process.env.ELEVENLABS_VOICE_ID;
       else process.env.ELEVENLABS_VOICE_ID = previousVoice;

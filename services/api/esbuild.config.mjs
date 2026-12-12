@@ -1,7 +1,7 @@
 import { build } from "esbuild";
 
 await build({
-  entryPoints: { index: "src/handler.ts", surco: "src/surco/handler.ts", whatsapp: "src/whatsapp/handler.ts" },
+  entryPoints: { rain: "src/rain/handler.ts", index: "src/handler.ts", surco: "src/surco/handler.ts", whatsapp: "src/whatsapp/handler.ts" },
   bundle: true,
   platform: "node",
   target: "node20",

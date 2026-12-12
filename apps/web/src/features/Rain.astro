@@ -1,0 +1,35 @@
+---
+import '../styles/rain.css';
+---
+<section id="lluvia" class="rain" aria-label="Pronóstico local" data-api={import.meta.env.PUBLIC_SURCO_API_BASE_URL ?? ''}>
+  <div class="rain-top">
+    <button id="rain-open" type="button" title="Pronóstico y avisos de lluvia" aria-controls="rain-details" aria-expanded="false">
+      <svg viewBox="0 0 32 32" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+        <path d="M8 20a6 6 0 1 1 1-12 9 9 0 0 1 17 4 4 4 0 0 1-1 8H8Z"/><path d="m11 24-2 4m9-4-2 4m9-4-2 4"/>
+      </svg>
+      <span><strong id="rain-place">Chiclayo</strong><small id="rain-level">Lluvia · 6 h</small></span>
+      <b id="rain-percent">—</b>
+      <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="m3 6 5 5 5-5" stroke="currentColor" stroke-width="2" fill="none"/></svg>
+    </button>
+    <button type="button" id="rain-gps">
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 0v4m0 16v4M0 12h4m16 0h4"/></svg>
+      <span>Usar ubicación</span>
+    </button>
+  </div>
+  <div id="rain-details" hidden>
+    <div id="rain-hours"></div>
+    <p>Máximo por hora en las próximas 6 h. Leve desde 50 %, alta desde 80 %. La probabilidad no mide la intensidad.</p>
+    <div class="rain-actions">
+      <button id="rain-notify" type="button">Activar avisos</button>
+      <button id="rain-map" type="button">Ver mapa</button>
+      <button id="rain-reset" type="button" hidden>Volver a Chiclayo</button>
+    </div>
+    <div id="rain-frame"></div>
+    <p id="rain-privacy">Ubicación opcional, redondeada a 0,01°. Los avisos guardan la zona y la suscripción durante 90 días. Puedes desactivarlos aquí.</p>
+    <p><a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · <button type="button" id="rain-refresh">Actualizar</button> · <button type="button" data-install>Instalar app</button></p>
+  </div>
+  <div id="rain-note" role="status"></div>
+</section>
+<script>
+  import '../scripts/rain';
+</script>
