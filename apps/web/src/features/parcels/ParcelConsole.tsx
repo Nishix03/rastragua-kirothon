@@ -7,6 +7,7 @@ import { type SignalKey, formatTime, inspectionsLabel, plotCode, priorityLabel, 
 import LazyAssistantDock from '../assistant/LazyAssistantDock';
 import type { ConsoleActions, ConsoleSnapshot, SignalLayer } from '../assistant/types';
 import FieldMap from './FieldMap';
+import VisitAgenda from './VisitAgenda';
 import FieldReportInvite, { type RefreshOutcome } from './FieldReportInvite';
 import { describeDetails } from './field-report';
 import { prefersReducedMotion } from './motion';
@@ -84,6 +85,8 @@ function Stamp({ time, fresh }: { time: string; fresh: boolean }) {
 
 export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
+  const agendaEnabled = mode === 'live' && !!import.meta.env.PUBLIC_SURCO_API_BASE_URL?.trim();
+  const [visitRequest, setVisitRequest] = useState<{parcel:string} | null>(null);
   const [selectedId, setSelectedId] = useState('');
   const [failure, setFailure] = useState<Failure | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -186,7 +189,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   useEffect(() => {
     if (!sheetOpen) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || !isSheetMode()) return;
+      if (event.key !== 'Escape' || !isSheetMode() || document.querySelector('.ag-dialog[open]')) return;
       const inside = sideRef.current?.contains(document.activeElement) ?? false;
       setSheetOpen(false);
       if (inside) peekRef.current?.focus();
@@ -514,11 +517,15 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
       <button className="pc-btn pc-btn--ghost" type="button" onClick={() => setAttempt(v => v + 1)}>Reintentar</button>
     </div> : null}
 
+    <div className="pc-quick">
+    {agendaEnabled && selected && <VisitAgenda request={visitRequest} selected={selected.id}
+      scheduled={[...scheduledIds]} schedule={schedule} />}
+
     {/* En pantalla pequeña la invitación (QR, texto y acciones) se pliega tras una fila «Reporte del agricultor»;
         desde 48rem la fila no se pinta y la tarjeta se ve completa, como antes. */}
     {loaded && parcels.length ? <div className={`pc-report-fold${reportOpen ? ' is-open' : ''}`}>
-      <button type="button" className="pc-report-fold__toggle" aria-expanded={reportOpen} aria-controls={ids.report} onClick={() => setReportOpen(open => !open)}>
-        <span className="pc-report-fold__title">Reporte del agricultor</span>
+      <button type="button" className="pc-report-fold__toggle" aria-label={reportedCount ? `Reporte del agricultor, ${reportedCount} reportadas` : 'Reporte del agricultor, código QR'} aria-expanded={reportOpen} aria-controls={ids.report} onClick={() => setReportOpen(open => !open)}>
+        <span className="pc-report-fold__title">Reporte<span className="pc-report-full"> del agricultor</span><span className="pc-report-mini" aria-hidden="true"> QR</span></span>
         <span className="pc-report-fold__meta">{reportedCount ? `${reportedCount} ${reportedCount === 1 ? 'reportada' : 'reportadas'}` : 'Código QR'}</span>
         <svg className="pc-report-fold__chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
@@ -528,6 +535,8 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
         <FieldReportInvite sessionId={loaded.sessionId} notice={reportNotice} parcels={parcels} onRefresh={() => refreshRef.current()} />
       </div>
     </div> : null}
+
+    </div>
 
     {loaded && selected ? <div className="pc-workspace">
       <div ref={el => { panelRefs.current.map = el; }} className="pc-panel pc-panel--map" {...panelProps('map')}>
@@ -649,7 +658,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
               </button>
             </div>
             <ul id={ids.reasons} className="pc-reasons">{selected.reasons.map(reason => <li key={reason}>{reasonLabel[reason]}</li>)}</ul>
-            <p className="pc-note">Reglas ilustrativas con datos ficticios. Las inspecciones se conservan durante 24 horas.</p>
+            <p className="pc-note">Datos de práctica. La cola conserva los registros 24 h.{agendaEnabled && ' Las fechas se consultan en Mi agenda.'}</p>
           </div>
           {/* Punto de anclaje sin texto para el rayo de Surco: borde exterior derecho, en el margen libre. */}
           <span className="pc-anchor pc-anchor--detail" data-anchor="detail" data-assistant-anchor="detail" data-anchor-side="right" aria-hidden="true" />
@@ -673,7 +682,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
                   <span className="pc-achieve__text"><strong>Programada · <span className="pc-nowrap">{confirmedParcel.name}</span></strong>{confirmedTime ? <span className="pc-achieve__meta"> Registrada a las {confirmedTime}</span> : null}</span>
                 </span> : null}
             </div>
-            {hasCta ? <button ref={ctaRef} className={`pc-btn pc-cta${pendingId ? ' is-pending' : ''}`} type="button" disabled={pendingId !== null} onClick={() => void schedule(selected.id)}>
+            {hasCta ? <button ref={ctaRef} className={`pc-btn pc-cta${pendingId ? ' is-pending' : ''}`} type="button" disabled={pendingId !== null} aria-haspopup={agendaEnabled ? 'dialog' : undefined} onClick={() => agendaEnabled ? setVisitRequest({parcel:selected.id}) : void schedule(selected.id)}>
               <span className="pc-cta__label">{pendingId !== null ? 'Programando…' : 'Programar inspección'}</span>
               {pendingId === null ? <ArrowIcon className="pc-cta__arrow" /> : null}
               <span className="pc-cta__progress" aria-hidden="true" />

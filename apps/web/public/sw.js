@@ -1,4 +1,4 @@
-const cacheName = 'rastragua-static-v1';
+const cacheName = 'rastragua-static-v2';
 const offline = '/offline.html';
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll([offline, '/brand/icon-192.png'])).then(()=>self.skipWaiting()));
@@ -36,7 +36,25 @@ self.addEventListener('fetch',event=>{
 });
 self.addEventListener('push',event=>{
   if(!event.data)return;
-  const {chance,place,time}=event.data.json();
+  let data;
+  try { data=event.data.json(); } catch { return; }
+  if (!data) return;
+  const {kind,chance,place,time,parcel,at}=data;
+  if (kind==='test') {
+    event.waitUntil(self.registration.showNotification('Rastragua · Prueba de avisos',{
+      icon:'/brand/icon-192.png', tag:'rastragua-test', data:{receivedAt:Date.now()}, body:'Este dispositivo recibe avisos. Esta es una prueba sin alerta de lluvia.'
+    }));
+    return;
+  }
+  if (kind==='visit') {
+    if (!/^p0[1-3]$/.test(parcel)||!Number.isInteger(at)||Math.abs(Date.now()/1000-at)>3600) return;
+    const hour = new Date(at*1000).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+    event.waitUntil(self.registration.showNotification('Revisar Parcela '+parcel.slice(1),{
+      body:'Visita de campo · '+hour+'. Toca para ver tu agenda.',
+      icon:'/brand/icon-192.png', tag:'visit-'+parcel+'-'+at, data:{parcel}
+    }));
+    return;
+  }
   if(!Number.isFinite(chance)||chance<50||chance>100||!Number.isFinite(time)||time*1000<Date.now())return;
   const hour=new Date(time*1000).toLocaleTimeString('es-PE',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   event.waitUntil(self.registration.showNotification(chance>=80?'Alerta alta de lluvia':'Alerta leve de lluvia',{
@@ -47,11 +65,13 @@ self.addEventListener('push',event=>{
 self.addEventListener('notificationclick', event=>{
   event.notification.close();
   event.waitUntil((async()=>{
+    const parcel=event.notification.data?.parcel;
+    const visit=/^p0[1-3]$/.test(parcel);
     const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});
     for(const client of windows) if(new URL(client.url).pathname==='/'){
-      client.postMessage('open-rain');
+      client.postMessage(visit ? 'agenda-'+parcel : 'open-rain');
       return client.focus();
     }
-    return self.clients.openWindow('/#lluvia');
+    return self.clients.openWindow(visit ? '/#agenda-'+parcel : '/#lluvia');
   })());
 });
