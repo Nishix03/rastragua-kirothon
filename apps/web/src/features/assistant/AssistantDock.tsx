@@ -4,6 +4,7 @@ import { validateActions } from '../../../../../services/api/src/surco/actions';
 import { type RefObject, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type SyntheticEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { BlockView, ConfirmCard, PlanCard, RunOutcome, type BlockEnv } from './blocks';
+import { reporterAnswer, reporterScope } from '../../../../../services/api/src/surco/reporters';
 import { projectInfo } from '../../../../../services/api/src/surco/project-info';
 import { asksForecast, predictOnRequest, RAIN_QUESTION } from './prediction';
 import { respond, suggestionsFor, type Procedure, type RevealTarget } from './engine';
@@ -203,7 +204,8 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   snapRef.current = snapshot;
   actionsRef.current = actions;
   historyRef.current = messages.slice(-6).flatMap((m): SurcoTurn[] => {
-    if (m.role === 'user') return [{ role: 'user', text: m.text }];
+    if (m.role === 'user') return reporterScope(m.text) ? [] : [{ role: 'user', text: m.text }];
+    if (m.privateReport) return [];
     const first = m.blocks.find(b => b.type === 'text');
     return first && first.type === 'text' ? [{ role: 'assistant', text: first.text }] : [];
   });
@@ -1052,20 +1054,25 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     setChatIssue(null);
     let chatFailure: SurcoFailure | null = null;
     try {
-      const info = projectInfo(text, Date.now());
+      const scope = reporterScope(text);
+      const snapshot = snapRef.current;
+      const options = scope ? { sessionId: sessionFor(snapshot), selectedId: snapshot?.selectedId ?? undefined } : undefined;
+      const info = scope
+        ? snapshot ? reporterAnswer(scope, snapshot.parcels, snapshot.selectedId) : 'Espera a que cargue la consola.'
+        : projectInfo(text, Date.now());
       if (info) {
         // Una Lambda anterior puede contestar con texto libre o acciones. Solo aceptamos la ficha firmada.
         const spoken = !!signal || voiceDock.active;
-        const canRead = surcoApi && text.length <= MAX_SURCO_MESSAGE;
+        const canRead = surcoApi && (!scope || options?.sessionId) && text.length <= MAX_SURCO_MESSAGE;
         const signed = spoken && canRead
-          ? await surcoApi.chat(text, request.signal).catch(() => undefined) : undefined;
+          ? await surcoApi.chat(text, request.signal, options).catch(() => undefined) : undefined;
         if (!alive.current || request.signal.aborted) return;
         const voice = signed?.projectInfo && signed.speechToken
           ? { text: signed.text, speechToken: signed.speechToken } : undefined;
         setMessages(m => [...m, { id: nextId('a'), role: 'assistant',
-          blocks: [{ type: 'text', text: signed?.projectInfo ? signed.text : info }], localPlan: !!surcoApi,
-          voice: !spoken && canRead ? { text: info, projectQuestion: text } : voice,
-          suggestions: ['¿Quién te creó?', '¿Qué servicios de AWS usas?', '¿Cómo pruebo la demo?'].filter(s => s !== text) }]);
+          blocks: [{ type: 'text', text: signed?.projectInfo ? signed.text : info }], localPlan: !!surcoApi, privateReport: !!scope,
+          voice: !spoken && canRead ? { text: info, projectQuestion: text, options } : voice,
+          suggestions: scope ? ['¿Quién hizo el último reporte?', '¿Cómo se usa el QR?'] : ['¿Quién te creó?', '¿Qué servicios de AWS usas?', '¿Cómo pruebo la demo?'].filter(s => s !== text) }]);
         express('explaining');
         return voice && { voice, review: false };
       }

@@ -1,3 +1,4 @@
+import { reporterAnswer, reporterScope } from "./reporters";
 import { projectInfo } from "./project-info";
 import { describePlan } from "./actions";
 import { requestPlan } from "./request-plan";
@@ -34,7 +35,7 @@ export interface SurcoEvent {
 }
 
 interface SurcoDependencies {
-  readContext(sessionId: string): Promise<SurcoContext>;
+  readContext(sessionId: string, includeReporter?: boolean): Promise<SurcoContext>;
   invokeRuntime: typeof invokeRuntime;
   getVoiceKey: typeof getElevenLabsKey;
   transcribe: typeof transcribe;
@@ -278,7 +279,14 @@ export function createSurcoHandler(deps: SurcoDependencies) {
         await takeQuota();
         const runtimeSessionId = createHash("sha256").update(JSON.stringify([caller.id, sessionId ?? null])).digest("hex");
         const keyPromise = deps.hasSpeechVoice() ? deps.getVoiceKey().catch(() => undefined) : undefined;
-        const info = projectInfo(message, deps.now());
+        // Solo esta rama lee nombres. Nunca pasan al runtime ni a la memoria de conversación.
+        const scope = reporterScope(message);
+        const info = scope
+          ? sessionId
+            ? reporterAnswer(scope, (await deps.readContext(sessionId, true)).scenario.parcels,
+                typeof body.selectedId === "string" ? body.selectedId : undefined)
+            : "Abre la consola de la sesión donde se registraron los reportes."
+          : projectInfo(message, deps.now());
         if (info) {
           const key = await keyPromise;
           const speechToken = key && info.length <= maxSpeechText
@@ -364,13 +372,13 @@ let repo: DynamoRepo | undefined;
 const demoQuotaTable = process.env.SURCO_DEMO_QUOTA_TABLE;
 const allowedDemoOrigins = (process.env.SURCO_DEMO_ORIGINS ?? "").split(",").map(value => value.trim()).filter(Boolean);
 const handleSurco = createSurcoHandler({
-  async readContext(sessionId) {
+  async readContext(sessionId, includeReporter = false) {
     const tableName = process.env.INSPECTIONS_TABLE_NAME;
     if (!tableName) throw new SurcoUnavailable();
     repo ??= new DynamoRepo(tableName);
     const [reports, inspections] = await Promise.all([repo.listReports(sessionId), repo.listBySession(sessionId)]);
     // El modelo solo recibe datos agrícolas de la sesión.
-    return { scenario: buildSessionScenario(reports.map(({ reporter: _person, ...report }) => report)), inspections };
+    return { scenario: buildSessionScenario(includeReporter ? reports : reports.map(({ reporter: _person, ...report }) => report)), inspections };
   },
   invokeRuntime,
   getVoiceKey: getElevenLabsKey,

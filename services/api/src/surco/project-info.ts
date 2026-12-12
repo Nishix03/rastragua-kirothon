@@ -16,9 +16,38 @@ const topics = {
   impact: 'Una alerta de lluvia describe una zona. Rastragua añade lo observado en cada parcela y lo convierte en una cola de visitas explicable. Para medir el impacto compararíamos el tiempo hasta atender los casos urgentes y cuántos se confirman en campo. Aún no tenemos métricas de un piloto real.',
 };
 
+function basicHelp(q: string) {
+  if (/\b(primera|urgente|reviso|revisar primero|primero en la cola|quien reporto|quienes reportaron|selecciona|abre|enciende|apaga|compara|muestra|p0[123])\b/.test(q)) return;
+  if (!/\b(como|que es|que son|para que|donde|explica\w*|ayuda\w*|guia\w*|ensena\w*|por donde|que significa\w*|que hago|que puedo|puedo|quiero aprender|que sabes|tutorial)\b/.test(q)) return;
+  if (/\b(reinicio|reiniciar|reinicia|restablecer|empezar de nuevo)\b/.test(q))
+    return 'Abre Ajustes y elige Reiniciar demo. Revisa el aviso antes de confirmar. Cuando comiences la nueva sesión, comparte su nuevo QR.';
+  if (/\b(csv|padron|exportar|descargar los reportes)\b/.test(q))
+    return 'En la sección de reportes elige Descargar padrón preliminar. Obtendrás un archivo CSV para revisar las parcelas reportadas en una hoja de cálculo. Es una lista de trabajo pendiente de validación.';
+  if (/\b(quien puede reportar|reporta un agricultor|qr|reportar|enviar un reporte|hacer un reporte|formulario)\b/.test(q))
+    return 'Elige una parcela en la consola y abre su código QR. El agricultor lo escanea con el celular, escribe su nombre completo, responde qué ve en el campo y envía el reporte. Cuando se confirma, la consola actualiza la ficha y la prioridad.';
+  if (/\b(cola|lista de parcelas)\b/.test(q) && !/calcul|orden|prioriz/.test(q))
+    return 'La cola es la lista de parcelas, de mayor a menor urgencia. Toca la primera para ver qué señales explican su posición. En la ficha puedes revisar el reporte y decidir si hace falta una visita.';
+  if (/\b(plano|mapa|capas?)\b/.test(q))
+    return 'El plano muestra las parcelas. Toca una para abrir su ficha. Las capas separan las señales. La A muestra agua acumulada, la B lluvia fuerte reciente y la C drenaje limitado. Ocultar una capa solo cambia lo que ves.';
+  if (/\b(voz|hablar contigo|microfono|escucharte|hablar con surco)\b/.test(q) && !/que voz|modelo|tecnologia|elevenlabs/.test(q))
+    return 'Abre Surco y pulsa Conversar por voz. Permite el micrófono, habla y haz una pausa. Convierto tu voz en texto, preparo la respuesta y la leo. Si prefieres revisar la pregunta antes de enviarla, usa el micrófono del chat.';
+  if (/\b(agenda|visitas?|inspecciones|inspeccion|programar)\b/.test(q))
+    return 'Elige una parcela y revisa su ficha. Puedes pedirme que proponga una inspección. Revisa y confirma cada parcela por separado. Para ver las fechas de las visitas, abre Mi agenda.';
+  if (/\b(ficha|detalle de una parcela)\b/.test(q))
+    return 'Toca una parcela en la cola o en el plano. Su ficha reúne el cultivo, la prioridad y las señales que la explican. Si hay un reporte reciente, también aparece allí.';
+  if (/\b(como funcionas|como trabajas|como respondes|como te uso|tu funcionamiento|que puedes hacer|como funciona surco|como me ayudas|como funciona el asistente|como funciona el agente|que sabes hacer|para que sirves)\b/.test(q))
+    return 'Leo la información de tu consola y te explico qué parcela necesita atención y por qué. Puedes pedirme que muestre una parcela, cambie una capa o consulte la lluvia. Para programar una inspección siempre necesito tu confirmación.';
+  if (/\b(pagina|web|aplicacion|app|plataforma|consola|como uso rastragua|usar rastragua|como funciona rastragua|como empiezo|por donde empiezo|que hago primero|como se usa|como funciona|ayuda|tutorial)\b$/.test(q) || /\b(esta pagina|la pagina|esta web|esta aplicacion|esta consola|la plataforma)\b/.test(q))
+    return 'Empieza en la cola y toca una parcela. Lee en su ficha por qué tiene esa prioridad. En el plano puedes ubicarla y ver las señales. Si necesitas información nueva, abre el QR para que el agricultor reporte desde el celular.';
+}
+
 export function projectInfo(message: string, now: number): string | undefined {
   const q = message.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
     .replace(/[^a-z0-9]+/g, ' ').trim();
+  if (!/\b(programa|confirma|cancela|omite|activa|desactiva|oculta|muestrame|llovera|pronostico|prediccion|aws|arquitectura|tecnologias|creadores|creo|hora|impacto|kiro|privacidad|qr de la parcela 0[123])\b/.test(q)) {
+    const help = basicHelp(q);
+    if (help) return help;
+  }
   if (/\b(programa|agenda|confirma|cancela|omite|selecciona|abre|oculta|activa|desactiva|enciende|apaga|compara|muestrame|p0?[123]|parcela (0?[123]|uno|dos|tres)|quien (hizo|creo|programo) (el|la|ese|esta|una?) (visita|inspeccion|reporte|registro))\b/.test(q)) return;
 
   const answers: string[] = [];
@@ -43,6 +72,6 @@ export function projectInfo(message: string, now: number): string | undefined {
   if (/\b(cuanto (cuesta|costaria)|costos? (de|del|por)|modelo de negocio)\b/.test(q)) answers.push(topics.cost);
   if (/\b(escalabilidad|como (escalaria|escalan|escalarias|escalar)|es escalable)\b/.test(q)) answers.push(topics.scale);
   if (/\b(impacto|propuesta de valor|valor agregado|que (los |te )?diferencia|que (los |te )?hace (diferente|unico)|innovacion|como miden|ventaja competitiva)\b/.test(q)) answers.push(topics.impact);
-  if (/\b(quien eres|hablame de ti|cuentame de ti|por que (te crearon|fuiste creado|nacio rastragua)|presentate|que es rastragua|que haces|que puedes hacer|para que (sirve (surco|rastragua)|sirves|fuiste creado|te crearon)|que problema (resuelve|soluciona|aborda|ataca)|como funciona rastragua|que es surco|a quien ayuda|quienes son los usuarios)\b/.test(q)) answers.push(topics.purpose);
+  if (/\b(quien eres|hablame de ti|cuentame de ti|por que (te crearon|fuiste creado|nacio rastragua)|presentate|que es rastragua|que haces|que puedes hacer|para que (sirve (surco|rastragua)|sirves|fuiste creado|te crearon)|que problema (resuelves?|solucionas?|abordas?|atacas?)|como funciona rastragua|que es surco|a quien ayuda|quienes son los usuarios)\b/.test(q)) answers.push(topics.purpose);
   return answers.length ? answers.slice(0, 4).join(' ') : undefined;
 }
