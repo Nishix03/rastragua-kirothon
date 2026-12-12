@@ -1935,3 +1935,15 @@
     padding-top: calc(3.5rem + var(--space-3));
   }
 }
+
+/* La portada se lee de arriba abajo tras el dibujo de la marca. */
+@media (prefers-reduced-motion: no-preference) and (min-width: 48rem) {
+  .has-intro .hero__eyebrow { animation: hero-heading .5s ease-out 1.51s backwards; }
+  .has-intro .hero__lead { animation: hero-lead .6s var(--ease-out-expo) 1.74s backwards; }
+  .has-intro .cta__icon { animation: hero-arrow .6s var(--ease-spring) 1.92s backwards; }
+  .has-intro .hero__notice { animation: hero-note .52s ease-out 2s backwards; }
+}
+@keyframes hero-heading { from { opacity: 0; transform: translateX(-.8rem); } }
+@keyframes hero-lead { from { opacity: 0; transform: translateY(.7rem); } }
+@keyframes hero-arrow { from { opacity: 0; transform: translateY(-.65rem) rotate(-30deg); } }
+@keyframes hero-note { from { opacity: 0; } }

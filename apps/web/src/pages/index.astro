@@ -279,22 +279,22 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
       <div class="notebook__inner">
         <div class="notebook__head">
           <div class="notebook__title">
-            <p class="kicker" data-reveal="seep">Recorrido</p>
+            <p class="kicker" data-reveal="sprout">Recorrido</p>
             <h2 id="senales" class="notebook__heading" data-reveal="furrow" style="--d:1">Cuaderno de campo</h2>
-            <p class="notebook__intro" data-reveal="seep" style="--d:2">El recorrido de una decisión, de la lista de parcelas a la inspección programada.</p>
+            <p class="notebook__intro" data-reveal="caption" style="--d:2">El recorrido de una decisión, de la lista de parcelas a la inspección programada.</p>
           </div>
           <aside class="legend" aria-labelledby="leyenda" data-reveal="rise" style="--d:2">
             <p id="leyenda" class="legend__title">Leyenda · lo que se observa en cada parcela</p>
             <ul class="legend__list">
-              <li class="legend__item">
+              <li class="legend__item" data-reveal="wave">
                 <svg class="legend__icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M4 20c3-2 5-2 8 0s5 2 8 0 5-2 8 0M4 26c3-2 5-2 8 0s5 2 8 0 5-2 8 0" /><path d="M9 14c2-1.2 3.5-1.2 5.5 0" /></svg>
                 <span><b>A</b> Agua acumulada</span>
               </li>
-              <li class="legend__item">
+              <li class="legend__item" data-reveal="shower">
                 <svg class="legend__icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M10 5 7 13M18 5l-3 8M26 5l-3 8M13 17l-3 8M21 17l-3 8" /></svg>
                 <span><b>B</b> Lluvia fuerte reciente</span>
               </li>
-              <li class="legend__item">
+              <li class="legend__item" data-reveal="sluice">
                 <svg class="legend__icon" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M3 12h12v8H3M29 12H19v8h10" /><path d="m14 9 6 14" /></svg>
                 <span><b>C</b> Drenaje limitado · canal o dren</span>
               </li>
@@ -413,7 +413,7 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
       <g class="furrows__b">{footerFurrows.map((d, k) => k % 2 === 1 && <path pathLength="1" d={d} style={`--k:${k}`} />)}</g>
     </svg>
     <div class="footer__inner">
-      <div class="footer__brand">
+      <div class="footer__brand" data-reveal="signature">
         <BrandMark size={34} />
         <p class="brand-word footer__word">Rastragua</p>
         <p class="footer__claim">Qué parcela revisar primero después de la lluvia.</p>
@@ -424,7 +424,7 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
         <li class="footer__note" style="--k:2"><span class="footer__label">Contexto</span><a href="https://www.senamhi.gob.pe/main.php?dp=lambayeque&p=fenomeno-el-nino" rel="noopener">SENAMHI Lambayeque, fenómeno El Niño</a></li>
       </ul>
       <!-- Créditos: abre el <dialog id="creditos"> de BaseLayout (src/scripts/credits.ts delega en [data-open-credits]). -->
-      <p class="footer__legal">Prototipo de Kirothon 2026. <a href="#creditos" data-open-credits aria-haspopup="dialog" aria-expanded="false">Créditos</a></p>
+      <p class="footer__legal" data-reveal="colophon">Prototipo de Kirothon 2026. <a href="#creditos" data-open-credits aria-haspopup="dialog" aria-expanded="false">Créditos</a></p>
     </div>
   </footer>
 </BaseLayout>
@@ -504,9 +504,13 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
     let active = false;
     let onScreen = true;
 
+    let previousProgress = '';
     const apply = () => {
       const p = smooth(0, 1, s) + nudge * (1 - clamp(s * 4, 0, 1));
-      hero.style.setProperty('--p', p.toFixed(4));
+      const progress = p.toFixed(4);
+      if (progress === previousProgress) return;
+      previousProgress = progress;
+      hero.style.setProperty('--p', progress);
       hero.style.setProperty('--plan', smooth(0.4, 0.95, s).toFixed(4));
     };
     let bottom = 0;
@@ -553,9 +557,9 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
       window[method]('resize', schedule);
       hero[method]('pointermove', onPointer as EventListener);
       hero[method]('pointerleave', release);
-      hero.classList.toggle('is-live', active);
       if (active) schedule();
       else {
+        previousProgress = '';
         hero.style.removeProperty('--p');
         hero.style.removeProperty('--plan');
       }

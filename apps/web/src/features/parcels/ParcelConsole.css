@@ -3698,13 +3698,19 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-title { animation: pc-title-in .62s var(--pc-ease); }
+  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-head__count-pin { animation: pc-pin-greet .6s var(--pc-ease-back) .22s backwards; }
   html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-report-fold { animation: pc-lift .56s var(--pc-ease) backwards; }
   html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-panel--map { animation: pc-unfold .72s var(--pc-ease) .08s backwards; }
   html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-list > li { animation: pc-line .54s var(--pc-ease) .14s backwards; }
-  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-list > li:nth-child(2) { animation-delay: .22s; }
-  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-list > li:nth-child(3) { animation-delay: .3s; }
+  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-list > li:nth-child(2) { animation-name: pc-middle; animation-delay: .22s; }
+  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-list > li:nth-child(3) { animation-name: pc-last; animation-delay: .3s; }
 }
 /* El texto de prioridad conserva su contraste incluso a mitad de la entrada. */
+@keyframes pc-title-in { from { transform: translateY(-.42rem); } }
+@keyframes pc-pin-greet { from { transform: translateY(-.5rem) rotate(14deg); opacity: 0; } }
+@keyframes pc-middle { from { transform: translateX(.7rem); } }
+@keyframes pc-last { from { transform: translateY(.9rem); } }
 @keyframes pc-line {
   from { transform: translateX(-1rem); }
   70% { transform: translateX(.12rem); }

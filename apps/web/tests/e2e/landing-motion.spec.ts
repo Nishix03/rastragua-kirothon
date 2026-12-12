@@ -123,3 +123,32 @@ test.describe('cierre animado', () => {
     await expect(page.locator('.giant')).toHaveAttribute('aria-hidden', 'true');
   });
 });
+
+test('cada elemento del cuaderno entra una vez al llegar y conserva su sitio al volver', async ({ page }) => {
+  await page.goto('/');
+  await page.mouse.click(20, 20);
+  const items = page.locator('.notebook [data-reveal]');
+  const last = items.last();
+  await last.evaluate(el => el.addEventListener('animationstart', event => {
+    if (event.target === el) el.dataset.starts = String(Number(el.dataset.starts ?? 0) + 1);
+  }));
+  await expect(last).not.toHaveClass(/is-in/);
+  const stops = ['.notebook__head', '.route__stop--1', '.route__stop--2', '.route__stop--3', '.route__stop--3 .route__link'];
+  const scroll = (selector: string) => page.locator(selector).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  for (const selector of stops) {
+    await scroll(selector);
+    await expect(page.locator(selector + ':is([data-reveal]), ' + selector + ' [data-reveal]').first()).toHaveClass(/is-in/);
+  }
+  await expect(page.locator('.notebook [data-reveal]:not(.is-in)')).toHaveCount(0);
+  const names = await items.evaluateAll(async elements => {
+    const animations = elements.flatMap(el => el.getAnimations());
+    await Promise.all(animations.map(a => a.finished));
+    return elements.map(el => getComputedStyle(el).animationName);
+  });
+  expect(names).not.toContain('none');
+  expect(new Set(names).size).toBe(names.length);
+  await scroll('.hero');
+  await scroll('.notebook__head');
+  await expect(last).toHaveAttribute('data-starts', '1');
+  expect(await items.evaluateAll(els => els.every(el => getComputedStyle(el).opacity === '1' && !el.getAnimations().some(a => a.playState === 'running')))).toBe(true);
+});

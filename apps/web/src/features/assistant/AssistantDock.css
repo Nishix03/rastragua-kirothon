@@ -2719,3 +2719,16 @@
   .sv-panel .sv-chips {display:flex;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .sv-panel .sv-chip {flex-shrink:0}
 }
+
+/* Los controles permanecen quietos mientras se presenta el saludo. */
+@media (prefers-reduced-motion: no-preference) {
+  .sv-welcome__hello { animation: sv-hello-in .42s var(--sv-ease) .13s backwards; }
+  .sv-welcome__lead { animation: sv-lead-in .52s var(--sv-ease) .18s backwards; }
+  .sv-tasks .sv-task__arrow { animation: sv-arrow-in .42s var(--sv-spring) .25s backwards; }
+  .sv-tasks li:nth-child(2) .sv-task__arrow { animation-delay: .32s; }
+  .sv-tasks li:nth-child(3) .sv-task__arrow { animation-delay: .39s; }
+  .sv-tasks li:nth-child(4) .sv-task__arrow { animation-delay: .46s; }
+}
+@keyframes sv-hello-in { from { transform: translate(-.45rem,.25rem) rotate(-2deg); } }
+@keyframes sv-lead-in { from { transform: translateY(.36rem); } }
+@keyframes sv-arrow-in { from { transform: translateX(-.65rem); opacity: 0; } }

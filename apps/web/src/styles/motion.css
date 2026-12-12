@@ -154,11 +154,11 @@
 
 @keyframes g-route {
     from {
-        clip-path: inset(0 0 100% 0);
+        transform: scaleY(0);
     }
 
     to {
-        clip-path: inset(0 0 -6rem 0);
+        transform: none;
     }
 }
 
@@ -313,10 +313,16 @@
         animation-name: g-sprout;
     }
 
-    /* Entrada por IntersectionObserver: la animación espera en pausa en su primer fotograma hasta .is-in. */
+    /* Fuera de vista se reserva la caja final sin crear capas de animación. */
+    html.can-reveal [data-reveal]:not(.is-in) {
+        animation-name: none;
+        opacity: 0;
+    }
+    html.can-reveal [data-reveal]:not(.is-in):focus-within { opacity: 1; }
+
     .can-reveal [data-reveal] {
         animation-duration: .95s;
-        animation-fill-mode: both;
+        animation-fill-mode: backwards;
         animation-timing-function: var(--ease-out-expo);
         animation-delay: calc(var(--d, 0) * 110ms);
         animation-play-state: paused;
@@ -339,6 +345,7 @@
     }
 
     .can-reveal .route[data-reveal-group]::before {
+        transform-origin: top;
         animation: g-route 1.6s var(--ease-in-out) both paused;
     }
 
@@ -351,10 +358,57 @@
     }
 
     .can-reveal :is([data-reveal], [data-reveal-group]).is-in,
-    .can-reveal [data-reveal].is-in *,
+    .can-reveal [data-reveal="trace"].is-in .route__ring path,
+    .can-reveal [data-reveal="trace"].is-in > span,
+    .can-reveal [data-reveal="drop"].is-in :is(.drop__pin, .drop__ripple),
     .can-reveal .route[data-reveal-group].is-in::before {
         animation-play-state: running;
     }
 }
 
 .motion-off *, .motion-off *::before, .motion-off *::after { animation-play-state: paused !important; }
+
+/* El gesto de cada señal sigue la dirección del agua. Los textos conservan su ancho. */
+@keyframes caption { from { opacity: 0; transform: translate(-.65rem, .5rem); } }
+@keyframes wave { 0% { opacity: 0; transform: translateY(.85rem); } 55% { transform: translateY(-.22rem); } }
+@keyframes shower { from { opacity: 0; transform: translate(.6rem, -1.2rem); } }
+@keyframes sluice { from { opacity: 0; transform: translateX(-1.25rem) scaleX(.88); } }
+@keyframes align { from { opacity: 0; transform: translateX(1rem) rotate(-2deg); } }
+@keyframes unfold { from { opacity: 0; transform: perspective(28rem) rotateX(-52deg); } }
+@keyframes press { 0% { opacity: 0; transform: scale(1.16); } 60% { transform: scale(.97); } }
+@keyframes margin-in { from { opacity: 0; transform: translateX(-1.1rem); } }
+@keyframes settle { from { opacity: 0; transform: translateY(-.75rem) rotate(.7deg); } }
+@keyframes point { from { opacity: 0; transform: translateX(-.7rem) skewX(-12deg); } }
+@keyframes signal-link { from { opacity: 0; transform: translate(.65rem, .35rem); } }
+@keyframes visit-link { from { opacity: 0; transform: translateY(.65rem) scale(.94); } }
+@keyframes pin-turn { from { opacity: 0; transform: rotate(-75deg) scale(.55); } }
+@keyframes pin-land { 0% { opacity: 0; transform: translate(1rem,-1rem); } 65% { transform: translate(-.12rem,.12rem); } }
+@keyframes slide-card { from { opacity: 0; transform: translate(-1.6rem,-.5rem) rotate(-4deg); } }
+@keyframes file-card { from { opacity: 0; transform: translate(1.4rem,1rem) rotate(3deg); } }
+@keyframes pool { from { opacity: 0; transform: translateY(1.8rem) scale(.93); } 70% { transform: translateY(-.18rem); } }
+@keyframes wet-page { from { opacity: 0; transform: translate(.9rem,-1.6rem) rotate(4deg); } }
+@keyframes signature { from { opacity: 0; transform: translateX(-1rem) rotate(-1.5deg); } }
+@keyframes colophon { from { opacity: 0; transform: translateY(.45rem); } }
+
+@media (prefers-reduced-motion: no-preference) {
+  .can-reveal [data-reveal="caption"] { animation-name: caption; }
+  .can-reveal [data-reveal="wave"] { animation-name: wave; --d: 3; }
+  .can-reveal [data-reveal="shower"] { animation-name: shower; --d: 4; }
+  .can-reveal [data-reveal="sluice"] { animation-name: sluice; transform-origin: left; --d: 5; }
+  .route__stop--1 .route__title { animation-name: align; }
+  .route__stop--2 .route__title { animation-name: unfold; }
+  .route__stop--3 .route__title { animation-name: press; transform-origin: left; }
+  .route__stop--1 .route__text { animation-name: margin-in; }
+  .route__stop--3 .route__text { animation-name: settle; }
+  .route__stop--1 .route__link { animation-name: point; }
+  .route__stop--2 .route__link { animation-name: signal-link; }
+  .route__stop--3 .route__link { animation-name: visit-link; }
+  .route__stop--2 .route__num { animation-name: pin-turn; }
+  .route__stop--3 .route__num { animation-name: pin-land; }
+  .stack .stack__card--media { animation-name: slide-card; }
+  .stack .stack__card--baja { animation-name: file-card; }
+  .notebook__list .sheet--a { animation-name: pool; transform-origin: bottom; }
+  .notebook__list .sheet--b { animation-name: wet-page; }
+  .can-reveal [data-reveal="signature"] { animation-name: signature; }
+  .can-reveal [data-reveal="colophon"] { animation-name: colophon; }
+}

@@ -74,3 +74,6 @@
   .pc-water__drift, .pc-field .pc-water__glint, .pc-field .pc-sig-water__glint { animation: none !important; }
   .pc-field .pc-water__glint, .pc-field .pc-sig-water__glint { opacity: .3; }
 }
+
+/* El mapa queda cubierto mientras se leen los créditos o la configuración. */
+body:has(> dialog[open]) .pc-field * { animation-play-state: paused !important; }

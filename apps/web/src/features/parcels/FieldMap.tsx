@@ -349,14 +349,14 @@ function FieldMap({ parcels, selectedId, linkedId, scheduledIds, freshId, layers
           </filter>
           <clipPath id={`${uid}-w-canal`}><path d={layout.canalBed.water} /></clipPath>
           {layout.plots.filter(plot => plot.water).map(plot => <clipPath key={plot.parcel.id} id={`${uid}-w-pool-${plot.index}`}>
-            {plot.water!.pools.map((d, k) => <path key={k} d={d} />)}
+            <path d={plot.water!.pools.join(' ')} />
           </clipPath>)}
         </g> : null}
       </defs>
 
       <rect className="pc-ground" x="0" y="0" width={W} height={H} />
       <rect x="0" y="0" width={W} height={H} fill={`url(#${uid}-ticks)`} />
-      {layout.contours.map((d, k) => <path key={k} d={d} className="pc-contour" />)}
+      <path d={layout.contours.join(' ')} className="pc-contour" />
 
       <g className="pc-frame" aria-hidden="true">
         <rect x="7" y="7" width={W - 14} height={H - 14} className="pc-frame__line" />
@@ -475,7 +475,7 @@ function FieldMap({ parcels, selectedId, linkedId, scheduledIds, freshId, layers
                       {plot.water.pools.map((d, k) => <path key={`i${k}`} d={d} className="pc-water__inner" filter={`url(#${uid}-w-soft)`} />)}
                     </g>
                   </> : plot.water.pools.map((d, k) => <path key={k} d={d} className="pc-sig-water__pool" />)}
-                  {plot.water.glints.map((d, k) => <path key={k} d={d} className="pc-sig-water__glint" style={{ animationDelay: `${k * 1.3}s` }} />)}
+                  <path d={plot.water.glints.join(' ')} className="pc-sig-water__glint" />
                 </g> : null}
                 {parcel.observations.recentHeavyRain ? <g className="pc-sig-rain">
                   <rect x={plot.bbox.x - 18} y={plot.bbox.y - 34} width={plot.bbox.w + 36} height={plot.bbox.h + 68} fill={`url(#${uid}-rain)`} />

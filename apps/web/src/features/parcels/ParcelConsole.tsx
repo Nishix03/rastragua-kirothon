@@ -143,6 +143,20 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const touring = useTourActive();
   const [view, setView] = useState<View>('queue');
   const tabbed = compact && !touring;
+  // En móvil la cola puede empezar a usarse sin montar el SVG oculto.
+  // El primer toque en Plano o una visita de la guía se adelantan al turno libre.
+  const [mapReady, setMapReady] = useState(false);
+  useEffect(() => {
+    if (!loaded || mapReady) return;
+    if (!tabbed || view === 'map') { setMapReady(true); return; }
+    const prepare = () => setMapReady(true);
+    if (typeof window.requestIdleCallback === 'function') {
+      const idle = window.requestIdleCallback(prepare, { timeout: 1800 });
+      return () => window.cancelIdleCallback(idle);
+    }
+    const timer = setTimeout(prepare, 700);
+    return () => clearTimeout(timer);
+  }, [loaded, mapReady, tabbed, view]);
   const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ queue: null, map: null });
   const panelRefs = useRef<Record<View, HTMLDivElement | null>>({ queue: null, map: null });
   /** true cuando la ficha se muestra como hoja inferior (lo decide el CSS por ancho de la consola). */
@@ -584,8 +598,8 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
           })}
         </div>
         <span className="pc-anchor pc-anchor--map" data-anchor="map" data-assistant-anchor="map" data-anchor-side="right" aria-hidden="true" />
-        <FieldMap parcels={parcels} selectedId={selectedId} linkedId={linkedId} scheduledIds={scheduledIds} freshId={freshId} layers={layers}
-          labelledBy={ids.map} describedBy={ids.help} onSelect={choose} onLink={setLinkedId} />
+        {(!tabbed || view === 'map' || mapReady) && <FieldMap parcels={parcels} selectedId={selectedId} linkedId={linkedId} scheduledIds={scheduledIds} freshId={freshId} layers={layers}
+          labelledBy={ids.map} describedBy={ids.help} onSelect={choose} onLink={setLinkedId} />}
         <ul className="pc-legend" aria-label="Leyenda del plano">
           <li><span className="pc-legend__swatch pc-legend__swatch--alta" aria-hidden="true" />Prioridad alta · borde continuo</li>
           <li><span className="pc-legend__swatch pc-legend__swatch--media" aria-hidden="true" />Media · discontinuo</li>
