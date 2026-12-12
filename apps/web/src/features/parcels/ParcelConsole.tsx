@@ -524,9 +524,9 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     {/* En pantalla pequeña la invitación (QR, texto y acciones) se pliega tras una fila «Reporte del agricultor»;
         desde 48rem la fila no se pinta y la tarjeta se ve completa, como antes. */}
     {loaded && parcels.length ? <div className={`pc-report-fold${reportOpen ? ' is-open' : ''}`}>
-      <button type="button" className="pc-report-fold__toggle" aria-label={reportedCount ? `Reporte del agricultor, ${reportedCount} reportadas` : 'Reporte del agricultor, código QR'} aria-expanded={reportOpen} aria-controls={ids.report} onClick={() => setReportOpen(open => !open)}>
-        <span className="pc-report-fold__title">Reporte<span className="pc-report-full"> del agricultor</span><span className="pc-report-mini" aria-hidden="true"> QR</span></span>
-        <span className="pc-report-fold__meta">{reportedCount ? `${reportedCount} ${reportedCount === 1 ? 'reportada' : 'reportadas'}` : 'Código QR'}</span>
+      <button type="button" className="pc-report-fold__toggle" aria-expanded={reportOpen} aria-controls={ids.report} onClick={() => setReportOpen(open => !open)}>
+        <span className="pc-report-fold__title">Reporte{' '}<span className="pc-report-mini">QR</span>{' '}<span className="pc-report-full">del agricultor</span></span>{' '}
+        <span className="pc-report-fold__meta" data-count={reportedCount || undefined}>{reportedCount ? `${reportedCount} ${reportedCount === 1 ? 'reportada' : 'reportadas'}` : 'Código QR'}</span>
         <svg className="pc-report-fold__chev" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" focusable="false"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" /></svg>
       </button>
       {/* Plegada, la región viva de la tarjeta no se pinta: el aviso de reporte nuevo se lee aquí. */}

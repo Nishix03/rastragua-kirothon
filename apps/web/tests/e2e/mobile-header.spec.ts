@@ -49,7 +49,7 @@ test('la cabecera queda fija bajo la barra de marca con escenario, etiqueta y re
 
 test('el reporte del agricultor se pliega tras una fila de 44 px o más', async ({ page }) => {
   await page.goto('/');
-  const toggle = page.getByRole('button', { name: /^Reporte del agricultor/ });
+  const toggle = page.getByRole('button', { name: /^Reporte(?: QR)? del agricultor/ });
   await expect(toggle).toBeVisible();
   await expect(page.locator('.fr-invite')).toBeHidden();
   expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);

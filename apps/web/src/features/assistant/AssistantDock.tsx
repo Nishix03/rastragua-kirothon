@@ -1055,13 +1055,16 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
       const info = projectInfo(text, Date.now());
       if (info) {
         // Una Lambda anterior puede contestar con texto libre o acciones. Solo aceptamos la ficha firmada.
-        const signed = (signal || voiceDock.active) && surcoApi && text.length <= MAX_SURCO_MESSAGE
+        const spoken = !!signal || voiceDock.active;
+        const canRead = surcoApi && text.length <= MAX_SURCO_MESSAGE;
+        const signed = spoken && canRead
           ? await surcoApi.chat(text, request.signal).catch(() => undefined) : undefined;
         if (!alive.current || request.signal.aborted) return;
         const voice = signed?.projectInfo && signed.speechToken
           ? { text: signed.text, speechToken: signed.speechToken } : undefined;
         setMessages(m => [...m, { id: nextId('a'), role: 'assistant',
-          blocks: [{ type: 'text', text: signed?.projectInfo ? signed.text : info }], voice, localPlan: !!surcoApi,
+          blocks: [{ type: 'text', text: signed?.projectInfo ? signed.text : info }], localPlan: !!surcoApi,
+          voice: !spoken && canRead ? { text: info, projectQuestion: text } : voice,
           suggestions: ['¿Quién te creó?', '¿Qué servicios de AWS usas?', '¿Cómo pruebo la demo?'].filter(s => s !== text) }]);
         express('explaining');
         return voice && { voice, review: false };

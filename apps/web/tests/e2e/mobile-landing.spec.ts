@@ -22,7 +22,16 @@ test('abre en la consola, tras la intro, sin portada y sin pedir sus imágenes',
   // Visible al cargar, sin desplazarse.
   expect(await page.evaluate(() => window.scrollY)).toBe(0);
   await expect(heading).toBeInViewport();
-  // La consola abre con el pronóstico bajo la marca y las parcelas inmediatamente después.
+  // El primer ingreso añade la elección de zona debajo de la línea compacta.
+  const optIn = page.locator('#rain-optin');
+  await expect(optIn).toBeVisible();
+  const first = await page.locator('#rain-open').boundingBox();
+  expect(first!.height).toBeLessThan(80);
+  expect((await optIn.boundingBox())!.y).toBeGreaterThanOrEqual(first!.y + first!.height);
+  await expect(page.locator('#rain-locate')).toBeInViewport();
+  await page.locator('#rain-skip').click();
+  await expect(optIn).toBeHidden();
+  // Tras elegir, las parcelas quedan inmediatamente después del pronóstico.
   const rain = await page.locator('#consola #lluvia').evaluate(el => el.getBoundingClientRect().toJSON());
   const top = await page.locator('.parcel-console').evaluate(el => el.getBoundingClientRect().top);
   expect(rain.top).toBeLessThan(90);

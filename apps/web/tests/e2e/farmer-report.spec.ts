@@ -118,7 +118,7 @@ test('el agricultor reporta desde otro navegador y la consola de esa sesión se 
     expect(session).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
 
     // En pantalla pequeña la invitación está plegada tras «Reporte del agricultor».
-    const fold = consolePage.getByRole('button', { name: /Reporte del agricultor/ });
+    const fold = consolePage.getByRole('button', { name: /^Reporte(?: QR)? del agricultor/ });
     if (await fold.isVisible()) await fold.click();
     // El enlace de la invitación lleva la misma sesión y apunta al mismo despliegue.
     const href = await consolePage.getByRole('link', { name: /^(Abrir el formulario de reporte|Reportar)\b/ }).getAttribute('href');

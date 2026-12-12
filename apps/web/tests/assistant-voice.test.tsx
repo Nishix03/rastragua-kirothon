@@ -3,6 +3,7 @@ import scenario from '@contracts/scenario.example.json';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { projectInfo } from '../../../services/api/src/surco/project-info';
 import AssistantDock from '../src/features/assistant/AssistantDock';
 import type { ConsoleSnapshot } from '../src/features/assistant/types';
 import type { Parcel } from '../src/lib/types';
@@ -137,7 +138,38 @@ describe('voz de Surco en el escenario de práctica', () => {
   }, 15_000);
 });
 
-it.each(['¿Cómo se calcula la prioridad?', '¿Qué significa drenaje?', '¿Cuántas inspecciones llevo?', '¿Por qué esta parcela?', '¿Los datos son simulados?'])('consulta Bedrock y ofrece ElevenLabs para %s', async message => {
+it.each(['¿Cómo se calcula la prioridad?', '¿Quién te creó?'])('resuelve %s localmente y solo pide la firma al pulsar Escuchar', async message => {
+  const text = projectInfo(message, Date.now())!;
+  const network = vi.fn()
+    .mockResolvedValueOnce(Response.json({ text, projectInfo: true, speechToken: 'firma' }))
+    .mockResolvedValueOnce(new Response(null, { status: 503 }));
+  vi.stubGlobal('fetch', network);
+  const { user } = setup(true);
+  await user.click(await screen.findByRole('button', { name: /Abrir Surco/ }));
+  await user.type(screen.getByRole('textbox', { name: /Escribe a Surco/ }), message + '{Enter}');
+  const listen = await screen.findByRole('button', { name: 'Escuchar' });
+  expect(screen.getByText(text)).toBeInTheDocument();
+  expect(network).not.toHaveBeenCalled();
+  await user.click(listen);
+  await waitFor(() => expect(network).toHaveBeenCalledTimes(2));
+  expect(network.mock.calls[0][0]).toBe(api + '/v1/surco/demo/chat');
+  expect(JSON.parse(network.mock.calls[0][1].body)).toMatchObject({ message });
+  expect(network.mock.calls[1][0]).toBe(api + '/v1/surco/demo/speech');
+  expect(JSON.parse(network.mock.calls[1][1].body)).toEqual({ text, speechToken: 'firma' });
+});
+
+it('impide leer una respuesta distinta aunque esté firmada', async () => {
+  const network = vi.fn().mockResolvedValue(Response.json({ text: 'Otra hora', projectInfo: true, speechToken: 'firma' }));
+  vi.stubGlobal('fetch', network);
+  const { user } = setup(true);
+  await user.click(await screen.findByRole('button', { name: /Abrir Surco/ }));
+  await user.type(screen.getByRole('textbox', { name: /Escribe a Surco/ }), '¿Qué hora es?{Enter}');
+  await user.click(await screen.findByRole('button', { name: 'Escuchar' }));
+  expect(await screen.findByText(/No se pudo verificar la lectura/)).toBeInTheDocument();
+  expect(network).toHaveBeenCalledTimes(1);
+});
+
+it.each(['¿Qué significa drenaje?', '¿Cuántas inspecciones llevo?', '¿Por qué esta parcela?', '¿Los datos son simulados?'])('consulta Bedrock y ofrece ElevenLabs para %s', async message => {
   const network = vi.fn().mockResolvedValue(Response.json({ text: answer, speechToken: 'firma' }));
   vi.stubGlobal('fetch', network);
   const { user } = setup(true);
