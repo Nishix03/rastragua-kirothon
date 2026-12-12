@@ -124,10 +124,6 @@
   filter: sepia(.28) saturate(1.12) brightness(1.1) contrast(1.03);
 }
 
-.hero.is-live :is(.hero__dry, .hero__dry-photo, .hero__seam) {
-  will-change: transform;
-}
-
 /* Costura: borde de agua luminoso que sigue la orilla del canal y avanza con el scroll. */
 .hero__seam {
   transform: translate3d(calc(var(--p) * var(--shift-x)), calc(var(--p) * var(--shift-y)), 0);
@@ -151,20 +147,19 @@
 .hero__seam-glow {
   stroke: rgb(var(--rgb-spray) / .32);
   stroke-width: 20px;
-  filter: blur(4px);
+  opacity: .8;
 }
 
 .hero__seam-ribbon {
   fill: rgb(var(--rgb-foam) / .95);
-  stroke: none;
-  filter: drop-shadow(0 0 5px rgb(var(--rgb-spray) / .85));
+  stroke: rgb(var(--rgb-spray) / .3);
+  stroke-width: 2px;
 }
 
 .hero__seam-flow {
   stroke: rgb(var(--rgb-sheen) / .8);
   stroke-width: 1.5px;
   stroke-dasharray: 18px 70px;
-  filter: blur(.6px);
 }
 
 .hero__tags {
@@ -748,9 +743,7 @@
     bottom: -4rem;
     left: -40vw;
     width: calc(40vw + min(46rem, 62vw) + 6rem);
-    background: rgb(var(--rgb-scrim) / .8);
-    border-radius: 0 50% 50% 0 / 0 50% 50% 0;
-    filter: blur(64px);
+    background: radial-gradient(ellipse 73% 58% at 28% 50%, rgb(var(--rgb-scrim) / .8) 52%, transparent);
   }
 
   .hero__title {
@@ -1101,8 +1094,8 @@
 
 .tide__water--back {
   background: linear-gradient(180deg, var(--color-ink-deep) 0%, rgb(var(--rgb-tide-1) / .9) 28%, rgb(var(--rgb-water) / .4) 64%, rgb(var(--rgb-water-light) / .45) 100%);
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='176' viewBox='0 0 960 176' preserveAspectRatio='none'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M-60 -30H1020V126C1000 128 980 130 960 126C840 108 720 150 600 134S360 100 240 122 80 146 0 126C-20 122 -40 124 -60 126Z'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='960' height='176' viewBox='0 0 960 176' preserveAspectRatio='none'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='5'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M-60 -30H1020V126C1000 128 980 130 960 126C840 108 720 150 600 134S360 100 240 122 80 146 0 126C-20 122 -40 124 -60 126Z'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("/media/ola-fondo.png");
+  mask-image: url("/media/ola-fondo.png");
   -webkit-mask-size: 960px 100%;
   mask-size: 960px 100%;
   opacity: .75;
@@ -1110,37 +1103,38 @@
 
 .tide__water--front {
   background: linear-gradient(180deg, var(--color-ink-deep) 0%, rgb(var(--rgb-tide-2) / .96) 30%, rgb(var(--rgb-tide-3) / .72) 62%, rgb(var(--rgb-tide-4) / .55) 84%, rgb(var(--rgb-tide-5) / .5) 100%);
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='720' height='176' viewBox='0 0 720 176' preserveAspectRatio='none'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='3.5'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M-60 -30H780V104C760 102 740 104 720 104C630 92 540 122 450 110S270 84 180 100 60 118 0 104C-20 101 -40 102 -60 104Z'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='720' height='176' viewBox='0 0 720 176' preserveAspectRatio='none'%3E%3Cfilter id='b'%3E%3CfeGaussianBlur stdDeviation='3.5'/%3E%3C/filter%3E%3Cpath filter='url(%23b)' d='M-60 -30H780V104C760 102 740 104 720 104C630 92 540 122 450 110S270 84 180 100 60 118 0 104C-20 101 -40 102 -60 104Z'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("/media/ola-frente.png");
+  mask-image: url("/media/ola-frente.png");
   -webkit-mask-size: 720px 100%;
   mask-size: 720px 100%;
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .tide__water--front {
+    left: -720px;
     animation: swell-a 8s linear infinite;
   }
 
   .tide__water--back {
+    right: -960px;
     animation: swell-b 10s linear infinite;
   }
 }
 
 @keyframes swell-a {
   to {
-    -webkit-mask-position: 720px 0;
-    mask-position: 720px 0;
+    transform: translateX(720px);
   }
 }
 
 @keyframes swell-b {
   to {
-    -webkit-mask-position: -960px 0;
-    mask-position: -960px 0;
+    transform: translateX(-960px);
   }
 }
 
 .notebook {
+  contain: layout paint;
   overflow: clip;
 }
 
@@ -1941,3 +1935,15 @@
     padding-top: calc(3.5rem + var(--space-3));
   }
 }
+
+/* La portada se lee de arriba abajo tras el dibujo de la marca. */
+@media (prefers-reduced-motion: no-preference) and (min-width: 48rem) {
+  .has-intro .hero__eyebrow { animation: hero-heading .5s ease-out 1.51s backwards; }
+  .has-intro .hero__lead { animation: hero-lead .6s var(--ease-out-expo) 1.74s backwards; }
+  .has-intro .cta__icon { animation: hero-arrow .6s var(--ease-spring) 1.92s backwards; }
+  .has-intro .hero__notice { animation: hero-note .52s ease-out 2s backwards; }
+}
+@keyframes hero-heading { from { opacity: 0; transform: translateX(-.8rem); } }
+@keyframes hero-lead { from { opacity: 0; transform: translateY(.7rem); } }
+@keyframes hero-arrow { from { opacity: 0; transform: translateY(-.65rem) rotate(-30deg); } }
+@keyframes hero-note { from { opacity: 0; } }

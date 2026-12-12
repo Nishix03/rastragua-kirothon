@@ -234,7 +234,9 @@ export default function TourGuide({ step, index, total, host, onBack, onNext, on
   useLayoutEffect(() => {
     let frame = 0;
     const find = (tries: number) => {
-      const el = resolveTourRegion(step, host, compact);
+      // El cambio de pestaña puede terminar después de montar este paso.
+      const region = resolveTourRegion(step, host, compact);
+      const el = region?.closest('[hidden]') ? null : region;
       setTarget(el);
       if (!el && step.region && tries > 0) frame = requestAnimationFrame(() => find(tries - 1));
     };
@@ -247,7 +249,9 @@ export default function TourGuide({ step, index, total, host, onBack, onNext, on
     if (!target) return;
     const prevTop = target.style.scrollMarginTop;
     const prevBottom = target.style.scrollMarginBottom;
-    target.style.scrollMarginTop = `${SCROLL_TOP}px`;
+    target.style.scrollMarginTop = compact && step.id !== 'map' && target.closest('.pc-workspace')
+      ? `calc(${SCROLL_TOP}px + var(--pc-head-h, 0px))`
+      : `${SCROLL_TOP}px`;
     // La hoja más el avatar que asoma por encima de ella.
     if (compact) target.style.scrollMarginBottom = `${bubbleSize.height + avatarSize + TOUR_PAD * 2}px`;
     // El lanzador vive en una capa fija (.sv-root): ya está a la vista y desplazar la página no lo mueve.
@@ -260,7 +264,7 @@ export default function TourGuide({ step, index, total, host, onBack, onNext, on
       target.style.scrollMarginTop = prevTop;
       target.style.scrollMarginBottom = prevBottom;
     };
-  }, [target, compact, reduced, bubbleSize.height, avatarSize]);
+  }, [target, compact, reduced, bubbleSize.height, avatarSize, step.id]);
 
   /** ¿El foco está en la guía o en la región del paso? */
   const owns = useCallback((node: Node | null) => !!node && node !== document.body &&

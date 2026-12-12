@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react';
 import { asApiError, createFixtureApi, createLiveApi, getSessionId, type ParcelApi } from '../../lib/parcel-api';
 import { type ApiError, type Inspection, type Parcel, type Scenario } from '../../lib/types';
 import { BRAND_MARK_READY, BrandMark, BrandSymbol } from './BrandMark';
@@ -40,21 +40,6 @@ function useMedia(query: string) {
     return () => mq.removeEventListener?.('change', update);
   }, [query]);
   return matches;
-}
-
-/** true mientras la guía de bienvenida pinta su velo (portal .tour-overlay en <body>). */
-function useTourActive() {
-  const [active, setActive] = useState(false);
-  useEffect(() => {
-    if (typeof MutationObserver === 'undefined' || !document.body) return;
-    const check = () => setActive(Boolean(document.querySelector('body > .tour-overlay')));
-    check();
-    // Solo los hijos directos de <body>: el coste es mínimo y no observa el árbol entero.
-    const observer = new MutationObserver(check);
-    observer.observe(document.body, { childList: true });
-    return () => observer.disconnect();
-  }, []);
-  return active;
 }
 
 function ErrorNotice({ failure, retry, retryRef }: { failure: Failure; retry: () => void; retryRef?: Ref<HTMLButtonElement> }) {
@@ -107,6 +92,12 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const [freshId, setFreshId] = useState<string | null>(null);
   const [linkedId, setLinkedId] = useState<string | null>(null);
   const [layers, setLayers] = useState<Record<SignalKey, boolean>>({ standingWater: true, recentHeavyRain: true, drainageLimited: true });
+  const [arrival, setArrival] = useState<Parcel[]>([]);
+  useEffect(() => {
+    if (!arrival.length) return;
+    const timer = setTimeout(() => setArrival([]), 8000);
+    return () => clearTimeout(timer);
+  }, [arrival]);
   const [reportNotice, setReportNotice] = useState('');
   // Fila plegable «Reporte del agricultor» (solo pantalla pequeña; en escritorio la tarjeta se ve siempre).
   const [reportOpen, setReportOpen] = useState(false);
@@ -131,21 +122,26 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const actionRef = useRef<HTMLDivElement>(null);
   const sideRef = useRef<HTMLDivElement>(null);
   const peekRef = useRef<HTMLButtonElement>(null);
-  // Selector Cola | Plano (solo pantalla pequeña). Con la guía activa se ven las dos vistas, como en escritorio,
-  // para que cada paso encuentre su región a la vista.
-  const compact = useMedia(COMPACT_QUERY);
-  const touring = useTourActive();
+  // La guía usa las mismas pestañas para mantener estable la posición de la cola.
+  const tabbed = useMedia(COMPACT_QUERY);
   const [view, setView] = useState<View>('queue');
-  const tabbed = compact && !touring;
+  const [mapReady, setMapReady] = useState(false);
+  useEffect(() => {
+    if (view === 'map') setMapReady(true);
+  }, [view]);
   const tabRefs = useRef<Record<View, HTMLButtonElement | null>>({ queue: null, map: null });
   const panelRefs = useRef<Record<View, HTMLDivElement | null>>({ queue: null, map: null });
   /** true cuando la ficha se muestra como hoja inferior (lo decide el CSS por ancho de la consola). */
-  const isSheetMode = () => {
+  const isSheetMode = useCallback(() => {
     const side = sideRef.current;
     return Boolean(side) && typeof getComputedStyle === 'function' && getComputedStyle(side!).getPropertyValue('--pc-sheet-mode').trim() === '1';
-  };
+  }, []);
   /** Elegir una parcela; en móvil abre la hoja con su ficha sin salir del plano. */
-  const choose = (id: string) => { setSelectedId(id); if (isSheetMode()) setSheetOpen(true); };
+  const choose = useCallback((id: string) => {
+    const sheet = isSheetMode();
+    setSelectedId(id);
+    if (sheet) setSheetOpen(true);
+  }, [isSheetMode]);
   const openSheet = (open: boolean, focus = false) => { focusSheetOnOpen.current = open && focus; setSheetOpen(open); };
 
   // Altura de la barra de acción fija (móvil) para que el lanzador del asistente se coloque encima.
@@ -156,15 +152,15 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     const update = () => {
       const sheet = bar ? getComputedStyle(bar).getPropertyValue('--pc-sheet-mode').trim() === '1' : false;
       const height = sheet && bar ? bar.getBoundingClientRect().height : 0;
-      // Altura real de la barra (con la hoja abierta incluida): la leen Surco y su botón de 48 px.
-      root.style.setProperty('--pc-actionbar-h', `${Math.round(height)}px`);
-      // Altura de la barra recogida, sin la hoja: reserva el hueco bajo la última tarjeta para que nada quede debajo.
+      // Medir antes de escribir para no recalcular el diseño entre lecturas.
       const card = sheetRef.current;
       const cardH = card && sheet ? card.getBoundingClientRect().height : 0;
-      const open = card && cardH > 0 ? cardH + parseFloat(getComputedStyle(card).marginTop) + parseFloat(getComputedStyle(card).marginBottom) : 0;
+      const style = card && cardH > 0 ? getComputedStyle(card) : null;
+      const open = style ? cardH + parseFloat(style.marginTop) + parseFloat(style.marginBottom) : 0;
+      const headH = headRef.current?.getBoundingClientRect().height ?? 0;
+      root.style.setProperty('--pc-actionbar-h', `${Math.round(height)}px`);
       root.style.setProperty('--pc-actionbar-rest', `${Math.max(0, Math.round(height - (open || 0)))}px`);
-      // Alto de la cabecera fija: la hoja abierta se limita para no taparla.
-      root.style.setProperty('--pc-head-h', `${Math.round(headRef.current?.getBoundingClientRect().height ?? 0)}px`);
+      root.style.setProperty('--pc-head-h', `${Math.round(headH)}px`);
     };
     update();
     if (!bar || typeof ResizeObserver === 'undefined') return;
@@ -229,6 +225,10 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   // Reportes de campo: la cola se refresca sola cada pocos segundos para mostrar lo que reporta el agricultor.
   const loadedApi = loaded?.api;
   const loadedSession = loaded?.sessionId;
+  const settled = !!loaded || !!failure;
+  useEffect(() => {
+    if (settled) window.dispatchEvent(new Event('rastragua:ready'));
+  }, [settled]);
   const scenarioRef = useRef<Scenario | null>(null);
   scenarioRef.current = loaded?.scenario ?? null;
   // Misma consulta para el sondeo, la vuelta a la pestaña y el botón «Actualizar la cola» de la tarjeta de reporte.
@@ -244,9 +244,12 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
         const current = scenarioRef.current;
         if (!current || JSON.stringify(current) === JSON.stringify(next)) return 'same';
         const before = new Map(current.parcels.map(p => [p.id, p.reportedAt]));
-        const fresh = next.parcels.find(p => p.reportedAt && p.reportedAt !== before.get(p.id));
+        const fresh = next.parcels.filter(p => p.reportedAt && p.reportedAt !== before.get(p.id));
         setLoaded(state => state && state.api === loadedApi ? { ...state, scenario: next } : state);
-        if (fresh) setReportNotice(`Llegó un reporte de campo de ${fresh.name}: ${priorityLabel[fresh.priority].toLowerCase()}.`);
+        if (fresh.length) {
+          setArrival(fresh);
+          setReportNotice(fresh.map(p => `Llegó un reporte de campo de ${p.name}: ${priorityLabel[p.priority].toLowerCase()}.`).join(' '));
+        }
         return 'updated';
       } catch { return 'error'; /* Sin conexión momentánea: se reintenta en el siguiente ciclo. */ }
       finally { busy = false; }
@@ -450,7 +453,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
 
   // ── Contrato con el asistente (src/features/assistant/types.ts) ──
   const snapshot = useMemo<ConsoleSnapshot | null>(() => loaded ? {
-    mode, scenarioName: loaded.scenario.name, parcels: loaded.scenario.parcels,
+    mode, scenarioName: loaded.scenario.name, parcels: loaded.scenario.parcels.map(({ reporter: _worker, ...parcel }) => parcel),
     selectedId: selectedId || null, scheduledIds: loaded.inspections.map(i => i.parcelId),
     inspections: loaded.inspections.map(({ parcelId, createdAt }) => ({ parcelId, createdAt })),
     layers: { water: layers.standingWater, rain: layers.recentHeavyRain, drainage: layers.drainageLimited },
@@ -460,6 +463,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
   const latest = useRef({ schedule, parcels, choose, isSheetMode, openSheet, tabbed, setView });
   latest.current = { schedule, parcels, choose, isSheetMode, openSheet, tabbed, setView };
   const actions = useMemo<ConsoleActions>(() => ({
+    showTourView: setView,
     selectParcel: id => { if (latest.current.parcels.some(p => p.id === id)) latest.current.choose(id); },
     scheduleInspection: id => latest.current.schedule(id),
     setLayer: (layer, visible) => setLayers(current => ({ ...current, [layerKey[layer]]: visible })),
@@ -477,8 +481,16 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
     },
   }), []);
 
-  return <section ref={rootRef} className={`parcel-console${docked ? ' is-docked' : ''}`} aria-labelledby="consola-titulo" data-mode={mode} data-view={tabbed ? view : undefined}>
+  return <section ref={rootRef} className={`parcel-console${docked ? ' is-docked' : ''}`} aria-labelledby="consola-titulo" data-ready={settled || undefined} data-mode={mode} data-view={tabbed ? view : undefined}>
     {/* Testigo de 1 px: cuando sale por arriba bajo la barra de marca, la cabecera móvil ya está pegada (data-stuck). */}
+    {arrival.length > 0 && <aside className="fr-toast" key={arrival[0].reportedAt} aria-label="Reportes recibidos">
+      <button type="button" aria-label="Cerrar aviso" onClick={() => setArrival([])}>×</button>
+      {arrival.map(p => <div key={p.id} role="status">
+        <strong>{p.reporter?.name ?? 'Reporte del agricultor'}</strong>
+        <div>{p.name} · {priorityLabel[p.priority]}</div>
+        {p.reporter && <small>ID {p.reporter.id}</small>}
+      </div>)}
+    </aside>}
     <span ref={headSentinelRef} className="pc-head-sentinel" aria-hidden="true" />
     <header ref={headRef} className="pc-head">
       <div className="pc-head__eyebrow">
@@ -568,8 +580,8 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
           })}
         </div>
         <span className="pc-anchor pc-anchor--map" data-anchor="map" data-assistant-anchor="map" data-anchor-side="right" aria-hidden="true" />
-        <FieldMap parcels={parcels} selectedId={selectedId} linkedId={linkedId} scheduledIds={scheduledIds} freshId={freshId} layers={layers}
-          labelledBy={ids.map} describedBy={ids.help} onSelect={choose} onLink={setLinkedId} />
+        {(!tabbed || view === 'map' || mapReady) && <FieldMap parcels={parcels} selectedId={selectedId} linkedId={linkedId} scheduledIds={scheduledIds} freshId={freshId} layers={layers}
+          labelledBy={ids.map} describedBy={ids.help} onSelect={choose} onLink={setLinkedId} />}
         <ul className="pc-legend" aria-label="Leyenda del plano">
           <li><span className="pc-legend__swatch pc-legend__swatch--alta" aria-hidden="true" />Prioridad alta · borde continuo</li>
           <li><span className="pc-legend__swatch pc-legend__swatch--media" aria-hidden="true" />Media · discontinuo</li>
@@ -640,6 +652,7 @@ export default function ParcelConsole({ mode, apiBaseUrl }: ParcelConsoleProps) 
 
             {selected.reportedAt ? <p className="pc-field-report">
               <span className="pc-field-report__label">Reporte del agricultor · {formatTime(selected.reportedAt)}</span>
+              {selected.reporter && <span className="fr-worker">{selected.reporter.name}<small>ID {selected.reporter.id}</small></span>}
               {selected.details ? <span className="pc-field-report__text">{describeDetails(selected.details)}</span> : null}
             </p> : null}
 

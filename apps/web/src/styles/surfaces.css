@@ -11,8 +11,8 @@
   Todas mantienen el texto en AA: las capas son tonales y de baja opacidad sobre el color base.
 */
 :root {
-  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .11 0 0 0 0 .14 0 0 0 0 .12 0 0 0 1.6 -.72'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
-  --grain-light: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .96 0 0 0 0 .94 0 0 0 0 .89 0 0 0 1.6 -.74'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.4'/%3E%3C/svg%3E");
+  --grain: url("/textures/grano.png");
+  --grain-light: url("/textures/grano-claro.png");
   --contours: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='620' viewBox='0 0 900 620' fill='none' stroke='%231d2a24' stroke-opacity='.075' stroke-width='1'%3E%3Cpath d='M-20 120C120 60 230 150 360 110S600 20 720 70 880 160 940 120'/%3E%3Cpath d='M-20 168C130 108 240 196 370 158S606 72 724 118 884 206 940 170'/%3E%3Cpath d='M-20 220C140 160 250 246 380 210S612 126 728 170 888 256 940 222'/%3E%3Cpath d='M-20 330C110 300 220 380 350 350S590 270 700 300 870 390 940 360'/%3E%3Cpath d='M-20 384C120 352 232 432 362 404S598 326 710 354 876 442 940 414'/%3E%3Cpath d='M-20 500C150 470 260 540 400 520S640 450 760 480 890 540 940 520'/%3E%3Cpath d='M-20 556C160 524 270 596 410 576S648 506 766 536 894 596 940 576'/%3E%3C/svg%3E");
   --furrows: repeating-linear-gradient(104deg, rgb(var(--rgb-ink) / .035) 0 2px, transparent 2px 22px);
   --furrows-light: repeating-linear-gradient(104deg, rgb(var(--rgb-paper) / .045) 0 1px, transparent 1px 18px);

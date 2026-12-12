@@ -2,8 +2,8 @@ import { expect as baseExpect, test, type Page } from '@playwright/test';
 
 // La guía de bienvenida se prueba en surco-welcome.spec.ts; aquí se da por vista para no tapar la consola.
 test.beforeEach(async ({ page, isMobile }) => {
-  // En pantalla pequeña no hay portada ni intro (Requirement 16.6): lo cubre mobile-landing.spec.ts.
-  test.skip(isMobile, 'La portada, la intro y el cierre no existen por debajo de 48rem.');
+  // En pantalla pequeña no hay portada (Requirement 16.6): lo cubre mobile-landing.spec.ts.
+  test.skip(isMobile, 'La portada y el cierre no existen por debajo de 48rem.');
   await page.addInitScript(() => { try { localStorage.setItem('rastragua.surco.tour', 'done'); } catch { /* sin almacenamiento */ } });
 });
 
@@ -21,7 +21,15 @@ const opacities = (page: Page, selector: string) =>
 async function scrollToEnd(page: Page) {
   await page.locator('body').press('End');
   await expect(page.locator('.footer__legal')).toBeInViewport();
-  await page.waitForTimeout(400);
+  // Esperar el estado final real, incluso si End inicia un desplazamiento suave.
+  if (await page.locator('html.can-reveal').count()) {
+    await expect(page.locator('.footer')).toHaveClass(/is-in/);
+  }
+  await page.locator('.footer').evaluate(async footer => {
+    await Promise.all(footer.getAnimations({ subtree: true })
+      .filter(a => a.effect?.getTiming().iterations !== Infinity)
+      .map(a => a.finished.catch(() => undefined)));
+  });
 }
 
 test.describe('intro de apertura', () => {
@@ -29,7 +37,7 @@ test.describe('intro de apertura', () => {
     await page.goto('/', { waitUntil: 'commit' });
     await expect(page.locator('html')).toHaveClass(/has-intro/);
     await expect(page.locator('#intro')).toBeVisible();
-    // Se retira sola: como mucho a los 2 s.
+    // La salida termina después del dibujo y del fundido.
     await expect(page.locator('#intro')).toHaveCount(0, { timeout: 3_000 });
 
     await page.goto('/');
@@ -114,4 +122,33 @@ test.describe('cierre animado', () => {
     await expect(page.locator('.stamps')).toHaveAttribute('aria-hidden', 'true');
     await expect(page.locator('.giant')).toHaveAttribute('aria-hidden', 'true');
   });
+});
+
+test('cada elemento del cuaderno entra una vez al llegar y conserva su sitio al volver', async ({ page }) => {
+  await page.goto('/');
+  await page.mouse.click(20, 20);
+  const items = page.locator('.notebook [data-reveal]');
+  const last = items.last();
+  await last.evaluate(el => el.addEventListener('animationstart', event => {
+    if (event.target === el) el.dataset.starts = String(Number(el.dataset.starts ?? 0) + 1);
+  }));
+  await expect(last).not.toHaveClass(/is-in/);
+  const stops = ['.notebook__head', '.route__stop--1', '.route__stop--2', '.route__stop--3', '.route__stop--3 .route__link'];
+  const scroll = (selector: string) => page.locator(selector).evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+  for (const selector of stops) {
+    await scroll(selector);
+    await expect(page.locator(selector + ':is([data-reveal]), ' + selector + ' [data-reveal]').first()).toHaveClass(/is-in/);
+  }
+  await expect(page.locator('.notebook [data-reveal]:not(.is-in)')).toHaveCount(0);
+  const names = await items.evaluateAll(async elements => {
+    const animations = elements.flatMap(el => el.getAnimations());
+    await Promise.all(animations.map(a => a.finished));
+    return elements.map(el => getComputedStyle(el).animationName);
+  });
+  expect(names).not.toContain('none');
+  expect(new Set(names).size).toBe(names.length);
+  await scroll('.hero');
+  await scroll('.notebook__head');
+  await expect(last).toHaveAttribute('data-starts', '1');
+  expect(await items.evaluateAll(els => els.every(el => getComputedStyle(el).opacity === '1' && !el.getAnimations().some(a => a.playState === 'running')))).toBe(true);
 });

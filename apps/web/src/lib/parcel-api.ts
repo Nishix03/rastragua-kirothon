@@ -72,9 +72,18 @@ export function createLiveApi(baseUrl: string, fetcher: typeof fetch = fetch): P
   const path = (id: string) => `/sessions/${encodeURIComponent(id)}/inspections`;
   return {
     getScenario: id => request(id ? `/sessions/${encodeURIComponent(id)}/scenario` : '/scenario', isScenario),
-    submitReport: (id, parcelId, input) => request(
-      `/sessions/${encodeURIComponent(id)}/reports/${encodeURIComponent(parcelId)}`, isFieldReport, 'PUT',
-      input.details ? { ...input.observations, details: input.details } : { ...input.observations }),
+    submitReport: async (id, parcelId, input) => {
+      const url = `/sessions/${encodeURIComponent(id)}/reports/${encodeURIComponent(parcelId)}`;
+      const payload = { ...input.observations, details: input.details };
+      try {
+        return await request(url, isFieldReport, 'PUT', { ...payload, reporter: input.reporter });
+      } catch (error) {
+        // Durante el despliegue escalonado la API v1 anterior rechaza la clave nueva.
+        // Solo se reintenta ante un rechazo explícito, nunca tras un fallo de red.
+        if (!input.reporter || !(error instanceof ApiError) || error.status !== 400 || error.code !== 'INVALID_REPORT') throw error;
+        return request(url, isFieldReport, 'PUT', payload);
+      }
+    },
     getInspections: async id => {
       const result = await request(path(id), (v): v is { inspections: Inspection[] } => record(v) && Array.isArray(v.inspections) && v.inspections.every(isInspection));
       return { ...result, data: result.data.inspections };
@@ -133,6 +142,7 @@ export function createFixtureApi(storage: Storage = window.localStorage, now: ()
         const r = reports.get(p.id);
         if (!r) return p;
         const parcel: Parcel = { ...p, observations: { ...r.observations }, priority: r.priority, reasons: [...r.reasons], reportedAt: r.reportedAt };
+        if (r.reporter) parcel.reporter = { ...r.reporter };
         if (r.details) parcel.details = { ...r.details };
         return parcel;
       });
@@ -142,6 +152,7 @@ export function createFixtureApi(storage: Storage = window.localStorage, now: ()
     submitReport: async (id, parcelId, input) => {
       if (!scenario.parcels.some(p => p.id === parcelId)) throw new ApiError('PARCEL_NOT_FOUND', 'Parcela desconocida. Recarga el escenario y vuelve a intentar.', 404);
       const report: FieldReport = { parcelId, observations: { ...input.observations }, reportedAt: new Date(now()).toISOString(), ...fixtureRule(input.observations) };
+      if (input.reporter) report.reporter = { ...input.reporter };
       if (input.details) report.details = { ...input.details };
       const reports = readReports(id).filter(r => r.parcelId !== parcelId);
       try { storage.setItem(reportsKey(id), JSON.stringify([...reports, report])); }

@@ -203,3 +203,14 @@ describe('sugerencias contextuales', () => {
     expect(after).toContain('¿Cuántas inspecciones llevo?');
   });
 });
+
+it('propone únicamente las parcelas reportadas que siguen pendientes', () => {
+  const prompt = 'Programa todas las parcelas reportadas';
+  expect(respond(prompt, snap()).procedure).toBeUndefined();
+  const current = snap({
+    parcels: parcels.map(p => p.id === 'p01' ? p : { ...p, reportedAt: '2026-12-12T01:00:00Z' }),
+    scheduledIds: ['p02'],
+  });
+  expect(suggestionsFor(current)).toContain(prompt);
+  expect(respond(prompt, current).procedure).toEqual({ kind: 'schedule', parcelIds: ['p03'], batch: true });
+});

@@ -290,3 +290,17 @@
   .pc-key-help {display:none}
   .console .pc-map__help { font-size:.87rem; }
 }
+
+/* Las columnas del pluviómetro se levantan en orden sin mover el botón. */
+@media (prefers-reduced-motion: no-preference) {
+  html:where(:not(.intro-active)) #consola.is-in .rain-spark i {
+    transform-origin: bottom;
+    animation: rain-gauge .52s var(--rn-ease) backwards;
+  }
+  #consola.is-in .rain-spark i:nth-child(2) { animation-delay: 45ms; }
+  #consola.is-in .rain-spark i:nth-child(3) { animation-delay: 90ms; }
+  #consola.is-in .rain-spark i:nth-child(4) { animation-delay: 135ms; }
+  #consola.is-in .rain-spark i:nth-child(5) { animation-delay: 180ms; }
+  #consola.is-in .rain-spark i:nth-child(6) { animation-delay: 225ms; }
+}
+@keyframes rain-gauge { from { transform: scaleY(.1); } }

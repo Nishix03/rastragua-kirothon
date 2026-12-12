@@ -26,7 +26,7 @@
   --pc-sans: var(--font-sans, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
   --pc-ease: var(--ease-out-expo, cubic-bezier(.16, 1, .3, 1));
   --pc-ease-back: cubic-bezier(.34, 1.56, .64, 1);
-  --pc-grain: var(--grain, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .33 0 0 0 0 .25 0 0 0 0 .15 0 0 0 .5 -.16'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E"));
+  --pc-grain: var(--grain, url("/textures/grano-consola.png"));
   --pc-pad: clamp(1rem, 3.2cqi, 2.25rem);
   --pc-actionbar-h: 0px;
   /* Margen superior seguro bajo la barra de marca de la página. */
@@ -56,7 +56,6 @@
 .parcel-console {
   margin-left: calc(max(0px, (100% - 88rem) / 2) - var(--pc-dock-pull, 0px));
   margin-right: calc(max(0px, (100% - 88rem) / 2) + var(--pc-dock-push, 0px));
-  transition: margin .36s var(--ease-out-expo, cubic-bezier(.16, 1, .3, 1));
   max-width: 88rem;
 }
 
@@ -460,7 +459,7 @@
   border: 1px solid rgb(var(--rgb-earth-dark) / .2);
   background: rgb(var(--rgb-card) / .72);
   box-shadow: 0 1px 0 rgb(var(--rgb-sheen) / .8) inset, 0 1px 2px rgb(var(--rgb-shade) / .06);
-  transition: transform .35s var(--pc-ease), box-shadow .35s var(--pc-ease), border-color .2s, background-color .2s;
+  transition: transform .35s var(--pc-ease);
   scroll-margin-bottom: 7rem;
 }
 
@@ -790,7 +789,7 @@
 .pc-sig-water,
 .pc-sig-rain,
 .pc-outlet__dam {
-  transition: opacity .35s var(--pc-ease), filter .35s;
+  transition: opacity .35s var(--pc-ease);
 }
 
 .pc-field.is-off-standingWater .pc-sig-water,
@@ -1042,7 +1041,6 @@
   fill: none;
   stroke-linejoin: round;
   stroke-linecap: round;
-  transition: stroke-width .25s;
 }
 
 .pc-plot--alta .pc-plot__edge {
@@ -1567,8 +1565,8 @@
   transform: rotate(-12deg);
   mix-blend-mode: multiply;
   filter: drop-shadow(0 1px 0 rgb(var(--rgb-sheen) / .4));
-  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.4 0 0 0 2.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
-  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='m'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3.4 0 0 0 2.9'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23m)'/%3E%3C/svg%3E");
+  -webkit-mask-image: url("/textures/sello.png");
+  mask-image: url("/textures/sello.png");
 }
 
 .pc-stamp__svg {
@@ -1949,7 +1947,6 @@
     grid-template-rows: auto 1fr;
     column-gap: clamp(1rem, 2.6cqi, 1.75rem);
     row-gap: 1.75rem;
-    transition: grid-template-columns .36s var(--pc-ease), column-gap .36s var(--pc-ease);
   }
 
   .pc-side {
@@ -2123,13 +2120,11 @@
   0% {
     transform: translate(-40px, -70px) rotate(8deg) scale(2.6);
     opacity: 0;
-    filter: blur(3px) drop-shadow(0 30px 24px rgb(var(--rgb-shadow) / .35));
   }
 
   55% {
     transform: translate(0, 0) rotate(-14deg) scale(.9);
     opacity: 1;
-    filter: blur(0) drop-shadow(0 0 0 transparent);
   }
 
   72% {
@@ -2383,8 +2378,6 @@
     padding: 0 var(--pc-pad) max(.75rem, env(safe-area-inset-bottom));
     background-color: var(--tone-tray);
     background-image: var(--pc-grain), linear-gradient(180deg, var(--tone-paper-hi), var(--tone-tray-lo));
-    -webkit-backdrop-filter: blur(6px);
-    backdrop-filter: blur(6px);
     border-top: 1.5px solid rgb(var(--rgb-earth-dark) / .35);
     border-radius: 18px 18px 0 0;
     box-shadow: 0 -14px 30px -18px rgb(var(--rgb-shade) / .5);
@@ -3706,5 +3699,43 @@
   .pc-views__thumb,
   .pc-views__tab {
     transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-title { animation: pc-title-in .62s var(--pc-ease); }
+  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-head__count-pin { animation: pc-pin-greet .6s var(--pc-ease-back) .22s backwards; }
+  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-report-fold { animation: pc-lift .56s var(--pc-ease) backwards; }
+  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-panel--map { animation: pc-unfold .72s var(--pc-ease) .08s backwards; }
+  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-list > li { animation: pc-line .54s var(--pc-ease) .14s backwards; }
+  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-list > li:nth-child(2) { animation-name: pc-middle; animation-delay: .22s; }
+  html:not(.intro-active) #consola.is-in .parcel-console[data-ready] .pc-list > li:nth-child(3) { animation-name: pc-last; animation-delay: .3s; }
+}
+/* El texto de prioridad conserva su contraste incluso a mitad de la entrada. */
+@keyframes pc-title-in { from { transform: translateY(-.42rem); } }
+@keyframes pc-pin-greet { from { transform: translateY(-.5rem) rotate(14deg); opacity: 0; } }
+@keyframes pc-middle { from { transform: translateX(.7rem); } }
+@keyframes pc-last { from { transform: translateY(.9rem); } }
+@keyframes pc-line {
+  from { transform: translateX(-1rem); }
+  70% { transform: translateX(.12rem); }
+}
+@keyframes pc-unfold { from { transform: translateY(.8rem); } }
+@keyframes pc-lift { from { transform: translateY(1.2rem); } }
+
+/* Al saltar al pie con Fin, reserva la altura de la cola, el plano y la ficha
+   mientras se resuelve el escenario. El contenido real recupera su alto natural. */
+@media (scripting: enabled) and (min-width: 48rem) {
+  .parcel-console:not([data-ready]) { min-height: 148rem; }
+}
+@media (scripting: enabled) and (min-width: 70rem) {
+  .parcel-console:not([data-ready]) { min-height: 96rem; }
+}
+
+@media (max-width: 47.99rem) {
+  /* La guía necesita todo el alto del plano entre las dos barras. */
+  body:has(> .tour-overlay) .parcel-console[data-view="map"] .pc-head {
+    position: relative;
+    top: auto;
   }
 }

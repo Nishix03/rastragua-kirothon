@@ -21,7 +21,7 @@ import VoiceOrb from './VoiceOrb';
 import './orb.css';
 import { useLiveVoice } from './live-voice';
 import { useSurcoMicrophone, useSurcoPlayback } from './surco-voice';
-import { VOICE_HIDDEN, SurcoCitations, SurcoNotice, useVoiceDock } from './voice-dock';
+import { VOICE_HIDDEN, SurcoCitations, SurcoNotice, loadVoicePanel, useVoiceDock } from './voice-dock';
 import { describeSurcoError, type SurcoFailure } from './voice-errors';
 import { BAR_SLOT, COMPACT_QUERY, HEADER_SLOT, useAssistantSlots, useTuckOnScroll } from './slots';
 import './AssistantDock.css';
@@ -248,13 +248,13 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     io.observe(host);
     let frame = 0;
     const onChange = () => {
-      if (visible && !frame) frame = requestAnimationFrame(() => { frame = 0; readBar(); });
+      if (visible && !frame) frame = window.setTimeout(() => { frame = 0; readBar(); }, 70);
     };
     window.addEventListener('resize', onChange);
     window.addEventListener('scroll', onChange, { passive: true });
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onChange) : null;
     ro?.observe(host);
-    return () => { io.disconnect(); ro?.disconnect(); window.removeEventListener('resize', onChange); window.removeEventListener('scroll', onChange); cancelAnimationFrame(frame); };
+    return () => { io.disconnect(); ro?.disconnect(); window.removeEventListener('resize', onChange); window.removeEventListener('scroll', onChange); clearTimeout(frame); };
   }, [mounted]);
 
   // La consola puede reservar sitio para el dock leyendo este atributo (propuesta aditiva; no toca su DOM).
@@ -336,16 +336,16 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     const pr = panel.getBoundingClientRect();
     const cx = from.left + from.width / 2 - pr.left;
     const cy = from.top + from.height / 2 - pr.top;
-    const r1 = Math.hypot(Math.max(cx, pr.width - cx), Math.max(cy, pr.height - cy));
+    const origin = `${cx}px ${cy}px`;
     const anim = panel.animate([
-      { clipPath: `circle(${r1}px at ${cx}px ${cy}px)`, opacity: 1 },
-      { clipPath: `circle(${from.width / 2}px at ${cx}px ${cy}px)`, opacity: .5 },
+      { transformOrigin: origin, transform: 'none', opacity: 1 },
+      { transformOrigin: origin, transform: 'scale(.65)', opacity: 0 },
     ], { duration: 300, easing: 'cubic-bezier(.65, 0, .35, 1)', fill: 'forwards' });
     anim.onfinish = finishClose;
     anim.oncancel = finishClose;
   }, [open, reduced, compact, finishClose, cancelCapture, stopPlayback, stopLive]);
 
-  // El pin se expande en el panel: recorte circular desde el lanzador y FLIP del avatar hasta la cabecera.
+  // El pin se expande en el panel: escala desde el lanzador y FLIP del avatar hasta la cabecera.
   useLayoutEffect(() => {
     if (!open || !animateOpen.current) return;
     animateOpen.current = false;
@@ -364,18 +364,18 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
     }
     if (!reduced && canAnimate(panel) && from && from.width > 0) {
       const pr = panel.getBoundingClientRect();
+      const avatar = panel.querySelector('.sv-head .sv-avatar');
+      const ar = avatar?.getBoundingClientRect();
       const cx = from.left + from.width / 2 - pr.left;
       const cy = from.top + from.height / 2 - pr.top;
-      const r1 = Math.hypot(Math.max(cx, pr.width - cx), Math.max(cy, pr.height - cy));
+      const origin = `${cx}px ${cy}px`;
       panel.animate([
-        { clipPath: `circle(${from.width / 2}px at ${cx}px ${cy}px)` },
-        { clipPath: `circle(${r1}px at ${cx}px ${cy}px)` },
+        { transformOrigin: origin, transform: 'scale(.65)', opacity: 0 },
+        { transformOrigin: origin, transform: 'none', opacity: 1 },
       ], { duration: 440, easing: EASE_OUT_EXPO });
       const inner = panel.querySelector('.sv-panel__inner');
       if (canAnimate(inner)) inner.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 140, easing: EASE_OUT_EXPO, fill: 'backwards' });
-      const avatar = panel.querySelector('.sv-head .sv-avatar');
-      if (canAnimate(avatar)) {
-        const ar = avatar.getBoundingClientRect();
+      if (ar && canAnimate(avatar)) {
         const dx = from.left + from.width / 2 - (ar.left + ar.width / 2);
         const dy = from.top + from.height / 2 - (ar.top + ar.height / 2);
         const sc = from.width / Math.max(ar.width, 1);
@@ -488,6 +488,10 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   }, [mounted, consoleSeen, open, tour, hasParcels, startTour]);
 
   const tourStep = tour !== null ? TOUR_STEPS[tour] : null;
+
+  useLayoutEffect(() => {
+    if (tourStep?.target) actionsRef.current.showTourView?.(tourStep.target === 'map' ? 'map' : 'queue');
+  }, [tourStep]);
 
   // El paso de la ficha elige antes la primera parcela de la cola, por la acción pública de la consola.
   // TourGuide lleva la región a la vista, mueve el hueco y dibuja el haz de Surco hasta ella.
@@ -857,7 +861,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
   function applySuggestedAction(reply: ReturnType<typeof respond>, answer?: SurcoChatAnswer) {
     const id = answer?.suggestedAction?.parcelId;
     const s = snapRef.current;
-    if (reply.procedure || !id || !s?.parcels.some(p => p.id === id) || s.scheduledIds.includes(id)) return;
+    if (reply.intent === 'schedule-batch' || reply.procedure || !id || !s?.parcels.some(p => p.id === id) || s.scheduledIds.includes(id)) return;
     reply.procedure = { kind: 'schedule', parcelIds: [id], batch: false };
   }
   function noteAnswer(answerId: string, question: string, answer: SurcoChatAnswer | undefined, failure: SurcoFailure | null) {
@@ -1256,7 +1260,7 @@ export default function AssistantDock({ snapshot, actions, apiBaseUrl, openOnMou
             onWrite={() => { microphone.clearNote(); inputRef.current?.focus(); }} onClose={microphone.clearNote} />
             : chatIssue ? <SurcoNotice failure={chatIssue.failure} onRetry={chatIssue.failure.retry ? () => void ask(chatIssue.question) : undefined}
               onClose={() => setChatIssue(null)} /> : null}
-          <button type="button" className="sv-btn sv-btn--ghost sv-btn--small sv-talk" disabled={composing} onClick={voiceDock.start}>
+          <button type="button" className="sv-btn sv-btn--ghost sv-btn--small sv-talk" disabled={composing} onPointerEnter={loadVoicePanel} onFocus={loadVoicePanel} onClick={voiceDock.start}>
             <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="M3 10h1M6 7v6M9 4.5v11M12 7v6M15 8.5v3" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
             Hablar con {ASSISTANT_NAME}
           </button>

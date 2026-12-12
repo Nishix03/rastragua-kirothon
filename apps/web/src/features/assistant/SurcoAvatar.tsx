@@ -69,6 +69,17 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
   const rootRef = useRef<HTMLSpanElement>(null);
   const bodyRef = useRef<HTMLSpanElement>(null);
   const prevMood = useRef(mood);
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    let inView = true;
+    const sync = () => setVisible(inView && !document.hidden);
+    const observer = new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; sync(); });
+    observer.observe(el);
+    document.addEventListener('visibilitychange', sync);
+    return () => { observer.disconnect(); document.removeEventListener('visibilitychange', sync); };
+  }, []);
 
   useEffect(() => {
     const sync = () => setStatus(assetsStatus);
@@ -106,7 +117,7 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
 
   // Parpadeo por fundido cruzado cada 3-6 s, solo en reposo.
   useEffect(() => {
-    if (!blink || reduced || mood !== 'idle' || status !== 'ok') return;
+    if (!visible || !blink || reduced || mood !== 'idle' || status !== 'ok') return;
     let timer = 0; let off = 0;
     const schedule = () => {
       timer = window.setTimeout(() => {
@@ -117,18 +128,18 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
     };
     schedule();
     return () => { window.clearTimeout(timer); window.clearTimeout(off); setBlinking(false); };
-  }, [blink, reduced, mood, status]);
+  }, [visible, blink, reduced, mood, status]);
 
   // Parallax con el puntero: rotación de pocos grados y brillo especular desplazado.
   useEffect(() => {
     const root = rootRef.current;
-    if (!interactive || reduced || !root || typeof window === 'undefined' || !window.matchMedia?.('(pointer: fine)').matches) return;
+    if (!visible || !interactive || reduced || !root || typeof window === 'undefined' || !window.matchMedia?.('(pointer: fine)').matches) return;
     let frame = 0;
     const onMove = (e: PointerEvent) => {
       cancelAnimationFrame(frame);
+      const r = root.getBoundingClientRect();
+      if (!r.width) return;
       frame = requestAnimationFrame(() => {
-        const r = root.getBoundingClientRect();
-        if (!r.width) return;
         const nx = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / (r.width * 3)));
         const ny = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / (r.height * 3)));
         root.style.setProperty('--sv-rx', `${(-ny * 6).toFixed(2)}deg`);
@@ -139,14 +150,14 @@ export function SurcoAvatar({ mood = 'idle', size = 40, className = '', interact
     };
     window.addEventListener('pointermove', onMove, { passive: true });
     return () => { window.removeEventListener('pointermove', onMove); cancelAnimationFrame(frame); };
-  }, [interactive, reduced]);
+  }, [visible, interactive, reduced]);
 
   const useImages = status !== 'missing';
   const shown: AssetKey = mood === 'idle' && blinking ? 'blink' : mood;
   const keys = (Object.keys(AVATAR_ASSETS) as AssetKey[]).filter(k => loaded.has(k));
 
   return <span ref={rootRef}
-    className={`sv-avatar sv-avatar--${mood}${status === 'ok' ? ' has-art' : ''}${interactive ? ' is-interactive' : ''} ${className}`}
+    className={`sv-avatar ${visible ? '' : 'motion-off'} sv-avatar--${mood}${status === 'ok' ? ' has-art' : ''}${interactive ? ' is-interactive' : ''} ${className}`}
     style={{ '--sv-size': `${size}px` } as CSSProperties} aria-hidden="true">
     <span ref={bodyRef} className="sv-avatar__body-wrap">
       <span className="sv-avatar__float">

@@ -135,8 +135,9 @@
 /* Abierta la hoja, el botón sigue en su hueco (la hoja lo cubre; en la franja vuelve a verse). */
 .sv-root .sv-launcher--bar.is-open { opacity: 1; transform: none; visibility: visible; pointer-events: auto; }
 /* Desplazándose hacia abajo se recoge; vuelve al subir o al detenerse. El hueco conserva su sitio. */
-.sv-root .sv-launcher--bar.is-tucked { opacity: 0; transform: translateY(10px) scale(.7); visibility: hidden; pointer-events: none;
+.sv-root .sv-launcher--bar.is-tucked { opacity: 0; transform: translateY(10px); visibility: hidden; pointer-events: none;
   transition: opacity .16s, transform .22s var(--sv-ease), visibility 0s .22s; }
+.sv-root .sv-launcher--bar.is-tucked > span { transform: scale(.7); transition: transform .22s var(--sv-ease); }
 .sv-root .sv-launcher--bar.is-dropping .sv-barbtn__art > * { animation: sv-bar-pop .9s var(--sv-spring) both; }
 @keyframes sv-bar-pop { 0% { transform: translateY(46px); } 60% { transform: translateY(-3px); } 100% { transform: none; } }
 

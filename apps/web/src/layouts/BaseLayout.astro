@@ -23,39 +23,24 @@ const { title, description, shareTitle = title } = Astro.props;
 const siteUrl = Astro.site?.href ?? (import.meta.env.PUBLIC_SITE_URL as string | undefined) ?? '';
 const absolute = (path: string) => (siteUrl ? new URL(path, siteUrl).href : path);
 const canonical = siteUrl ? new URL(Astro.url.pathname, siteUrl).href : undefined;
-/*
-  Intro de apertura: la capa de tinta se abre en círculo desde la cabeza del pin.
-  clip-path circle() solo recorta hacia dentro, así que el «agujero» es un polígono evenodd: el rectángulo de la capa
-  y un círculo de N lados con centro en el pin. Los dos fotogramas tienen los mismos vértices, así que se interpolan.
-  Símbolo de 120 px centrado: la cabeza del pin está en (46, 41.7) de la retícula de 64 → (+26.25 px, +18.19 px).
-*/
-const HOLE_SIDES = 24;
-const hole = (r: string) => {
-  const pts = ['0 0', '100% 0', '100% 100%', '0 100%', '0 0'];
-  for (let k = 0; k <= HOLE_SIDES; k++) {
-    const a = (k / HOLE_SIDES) * Math.PI * 2;
-    pts.push(`calc(50% + 26.25px + ${Math.cos(a).toFixed(4)} * ${r}) calc(50% + 18.19px + ${Math.sin(a).toFixed(4)} * ${r})`);
-  }
-  return `polygon(evenodd, ${pts.join(',')})`;
-};
 const introCss = `
 .intro{display:none}
-.has-intro{--intro-delay:.48s}
-.has-intro .intro{display:block;position:fixed;inset:0;z-index:100;contain:strict}
-.intro__ink,.intro__water{position:absolute;inset:0;animation:intro-open .42s cubic-bezier(.65,0,.35,1) .38s both}
-.intro__water{background:radial-gradient(circle at calc(50% + 26px) calc(50% + 18px),var(--intro-water-hi) 0,var(--intro-water) 9vmax,var(--intro-water-deep) 40vmax);animation-delay:.42s}
+.has-intro{--intro-delay:1.45s}
+.has-intro .intro{display:block;position:fixed;inset:0;z-index:1100;contain:strict}
+.intro__ink,.intro__water{position:absolute;inset:0;pointer-events:none}
+.intro__water{background:radial-gradient(circle at calc(50% + 26px) calc(50% + 18px),var(--intro-water-hi) 0,var(--intro-water) 9vmax,var(--intro-water-deep) 40vmax);opacity:.95}
 .intro__ink{background:radial-gradient(70% 60% at 50% 45%,var(--intro-ink) 0,var(--intro-ink-deep) 70%)}
-.intro__sign{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;animation:intro-sign .42s cubic-bezier(.65,0,.35,1) .38s both}
+.intro__sign{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;transform-origin:72% 65%}
 .intro svg{position:absolute;inset:0;width:120px;height:120px;overflow:visible}
 .intro .brand-mark path{fill:none;stroke:var(--intro-line);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1}
-.intro .brand-mark [data-part=parcela]{animation:intro-draw .34s cubic-bezier(.25,.46,.45,.94) both}
-.intro .brand-mark [data-part^=surco]{animation:intro-draw .2s ease-out both}
-.intro .brand-mark [data-part=surco-1]{animation-delay:.2s}.intro .brand-mark [data-part=surco-2]{animation-delay:.27s}.intro .brand-mark [data-part=surco-3]{animation-delay:.34s}
-.intro .brand-mark [data-part=pin]{stroke-dasharray:none;fill:var(--intro-water);animation:intro-pin .3s .44s both,intro-fill .16s ease-out .62s both}
-.intro .brand-mark [data-part=pin-punto]{stroke:none;stroke-dasharray:none;fill:var(--intro-line);transform-box:fill-box;transform-origin:center;animation:intro-dot .12s ease-out .66s both}
-.intro ellipse{fill:none;stroke:var(--intro-ring);stroke-width:.8;transform-box:fill-box;transform-origin:center;opacity:0;animation:intro-ring .5s cubic-bezier(.16,1,.3,1) .6s}
-.intro ellipse+ellipse{animation-delay:.68s}
-.intro__word{position:absolute;left:50%;top:136px;translate:-50% 0;font:700 .8125rem/1 'Fraunces','Fraunces Fallback',Georgia,serif;letter-spacing:.42em;text-transform:uppercase;color:var(--intro-word);white-space:nowrap;animation:intro-word .5s cubic-bezier(.16,1,.3,1) .22s both}
+.intro .brand-mark [data-part=parcela]{animation:intro-draw .62s cubic-bezier(.25,.46,.45,.94) both}
+.intro .brand-mark [data-part^=surco]{animation:intro-draw .35s ease-out both}
+.intro .brand-mark [data-part=surco-1]{animation-delay:.36s}.intro .brand-mark [data-part=surco-2]{animation-delay:.48s}.intro .brand-mark [data-part=surco-3]{animation-delay:.6s}
+.intro .brand-mark [data-part=pin]{stroke-dasharray:none;fill:var(--intro-water);animation:intro-pin .46s .72s both,intro-fill .16s ease-out .98s both}
+.intro .brand-mark [data-part=pin-punto]{stroke:none;stroke-dasharray:none;fill:var(--intro-line);transform-box:fill-box;transform-origin:center;animation:intro-dot .12s ease-out 1.04s both}
+.intro ellipse{fill:none;stroke:var(--intro-ring);stroke-width:.8;transform-box:fill-box;transform-origin:center;opacity:0;animation:intro-ring .5s cubic-bezier(.16,1,.3,1) 1s}
+.intro ellipse+ellipse{animation-delay:1.12s}
+.intro__word{position:absolute;left:50%;top:136px;translate:-50% 0;font:700 .8125rem/1 'Fraunces','Fraunces Fallback',Georgia,serif;letter-spacing:.42em;text-transform:uppercase;color:var(--intro-word);white-space:nowrap;animation:intro-word .5s cubic-bezier(.16,1,.3,1) .48s both}
 @keyframes intro-draw{from{stroke-dashoffset:1;opacity:0}2%{opacity:1}to{stroke-dashoffset:0}}
 @keyframes intro-pin{0%{opacity:0;transform:translateY(-22px);animation-timing-function:cubic-bezier(.32,0,.72,1)}62%{opacity:1;transform:translateY(0);animation-timing-function:ease-out}82%{transform:translateY(-2.6px);animation-timing-function:ease-in}100%{opacity:1;transform:none}}
 @keyframes intro-fill{from{fill:transparent}}
@@ -63,7 +48,13 @@ const introCss = `
 @keyframes intro-ring{0%{opacity:.9;transform:scale(.4)}100%{opacity:0;transform:scale(3.2)}}
 @keyframes intro-word{from{opacity:0;translate:-50% .5rem}}
 @keyframes intro-sign{to{opacity:0;transform:scale(1.12)}}
-@keyframes intro-open{from{clip-path:${hole('0vmax')}}to{clip-path:${hole('120vmax')}}}
+.intro.is-leaving{pointer-events:none;animation:intro-open .5s ease-in-out both}
+.intro.is-leaving .intro__sign{animation:intro-sign .38s ease-in both}
+@keyframes intro-open{to{opacity:0}}
+@media(max-width:47.999rem){
+.intro__word::after{content:"";display:block;margin:1.2rem auto 0;width:64%;height:2px;border-radius:2px;background:var(--intro-ring);animation:intro-load 1.25s ease-in-out 1s infinite both}
+@keyframes intro-load{0%,100%{opacity:.35;transform:scaleX(.18)}50%{opacity:1;transform:scaleX(1)}}
+}
 `.replace(/\n/g, '');
 // Configuración: engranaje (Lucide «settings», licencia ISC) y opciones de tema (Requirement 12.1).
 const gearPath =
@@ -93,10 +84,9 @@ const og = {
     -->
     <script is:inline>try{(function(){var d=document.documentElement,q=matchMedia('(prefers-color-scheme: dark)');function p(){var v;try{v=localStorage.getItem('rastragua.theme')}catch(e){}return v==='light'||v==='dark'?v:'system'}function a(){var f=p(),t=f==='system'?(q.matches?'dark':'light'):f,m;d.dataset.theme=t;d.dataset.themePref=f;m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=t;m=document.querySelector('meta[name="theme-color"]');if(m)m.content=t==='dark'?'#141c17':'#f6f1e7';return{pref:f,theme:t}}a();q.addEventListener('change',function(){if(p()==='system')dispatchEvent(new CustomEvent('rastragua:theme',{detail:a()}))})})()}catch(e){}</script>
     <!--
-      Intro: se decide antes del primer pintado (una vez por sesión, sin movimiento reducido y solo desde 48rem:
-      en pantalla pequeña la página abre directamente en la consola, sin portada).
+      Intro: se decide antes del primer pintado (una vez por sesión, sin movimiento reducido).
     -->
-    <script is:inline>try{var d=document.documentElement,s=sessionStorage;if(!s.getItem('rastragua.intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&matchMedia('(min-width: 48rem)').matches){d.classList.add('has-intro');s.setItem('rastragua.intro','1')}}catch(e){}</script>
+    <script is:inline>try{var d=document.documentElement,s=sessionStorage;if(!s.getItem('rastragua.intro')&&!matchMedia('(prefers-reduced-motion: reduce)').matches&&location.pathname==='/'&&!location.hash){d.classList.add('has-intro');s.setItem('rastragua.intro','1')}}catch(e){}</script>
     <style is:inline set:html={introCss}></style>
     <meta name="description" content={description} />
     {canonical && <link rel="canonical" href={canonical} />}
@@ -129,7 +119,7 @@ const og = {
     <title>{title}</title>
   </head>
   <body>
-    <!-- Capa de la intro: decorativa; la retira el script al terminar, al primer gesto o a los 2 s. -->
+    <!-- Capa de la intro: decorativa; la retira el script al terminar, al primer gesto o si falla la carga. -->
     <div class="intro" id="intro" aria-hidden="true">
       <div class="intro__water"></div>
       <div class="intro__ink">
@@ -143,7 +133,39 @@ const og = {
         </div>
       </div>
     </div>
-    <script is:inline>(function(){var i=document.getElementById('intro'),d=document.documentElement,E=['pointerdown','keydown','wheel','touchstart'];if(!i)return;if(!d.classList.contains('has-intro')){i.remove();return}function end(skip){if(!i)return;i.remove();i=null;if(skip)d.classList.remove('has-intro');E.forEach(function(e){removeEventListener(e,sk,true)})}function sk(){end(true)}E.forEach(function(e){addEventListener(e,sk,{capture:true,passive:true})});i.addEventListener('animationend',function(e){if(e.target.className==='intro__water')end(false)});setTimeout(function(){if(i)i.style.pointerEvents='none'},750);setTimeout(function(){end(false)},2000)})()</script>
+    <script is:inline>
+      (function () {
+        const intro = document.getElementById('intro');
+        const root = document.documentElement;
+        if (!root.classList.contains('has-intro')) return intro.remove();
+        const events = ['pointerdown', 'keydown', 'wheel', 'touchstart'];
+        let ready = matchMedia('(min-width: 48rem)').matches;
+        let drawn = false;
+        function finish() {
+          intro.remove();
+          events.forEach(type => removeEventListener(type, skip, true));
+          removeEventListener('rastragua:ready', loaded);
+          root.classList.remove('intro-active');
+        }
+        function skip() {
+          root.classList.remove('has-intro');
+          finish();
+        }
+        function reveal() {
+          if (!drawn || !ready || !intro.isConnected || intro.classList.contains('is-leaving')) return;
+          root.classList.remove('intro-active');
+          intro.classList.add('is-leaving');
+          setTimeout(finish, 520);
+        }
+        function loaded() { ready = true; reveal(); }
+        root.classList.add('intro-active');
+        events.forEach(type => addEventListener(type, skip, { capture: true, passive: true }));
+        addEventListener('rastragua:ready', loaded);
+        setTimeout(() => { drawn = true; reveal(); }, 1520);
+        // Si falla la hidratación, deja ver igualmente el estado de la consola.
+        setTimeout(loaded, 6000);
+      })();
+    </script>
     <!-- En pantalla pequeña se oculta (landing.css): la consola ya es lo primero. -->
     <a class="skip-link" href="#consola">Saltar a la consola</a>
     <!--
@@ -207,6 +229,10 @@ const og = {
             <span class="settings__action-name">Instalar Rastragua</span>
             <span class="settings__hint">Acceso directo y avisos de lluvia.</span>
           </button>
+          {Astro.url.pathname === '/' && <button type="button" class="settings__action" data-reset-demo>
+            <span class="settings__action-name">Reiniciar demo</span>
+            <span class="settings__hint">Empezar sin reportes ni inspecciones y generar otro QR.</span>
+          </button>}
           <button type="button" class="settings__action" data-settings-credits>
             <span class="settings__action-name">Créditos</span>
             <span class="settings__hint">El equipo y las tecnologías del proyecto.</span>

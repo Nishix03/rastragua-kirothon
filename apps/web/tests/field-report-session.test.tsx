@@ -83,6 +83,8 @@ describe('reporte del agricultor en modo live', () => {
     await user.click(screen.getByRole('button', { name: 'Casi toda' }));
     await user.click(screen.getByRole('button', { name: 'Sí, llovió fuerte' }));
     await user.click(screen.getByRole('button', { name: 'Se desbordó o se rompió' }));
+    expect(screen.getByRole('button', { name: 'Enviar reporte' })).toBeDisabled();
+    await user.type(screen.getByRole('textbox', { name: /Nombre completo/ }), 'María León');
     await user.click(screen.getByRole('button', { name: 'Enviar reporte' }));
     await screen.findByRole('heading', { name: 'Ya llegó al coordinador' });
     expect(calls).toContain(`PUT ${BASE}/v1/sessions/${session}/reports/p03`);

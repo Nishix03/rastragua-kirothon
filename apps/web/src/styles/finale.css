@@ -1,11 +1,6 @@
-/* ───────────── Cierre: despedida y pie ─────────────
-   El agua se retira y la visita queda en orden. Ligado al scroll (view timelines --fw y --ft), así que el usuario lo
-   controla al bajar y al subir. Estado base = estado final: sin marea, símbolo dibujado, sellos puestos, surcos
-   trazados, etiquetas quietas y «RASTRAGUA» en su sitio. Sin animation-timeline, reveal.ts reproduce la secuencia por
-   umbrales (data-reveal-group + .is-in). Con movimiento reducido no se anima nada. */
-
-.farewell { view-timeline: --fw; content-visibility: auto; contain-intrinsic-size: auto 38rem; }
-.footer { view-timeline: --ft; content-visibility: auto; contain-intrinsic-size: auto 46rem; }
+/* Despedida y pie con entradas de una sola ejecución. */
+.farewell { content-visibility: auto; contain-intrinsic-size: auto 29rem; }
+.footer { content-visibility: auto; contain-intrinsic-size: auto 34rem; }
 
 /* Surcos secos del fondo: aparecen cuando la marea baja. */
 .farewell__dry { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
@@ -57,7 +52,7 @@
   position: relative; display: flex; justify-content: center; margin: 0; padding: var(--space-7) var(--space-4) 0;
   font-family: var(--font-display); font-weight: 700; font-size: clamp(2.5rem, 13.5vw, 12.5rem); line-height: .8; letter-spacing: -.02em;
   text-transform: uppercase; color: var(--color-paper-deep); user-select: none; -webkit-user-select: none;
-  clip-path: inset(-100vh -4vw 0 -4vw); view-timeline: --giant;
+  clip-path: inset(-100vh -4vw 0 -4vw);
 }
 .giant::after { /* línea de tierra */
   content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px;
@@ -115,8 +110,8 @@
 
 /* ── Keyframes del cierre ── */
 @keyframes fw-ebb { from { visibility: visible; transform: translateY(0); } to { visibility: visible; transform: translateY(122%); } }
-@keyframes fw-swell-a { from { -webkit-mask-position: 0 0; mask-position: 0 0; } to { -webkit-mask-position: -960px 0; mask-position: -960px 0; } }
-@keyframes fw-swell-b { from { -webkit-mask-position: 0 0; mask-position: 0 0; } to { -webkit-mask-position: 720px 0; mask-position: 720px 0; } }
+@keyframes fw-swell-a { to { transform: translateX(-960px); } }
+@keyframes fw-swell-b { to { transform: translateX(720px); } }
 @keyframes fw-ring { 0% { opacity: 0; transform: scale(.3); } 15% { opacity: .9; } 100% { opacity: 0; transform: scale(4.4); } }
 @keyframes fw-word { from { transform: translateY(118%) rotate(6deg); } to { transform: none; } }
 @keyframes fw-route { from { clip-path: inset(-1em 100% -1em -1em); } to { clip-path: inset(-1em -1em -1em -1em); } }
@@ -153,33 +148,9 @@
 @keyframes ft-label { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 -2px 0 0); } }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* ── Ligado al scroll ── */
-  @supports (animation-timeline: view()) {
-    .ebb { animation-name: fw-ebb; animation-timing-function: linear; animation-fill-mode: both; animation-duration: auto; animation-timeline: --fw; animation-range: cover 0% cover 46%; }
-    .ebb__water--back { animation-name: fw-swell-a; animation-timing-function: linear; animation-fill-mode: both; animation-duration: auto; animation-timeline: --fw; animation-range: cover 0% cover 46%; }
-    .ebb__water--front { animation-name: fw-swell-b; animation-timing-function: linear; animation-fill-mode: both; animation-duration: auto; animation-timeline: --fw; animation-range: cover 0% cover 46%; }
-    .farewell__mark [data-part="parcela"], .farewell__mark [data-part^="surco"] { stroke-dasharray: 1; animation-name: mark-draw; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --fw; animation-range: cover 12% cover 30%; }
-    .farewell__mark [data-part^="surco"] { animation-range: cover 20% cover 34%; }
-    .farewell__mark [data-part="pin"], .farewell__mark [data-part="pin-punto"] { animation-name: pin-drop; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --fw; animation-range: cover 30% cover 40%; }
-    .farewell__rings ellipse { animation-name: fw-ring; animation-timing-function: linear; animation-fill-mode: none; animation-duration: auto; animation-timeline: --fw; animation-range: cover calc(36% + var(--k) * 4%) cover calc(52% + var(--k) * 4%); }
-    .fw > span { animation-name: fw-word; animation-timing-function: var(--ease-out-expo); animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --fw; animation-range: cover calc(18% + var(--w) * 1.8%) cover calc(32% + var(--w) * 1.8%); }
-    .fw-route { animation-name: fw-route; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --fw; animation-range: cover 40% cover 50%; }
-    .stamp { animation-name: fw-stamp; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --fw; animation-range: cover calc(42% + var(--k) * 3%) cover calc(48% + var(--k) * 3%); }
-
-    /* Las letras empiezan a la vez fuera de pantalla y terminan escalonadas: brotan como una ola, de izquierda a derecha. */
-    .giant__l { animation-name: ft-sprout; animation-timing-function: linear; animation-fill-mode: none; animation-duration: auto; animation-timeline: --giant; animation-range: cover 0% cover calc(20% + var(--i) * 2.6%); }
-    .giant__drop { animation-name: ft-drip; animation-timing-function: linear; animation-fill-mode: none; animation-duration: auto; animation-timeline: --ft; animation-range: entry 84% entry 93%; }
-    .giant__splash { animation-name: ft-splash; animation-timing-function: linear; animation-fill-mode: none; animation-duration: auto; animation-timeline: --ft; animation-range: entry 91% entry 98%; }
-    .giant__fill { animation-name: ft-fill; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --ft; animation-range: entry 91% entry 99%; }
-    .footer__furrows path { animation-name: ft-draw; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --ft; animation-range: entry calc(8% + var(--k) * 7%) entry calc(50% + var(--k) * 7%); }
-    .furrows__a { animation-name: ft-drift-a; animation-timing-function: linear; animation-fill-mode: both; animation-duration: auto; animation-timeline: --ft; animation-range: entry 0% entry 100%; }
-    .furrows__b { animation-name: ft-drift-b; animation-timing-function: linear; animation-fill-mode: both; animation-duration: auto; animation-timeline: --ft; animation-range: entry 0% entry 100%; }
-    .footer__note { animation-name: ft-swing; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --ft; animation-range: entry calc(42% + var(--k) * 8%) entry calc(74% + var(--k) * 8%); }
-    .footer__label { animation-name: ft-label; animation-timing-function: linear; animation-fill-mode: backwards; animation-duration: auto; animation-timeline: --ft; animation-range: entry calc(56% + var(--k) * 8%) entry calc(70% + var(--k) * 8%); }
-  }
-
-  /* ── Respaldo por umbrales (sin animation-timeline): unos 1,6 s por bloque, en pausa hasta .is-in ── */
-  .can-reveal .farewell .ebb { animation: fw-ebb 1.1s var(--ease-in-out) both paused; }
+  .can-reveal .ebb__water--back { right: -960px; animation: fw-swell-a 1.1s linear both paused; }
+  .can-reveal .ebb__water--front { left: -720px; animation: fw-swell-b 1.1s linear both paused; }
+  .can-reveal .farewell .ebb { animation: fw-ebb 1.1s var(--ease-in-out) backwards paused; }
   .can-reveal .farewell__mark [data-part="parcela"] { stroke-dasharray: 1; animation: mark-draw .4s ease-out .15s both paused; }
   .can-reveal .farewell__mark [data-part^="surco"] { stroke-dasharray: 1; animation: mark-draw .3s ease-out .32s both paused; }
   .can-reveal .farewell__mark :is([data-part="pin"], [data-part="pin-punto"]) { animation: pin-drop .38s .55s both paused; }
@@ -187,12 +158,12 @@
   .can-reveal .fw > span { animation: fw-word .7s var(--ease-out-expo) both paused; animation-delay: calc(.35s + var(--w) * .06s); }
   .can-reveal .fw-route { animation: fw-route .45s var(--ease-out-expo) 1s both paused; }
   .can-reveal .stamp { animation: fw-stamp .42s ease-out both paused; animation-delay: calc(1.08s + var(--k) * .1s); }
-  .can-reveal .giant__l { animation: ft-sprout .75s cubic-bezier(.33, 1, .68, 1) both paused; animation-delay: calc(var(--i) * .06s); }
+  .can-reveal .giant__l { animation: ft-sprout .75s cubic-bezier(.33, 1, .68, 1) backwards paused; animation-delay: calc(var(--i) * .06s); }
   .can-reveal .giant__drop { animation: ft-drip .42s ease-in 1s both paused; }
   .can-reveal .giant__splash { animation: ft-splash .5s ease-out 1.38s both paused; }
   .can-reveal .giant__fill { animation: ft-fill .5s var(--ease-out-expo) 1.38s both paused; }
   .can-reveal .footer__furrows path { animation: ft-draw .9s var(--ease-out-expo) both paused; animation-delay: calc(.1s + var(--k) * .08s); }
-  .can-reveal .footer__note { animation: ft-swing .95s ease-out both paused; animation-delay: calc(.45s + var(--k) * .1s); }
+  .can-reveal .footer__note { animation: ft-swing .95s ease-out backwards paused; animation-delay: calc(.45s + var(--k) * .1s); }
   .can-reveal .footer__label { animation: ft-label .4s var(--ease-out-expo) both paused; animation-delay: calc(.8s + var(--k) * .1s); }
-  .can-reveal [data-reveal-group].is-in :is(.ebb, [data-part], ellipse, .fw > span, .fw-route, .stamp, .giant__l, .giant__drop, .giant__splash, .giant__fill, path, .footer__note, .footer__label) { animation-play-state: running; }
+  .can-reveal [data-reveal-group].is-in :is(.ebb, .ebb__water, [data-part], ellipse, .fw > span, .fw-route, .stamp, .giant__l, .giant__drop, .giant__splash, .giant__fill, path, .footer__note, .footer__label) { animation-play-state: running; }
 }

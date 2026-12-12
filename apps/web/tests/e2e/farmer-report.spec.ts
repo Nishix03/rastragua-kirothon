@@ -63,18 +63,18 @@ function mockApi() {
     if (kind === 'scenario') {
       const parcels = scenario.parcels.map(p => {
         const r = own.get(p.id);
-        return r ? { ...p, observations: r.observations, priority: r.priority, reasons: r.reasons, reportedAt: r.reportedAt, ...(r.details ? { details: r.details } : {}) } : p;
+        return r ? { ...p, reporter: r.reporter, observations: r.observations, priority: r.priority, reasons: r.reasons, reportedAt: r.reportedAt, ...(r.details ? { details: r.details } : {}) } : p;
       });
       // Misma prioridad: primero la reportada (más grave en este escenario), después por id.
       parcels.sort((a, b) => rank[b.priority as Priority] - rank[a.priority as Priority]
         || Number('reportedAt' in b) - Number('reportedAt' in a) || a.id.localeCompare(b.id));
       return reply(route, { ...scenario, parcels });
     }
-    const body = JSON.parse(request.postData() ?? '{}') as Observations & { details?: unknown };
-    const keys = Object.keys(body).filter(k => k !== 'details').sort().join(',');
+    const body = JSON.parse(request.postData() ?? '{}') as Observations & { details?: unknown; reporter?: unknown };
+    const keys = Object.keys(body).filter(k => k !== 'details' && k !== 'reporter').sort().join(',');
     if (keys !== 'drainageLimited,recentHeavyRain,standingWater') return reply(route, { code: 'INVALID_REPORT', message: 'Cuerpo inválido', requestId: 'req-400' }, 400);
     const observations = { standingWater: body.standingWater, recentHeavyRain: body.recentHeavyRain, drainageLimited: body.drainageLimited };
-    const report = { parcelId, observations, reportedAt: new Date().toISOString(), ...rule(observations), ...(body.details ? { details: body.details } : {}) };
+    const report = { reporter: body.reporter, parcelId, observations, reportedAt: new Date().toISOString(), ...rule(observations), ...(body.details ? { details: body.details } : {}) };
     own.set(parcelId, report);
     return reply(route, report);
   }
@@ -135,6 +135,7 @@ test('el agricultor reporta desde otro navegador y la consola de esa sesión se 
     await farmerPage.getByRole('button', { name: 'Casi toda' }).click();
     await farmerPage.getByRole('button', { name: 'Sí, llovió fuerte' }).click();
     await farmerPage.getByRole('button', { name: 'Se desbordó o se rompió' }).click();
+    await farmerPage.getByLabel(/Nombre completo/).fill('María León');
     await farmerPage.getByRole('button', { name: 'Enviar reporte' }).click();
     await expect(farmerPage.getByRole('heading', { name: 'Ya llegó al coordinador' })).toBeVisible();
     await expect(farmerPage.getByText('Prioridad alta')).toBeVisible();
@@ -145,6 +146,9 @@ test('el agricultor reporta desde otro navegador y la consola de esa sesión se 
     // A · sin recargar: «Actualizar la cola» (o el sondeo, o volver a la pestaña) trae el escenario recalculado.
     await consolePage.getByRole('button', { name: 'Actualizar la cola' }).click();
     await expect.poll(() => order(queue)).toEqual(['Parcela 03', 'Parcela 01', 'Parcela 02']);
+    const toast = consolePage.getByLabel('Reportes recibidos');
+    await expect(toast).toContainText('María León');
+    await expect(toast).toContainText(/ID [a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}/);
     const reported = queue.getByRole('button', { name: /^Parcela 03/ });
     await expect(reported).toContainText('Prioridad alta');
     const reportTime = reported.getByText(/^Reportada /);

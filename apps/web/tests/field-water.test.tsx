@@ -11,7 +11,7 @@ const allOn: Record<SignalKey, boolean> = { standingWater: true, recentHeavyRain
 /** IntersectionObserver que ve el plano en cuanto se observa: así se cargan las texturas. */
 class VisibleObserver {
   constructor(private cb: IntersectionObserverCallback) { }
-  observe(target: Element) { this.cb([{ isIntersecting: true, target } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver); }
+  observe(target: Element) { this.cb([{ isIntersecting: true, boundingClientRect: target.getBoundingClientRect(), target } as unknown as IntersectionObserverEntry], this as unknown as IntersectionObserver); }
   unobserve() { }
   disconnect() { }
 }

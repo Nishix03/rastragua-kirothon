@@ -10,11 +10,13 @@ test.beforeEach(async ({ page, isMobile }) => {
   await page.addInitScript(() => { try { localStorage.setItem('rastragua.surco.tour', 'done'); } catch { /* sin almacenamiento */ } });
 });
 
-test('abre en la consola, sin portada, sin intro y sin pedir sus imágenes', async ({ page }) => {
+test('abre en la consola, tras la intro, sin portada y sin pedir sus imágenes', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', (r) => requests.push(new URL(r.url()).pathname));
 
-  await page.goto('/');
+  await page.goto('/', { waitUntil: 'commit' });
+  await expect(page.locator('#intro')).toBeVisible();
+  await expect(page.locator('#intro')).toHaveCount(0);
   const heading = page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' });
   await expect(heading).toBeVisible();
   // Visible al cargar, sin desplazarse.
@@ -31,7 +33,7 @@ test('abre en la consola, sin portada, sin intro y sin pedir sus imágenes', asy
   for (const selector of ['.hero', '.notebook', '.team', '.farewell', '.footer']) {
     await expect(page.locator(selector)).toBeHidden();
   }
-  await expect(page.locator('html')).not.toHaveClass(/has-intro/);
+  await expect(page.locator('html')).not.toHaveClass(/intro-active/);
   await expect(page.locator('#intro')).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Saltar a la consola' })).toBeHidden();
 
