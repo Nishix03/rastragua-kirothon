@@ -35,10 +35,6 @@
   container: pc / inline-size;
   position: relative;
   isolation: isolate;
-  /* Centrada como antes; con el dock de Surco abierto cede sitio a la derecha (ver ParcelConsole.tsx). */
-  margin-left: calc(max(0px, (100% - 88rem) / 2) - var(--pc-dock-pull, 0px));
-  margin-right: calc(max(0px, (100% - 88rem) / 2) + var(--pc-dock-push, 0px));
-  max-width: 88rem;
   padding: var(--pc-pad);
   color: var(--pc-ink);
   font-family: var(--pc-sans);
@@ -53,6 +49,14 @@
   border-radius: 18px;
   box-shadow: inset 0 1px 0 rgb(var(--rgb-sheen) / .75), 0 2px 4px -2px rgb(var(--rgb-shade) / .14), 0 34px 70px -46px rgb(var(--rgb-shade) / .55);
   scroll-margin-top: 2rem;
+}
+
+/* El parte de lluvia y las parcelas ceden el mismo espacio al dock de Surco. */
+.console__intro,
+.parcel-console {
+  margin-left: calc(max(0px, (100% - 88rem) / 2) - var(--pc-dock-pull, 0px));
+  margin-right: calc(max(0px, (100% - 88rem) / 2) + var(--pc-dock-push, 0px));
+  max-width: 88rem;
 }
 
 .parcel-console *,
@@ -2655,6 +2659,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .console__intro,
   .parcel-console {
     transition: none;
   }
