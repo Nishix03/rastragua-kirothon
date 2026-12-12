@@ -1,4 +1,4 @@
-import { expect as baseExpect, test } from '@playwright/test';
+import { expect as baseExpect, test, type Page } from '@playwright/test';
 
 // La guía de bienvenida se prueba en surco-welcome.spec.ts; aquí se da por vista para no tapar la consola.
 test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { localStorage.setItem('rastragua.surco.tour', 'done'); } catch { /* sin almacenamiento */ } }); });
@@ -6,6 +6,13 @@ test.beforeEach(async ({ page }) => { await page.addInitScript(() => { try { loc
 // Margen para máquinas cargadas: el arranque del navegador y la hidratación pueden tardar.
 test.describe.configure({ timeout: 60_000 });
 const expect = baseExpect.configure({ timeout: 15_000 });
+
+/** En pantalla pequeña el plano vive tras la pestaña «Plano» del selector (la vista inicial es la cola). */
+async function showMap(page: Page) {
+  const tab = page.getByRole('tablist', { name: 'Vista de la consola' }).getByRole('tab', { name: 'Plano' });
+  await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
+  if (await tab.isVisible()) await tab.click();
+}
 
 test('fixture: abrir, seleccionar, programar, recargar y aislar una sesión nueva', async ({ page, browser, baseURL, isMobile }) => {
   test.skip(Boolean(process.env.PLAYWRIGHT_BASE_URL) && !process.env.PLAYWRIGHT_FIXTURE, 'Recorrido de persistencia local exclusivo del build fixture (PLAYWRIGHT_FIXTURE=1 lo activa contra un preview fixture externo).');
@@ -52,16 +59,19 @@ test('fixture: abrir, seleccionar, programar, recargar y aislar una sesión nuev
 
 test('el plano permite selección por teclado y no desborda la pantalla', async ({ page }) => {
   await page.goto('/#consola');
+  await showMap(page);
   const plot = page.getByRole('group', { name: 'Plano de parcelas' }).getByRole('button', { name: /^Parcela 03/ });
   await plot.focus();
   await plot.press('Enter');
   await expect(page.getByRole('region', { name: 'Parcela 03', exact: true }).getByText('Sin señales de riesgo')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Cola de parcelas' }).getByRole('button', { name: /^Parcela 03/ })).toHaveAttribute('aria-pressed', 'true');
+  // La cola (oculta tras su pestaña en móvil) refleja la misma selección.
+  await expect(page.locator('[data-queue-id="p03"] .pc-item')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test('el plano se recorre con flechas y la selección se confirma con Intro', async ({ page }) => {
   await page.goto('/#consola');
+  await showMap(page);
   const map = page.getByRole('group', { name: 'Plano de parcelas' });
   const first = map.getByRole('button', { name: /^Parcela 01/ });
   await first.focus();
@@ -112,6 +122,7 @@ test('con movimiento reducido la confirmación aparece sin animación', async ({
 
 test('las capas de señales se apagan y encienden sobre el plano', async ({ page }) => {
   await page.goto('/#consola');
+  await showMap(page);
   const layers = page.getByRole('group', { name: 'Capas de señales del plano' });
   const water = layers.getByRole('button', { name: /^Agua acumulada/ });
   await expect(water).toHaveAttribute('aria-pressed', 'true');
@@ -146,6 +157,8 @@ test('en escritorio la acción y la confirmación no tapan la ficha', async ({ p
 test('en móvil la ficha se abre como hoja inferior sin salir del plano', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Hoja inferior solo en anchos estrechos.');
   await page.goto('/#consola');
+  await showMap(page);
+  // La barra de acción va pegada al borde inferior: el botón «Ficha» está a la vista sin desplazarse.
   const peek = page.getByRole('button', { name: /^Ficha:/ });
   await expect(peek).toHaveAttribute('aria-expanded', 'false');
   await expect(peek).toBeInViewport();
@@ -191,12 +204,15 @@ test('las texturas del plano se cargan solo cuando el plano entra en vista', asy
   const requested: string[] = [];
   page.on('request', request => { if (request.url().includes('/field/')) requested.push(request.url()); });
   await page.goto('/');
-  // En pantalla pequeña no hay portada: se espera a la cabecera de la consola en lugar de «Abrir escenario».
-  if (isMobile) await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
+  // En pantalla pequeña no hay portada: la consola abre en la vista «Cola» y el plano no está a la vista
+  // hasta elegir «Plano». En escritorio el plano entra en vista al desplazarse desde la portada.
+  if (isMobile) await expect(page.getByRole('tab', { name: 'Cola' })).toHaveAttribute('aria-selected', 'true');
   else await expect(page.getByRole('link', { name: /Abrir escenario/ }).first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => true));
+  await page.waitForTimeout(400);
   expect(requested).toEqual([]);
-  await page.locator('.pc-map').scrollIntoViewIfNeeded();
+  if (isMobile) await showMap(page);
+  else await page.locator('.pc-map').scrollIntoViewIfNeeded();
   await expect.poll(() => requested.length).toBeGreaterThan(0);
   const size = isMobile ? '-256.webp' : '-512.webp';
   expect(requested.filter(url => url.includes('parcela-')).every(url => url.endsWith(size))).toBe(true);

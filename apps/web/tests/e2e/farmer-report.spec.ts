@@ -93,6 +93,9 @@ async function openConsole(page: Page) {
   await expect(page.getByRole('heading', { name: scenario.name })).toBeVisible();
   const live = page.getByText('Escenario simulado · conectado a la API');
   if (!(await live.count())) test.skip(true, 'Build fixture: los reportes viven en el localStorage de cada navegador. Compila con PUBLIC_DATA_MODE=live.');
+  // En pantalla pequeña la cola vive tras la pestaña «Cola» del selector: se elige antes de localizarla.
+  const colaTab = page.getByRole('tablist', { name: 'Vista de la consola' }).getByRole('tab', { name: 'Cola' });
+  if (await colaTab.isVisible()) await colaTab.click();
   return page.getByRole('region', { name: 'Cola de parcelas' });
 }
 

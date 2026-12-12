@@ -243,7 +243,15 @@ export default function FieldMap({ parcels, selectedId, linkedId, scheduledIds, 
   useEffect(() => {
     const element = wrapRef.current;
     if (!element || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(([entry]) => { setLive(entry.isIntersecting); if (entry.isIntersecting) setSeen(true); }, { rootMargin: '200px' });
+    // Un plano oculto (vista «Cola» del selector de móvil, display: none) no tiene caja y nunca cuenta como en vista:
+    // las fotos esperan a que se elija «Plano». Al entrar se mide en el mismo lote para pedir ya la resolución correcta.
+    const observer = new IntersectionObserver(([entry]) => {
+      setLive(entry.isIntersecting);
+      if (!entry.isIntersecting) return;
+      const w = Math.round(element.clientWidth);
+      if (w > 200) setWidth(w);
+      setSeen(true);
+    }, { rootMargin: '200px' });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
