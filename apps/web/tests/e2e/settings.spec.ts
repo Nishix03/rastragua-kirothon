@@ -20,7 +20,7 @@ async function toConsole(page: Page) {
   await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
 }
 
-const consoleGear = (page: Page) => page.locator('.parcel-console').getByRole('button', { name: 'Configuración' });
+const consoleGear = (page: Page) => page.locator((page.viewportSize()?.width ?? 1280) < 768 ? '[data-brandbar]' : '.parcel-console').getByRole('button', { name: 'Configuración' });
 const settings = (page: Page) => page.getByRole('dialog', { name: 'Configuración' });
 
 test('se abre desde la consola; Oscuro aplica data-theme y persiste al recargar', async ({ page }) => {

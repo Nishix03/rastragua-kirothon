@@ -18,6 +18,8 @@ test('la portada lleva a la consola del escenario simulado', async ({ page, isMo
 
 test('la portada no tiene infracciones graves de accesibilidad', async ({ page }) => {
   await page.goto('/');
+  // En escritorio, acercar la consola activa su carga diferida antes de auditar la página completa.
+  await page.locator('#consola').scrollIntoViewIfNeeded();
   await expect(page.getByRole('heading', { name: 'Lluvias intensas en Lambayeque' })).toBeVisible();
   const { violations } = await new AxeBuilder({ page }).analyze();
   expect(violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);

@@ -28,7 +28,7 @@ const canonical = siteUrl ? new URL(Astro.url.pathname, siteUrl).href : undefine
   y un círculo de N lados con centro en el pin. Los dos fotogramas tienen los mismos vértices, así que se interpolan.
   Símbolo de 120 px centrado: la cabeza del pin está en (46, 41.7) de la retícula de 64 → (+26.25 px, +18.19 px).
 */
-const HOLE_SIDES = 64;
+const HOLE_SIDES = 24;
 const hole = (r: string) => {
   const pts = ['0 0', '100% 0', '100% 100%', '0 100%', '0 0'];
   for (let k = 0; k <= HOLE_SIDES; k++) {
@@ -39,12 +39,12 @@ const hole = (r: string) => {
 };
 const introCss = `
 .intro{display:none}
-.has-intro{--intro-delay:.95s}
+.has-intro{--intro-delay:.48s}
 .has-intro .intro{display:block;position:fixed;inset:0;z-index:100;contain:strict}
-.intro__ink,.intro__water{position:absolute;inset:0;animation:intro-open .42s cubic-bezier(.65,0,.35,1) .72s both}
-.intro__water{background:radial-gradient(circle at calc(50% + 26px) calc(50% + 18px),#d6ebf0 0,#5e7480 9vmax,#24414c 40vmax);animation-delay:.78s}
+.intro__ink,.intro__water{position:absolute;inset:0;animation:intro-open .42s cubic-bezier(.65,0,.35,1) .38s both}
+.intro__water{background:radial-gradient(circle at calc(50% + 26px) calc(50% + 18px),#d6ebf0 0,#5e7480 9vmax,#24414c 40vmax);animation-delay:.42s}
 .intro__ink{background:radial-gradient(70% 60% at 50% 45%,#1d2a24 0,#141c17 70%)}
-.intro__sign{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;animation:intro-sign .42s cubic-bezier(.65,0,.35,1) .72s both}
+.intro__sign{position:absolute;left:50%;top:50%;width:120px;height:120px;margin:-60px 0 0 -60px;animation:intro-sign .42s cubic-bezier(.65,0,.35,1) .38s both}
 .intro svg{position:absolute;inset:0;width:120px;height:120px;overflow:visible}
 .intro .brand-mark path{fill:none;stroke:#fbf8f1;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:1}
 .intro .brand-mark [data-part=parcela]{animation:intro-draw .34s cubic-bezier(.25,.46,.45,.94) both}
@@ -121,6 +121,8 @@ const og = {
     <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg" />
     <link rel="icon" type="image/png" sizes="192x192" href="/brand/icon-192.png" />
     <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+    {import.meta.env.PUBLIC_SURCO_API_BASE_URL && <link rel="preconnect" href={import.meta.env.PUBLIC_SURCO_API_BASE_URL} crossorigin />}
+    {import.meta.env.PUBLIC_API_BASE_URL && <link rel="preconnect" href={import.meta.env.PUBLIC_API_BASE_URL} crossorigin />}
     <link rel="manifest" href="/site.webmanifest" />
     <slot name="head" />
     <title>{title}</title>
@@ -200,6 +202,10 @@ const og = {
             <span class="settings__action-name">Ver la guía otra vez</span>
             <span class="settings__hint">Surco te enseña la consola paso a paso.</span>
           </button>
+          <button type="button" class="settings__action" data-install>
+            <span class="settings__action-name">Instalar Rastragua</span>
+            <span class="settings__hint">Acceso directo y avisos de lluvia.</span>
+          </button>
           <button type="button" class="settings__action" data-settings-credits>
             <span class="settings__action-name">Créditos</span>
             <span class="settings__hint">El equipo y las tecnologías del proyecto.</span>
@@ -209,6 +215,7 @@ const og = {
     </dialog>
     <script>
       import '../scripts/settings';
+      import '../scripts/install';
     </script>
   </body>
 </html>

@@ -188,6 +188,9 @@ test('con el dock de Surco abierto (≥ 1280 px) la consola cede sitio sin solap
 });
 
 test('las texturas del plano se cargan solo cuando el plano entra en vista', async ({ page, isMobile }) => {
+  // Con la nueva cabecera compacta el plano ya es visible en móviles altos.
+  // Una ventana corta mantiene el plano fuera del margen de precarga de 200 px.
+  if (isMobile) await page.setViewportSize({width: 390, height: 260});
   const requested: string[] = [];
   page.on('request', request => { if (request.url().includes('/field/')) requested.push(request.url()); });
   await page.goto('/');
@@ -196,6 +199,8 @@ test('las texturas del plano se cargan solo cuando el plano entra en vista', asy
   else await expect(page.getByRole('link', { name: /Abrir escenario/ }).first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready.then(() => true));
   expect(requested).toEqual([]);
+  if (isMobile) await page.setViewportSize({width: 390, height: 844});
+  else await page.locator('#consola').scrollIntoViewIfNeeded();
   await page.locator('.pc-map').scrollIntoViewIfNeeded();
   await expect.poll(() => requested.length).toBeGreaterThan(0);
   const size = isMobile ? '-256.webp' : '-512.webp';

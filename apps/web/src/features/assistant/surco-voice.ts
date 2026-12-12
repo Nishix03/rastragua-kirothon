@@ -7,7 +7,7 @@ import { VoiceGate } from './voice-gate';
 const RECORD_SECONDS = 15;
 const SAMPLE_RATE = 16_000;
 
-export async function captureAudio(signal: AbortSignal, onStart: (stop: () => void) => void, handsFree = false): Promise<Blob> {
+export async function captureAudio(signal: AbortSignal, onStart: (stop: () => void) => void, handsFree = false, level?: (n: number) => void): Promise<Blob> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined' || typeof OfflineAudioContext === 'undefined') {
     throw new DOMException('Captura de audio no disponible', 'NotSupportedError');
   }
@@ -47,6 +47,7 @@ export async function captureAudio(signal: AbortSignal, onStart: (stop: () => vo
         sampling = window.setInterval(() => {
           analyser.getFloatTimeDomainData(samples);
           if (gate.sample(samples, performance.now())) stop();
+          level?.(gate.level);
         }, 40);
       }
       onStart(stop);

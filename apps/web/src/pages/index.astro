@@ -1,4 +1,5 @@
 ---
+import Rain from '../features/Rain.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import BrandMark from '../layouts/BrandMark.astro';
 import scenario from '@contracts/scenario.example.json';
@@ -395,7 +396,8 @@ const footerFurrows = [2, 7, 10, 7, 2].map((a, k) => {
     <section id="consola" class="console surface--paper-deep" aria-label="Consola de inspección">
       <div class="console__inner">
         <p class="kicker console__kicker"><span class="console__dot" aria-hidden="true"></span>04 · Consola</p>
-        <ParcelConsole client:load mode={mode} apiBaseUrl={apiBaseUrl} />
+        <Rain />
+        <ParcelConsole client:visible={{rootMargin:"500px"}} mode={mode} apiBaseUrl={apiBaseUrl} />
       </div>
     </section>
 
